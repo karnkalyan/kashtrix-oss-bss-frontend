@@ -8,6 +8,7 @@ import { CardContainer } from "@/components/ui/card-container"
 import { EditUserForm } from "@/components/admin/edit-user-form"
 import { UserDetails } from "@/components/admin/user-details"
 import { DeleteUserDialog } from "@/components/admin/delete-user-dialog"
+import { UserPermissionsDialog } from "@/components/admin/user-permissions-dialog"
 import { Button } from "@/components/ui/button"
 import { Plus } from "lucide-react"
 import { toast } from "react-hot-toast"
@@ -29,6 +30,10 @@ export type User = {
   branchNames?: string[]
   yeastarExt?: string | null
   permissions?: string[]
+  userPermissionOverrides?: {
+    grantedPermissionIds: number[]
+    deniedPermissionIds: number[]
+  }
 }
 
 export function UserManagement() {
@@ -38,6 +43,7 @@ export function UserManagement() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
   const [activeTab, setActiveTab] = useState("users-list")
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [permissionsUser, setPermissionsUser] = useState<User | null>(null)
 
   // ← NEW: real-departments state
   const [departmentOptions, setDepartmentOptions] = useState<{ value: string; label: string }[]>([])
@@ -177,9 +183,12 @@ const fetchDepartments = async () => {
         branchIds: (u.userBranches || []).map((userBranch: any) => String(userBranch.branchId || userBranch.branch?.id)),
         branchNames: (u.userBranches || []).map((userBranch: any) => userBranch.branch?.name).filter(Boolean),
         yeastarExt: u.yeastarExt || "",
-        permissions: u.role?.permissions?.map((permission: any) => permission.name) || [],
+        permissions: (u.effectivePermissions || u.role?.permissions || []).map((permission: any) => permission.name),
+        userPermissionOverrides: u.userPermissionOverrides || { grantedPermissionIds: [], deniedPermissionIds: [] },
       }))
       setUsers(mapped)
+      setSelectedUser((prev) => (prev ? mapped.find((u) => u.id === prev.id) || prev : null))
+      setPermissionsUser((prev) => (prev ? mapped.find((u) => u.id === prev.id) || prev : null))
     } catch (err: any) {
       console.error("user fetch failed:", err)
       toast.error(err.message)
@@ -288,6 +297,7 @@ const fetchDepartments = async () => {
               users={users}
               onView={handleViewUser}
               onEdit={handleEditClick}
+              onPermissions={(u) => setPermissionsUser(u)}
               onDelete={handleDeleteClick}
               roleOptions={roleOptions}
               departmentOptions={departmentOptions}
@@ -344,6 +354,7 @@ const fetchDepartments = async () => {
                 user={selectedUser}
                 onComplete={handleEditComplete}
                 onCancel={() => setActiveTab("users-list")}
+                onManagePermissions={() => setPermissionsUser(selectedUser)}
                 roles={roleOptions}
                 departments={departmentOptions}
                 branches={branchOptions}
@@ -362,6 +373,17 @@ const fetchDepartments = async () => {
           onConfirm={handleDeleteUser}
         />
       )}
+
+      <UserPermissionsDialog
+        open={Boolean(permissionsUser)}
+        onOpenChange={(open) => { if (!open) setPermissionsUser(null) }}
+        user={permissionsUser ? {
+          id: permissionsUser.id,
+          name: permissionsUser.name,
+          roleName: roleToLabel(permissionsUser.role),
+        } : null}
+        onSaved={fetchUsers}
+      />
     </>
   )
 }

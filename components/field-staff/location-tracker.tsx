@@ -16,26 +16,36 @@ type NavigatorWithBattery = Navigator & {
 };
 
 export function FieldStaffLocationTracker() {
-  const { user, loading, hasPermission } = useAuth();
+  const { user, loading, isSystemAdmin, hasPermission } = useAuth();
   const lastReportAt = useRef(0);
   const permissionToastShown = useRef(false);
 
   const roleName =
     typeof user?.role === "string" ? user.role : user?.role?.name;
   const normalizedRole = String(roleName || "").toLowerCase();
-  const shouldTrack =
+  const isAdminLike =
+    isSystemAdmin ||
+    normalizedRole.includes("admin") ||
+    normalizedRole.includes("manager") ||
+    normalizedRole.includes("owner") ||
+    normalizedRole.includes("accountant") ||
+    normalizedRole.includes("support") ||
+    normalizedRole.includes("noc");
+  const isFieldStaffRole =
     normalizedRole.includes("field staff") ||
     normalizedRole.includes("field_staff") ||
-    hasPermission("gps_submit_own");
+    normalizedRole.includes("field technician") ||
+    normalizedRole.includes("lineman");
+  const hasExplicitGpsPermission =
+    !isAdminLike &&
+    Array.isArray(user?.role?.permissions) &&
+    user.role.permissions.some((p) => p?.name === "gps_submit_own");
+  const shouldTrack = !isAdminLike && (isFieldStaffRole || hasExplicitGpsPermission);
 
   useEffect(() => {
     if (loading || !user || !shouldTrack || typeof navigator === "undefined") return;
 
     if (!navigator.geolocation) {
-      if (!permissionToastShown.current) {
-        permissionToastShown.current = true;
-        toast.error("This browser does not support GPS location tracking.");
-      }
       return;
     }
 
@@ -76,22 +86,41 @@ export function FieldStaffLocationTracker() {
       });
     };
 
-    const handleLocationError = (error: GeolocationPositionError) => {
+    const notifyOncePerSession = (key: string, message: string) => {
       if (stopped || permissionToastShown.current) return;
+      try {
+        if (typeof window !== "undefined" && sessionStorage.getItem(key) === "1") {
+          permissionToastShown.current = true;
+          return;
+        }
+        if (typeof window !== "undefined") sessionStorage.setItem(key, "1");
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
       permissionToastShown.current = true;
-      const message =
-        error.code === error.PERMISSION_DENIED
-          ? "Location access is required for field staff. Enable Location permission for this site in your browser."
-          : "Unable to obtain your GPS location. Check that device location services are enabled.";
-      toast.error(message, { duration: 10_000 });
+      toast(message, { duration: 6_000 });
+    };
+
+    const handleLocationError = (error: GeolocationPositionError) => {
+      if (stopped) return;
+      if (error.code === error.PERMISSION_DENIED) {
+        notifyOncePerSession(
+          "field_staff_gps_denied_notified",
+          "Location access is disabled for this browser. Enable Location permission if you are on field duty."
+        );
+        return;
+      }
+      // POSITION_UNAVAILABLE / TIMEOUT commonly happen indoors or on desktop browsers without GPS hardware.
+      // Log quietly without spamming error toasts across pages.
+      console.warn("[Field Staff GPS] Location temporarily unavailable:", error.message || error.code);
     };
 
     const watchId = navigator.geolocation.watchPosition(
       reportPosition,
       handleLocationError,
       {
-        enableHighAccuracy: true,
-        maximumAge: 15_000,
+        enableHighAccuracy: false,
+        maximumAge: 30_000,
         timeout: 20_000,
       }
     );
@@ -102,8 +131,8 @@ export function FieldStaffLocationTracker() {
         reportPosition,
         handleLocationError,
         {
-          enableHighAccuracy: true,
-          maximumAge: 10_000,
+          enableHighAccuracy: false,
+          maximumAge: 30_000,
           timeout: 20_000,
         }
       );

@@ -5,7 +5,7 @@
   import type { User } from "@/components/admin/user-management"
   import { Button } from "@/components/ui/button"
   import { Input } from "@/components/ui/input"
-  import { Eye, Edit, Trash2, Search } from "lucide-react"
+  import { Eye, Edit, Trash2, Search, ShieldCheck } from "lucide-react"
   import { Badge } from "@/components/ui/badge"
   import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
   import { format } from "date-fns"
@@ -22,6 +22,7 @@
     branchOptions: Option[]
     onView: (user: User) => void
     onEdit: (user: User) => void
+    onPermissions?: (user: User) => void
     onDelete: (user: User) => void
     buildAvatarUrl: (avatarPath?: string | null) => string
   }
@@ -33,6 +34,7 @@
     branchOptions,
     onView,
     onEdit,
+    onPermissions,
     onDelete,
     buildAvatarUrl,
   }: UsersListProps) {
@@ -93,9 +95,9 @@
         header: "User",
         cell: (user: User) => (
           <div className="flex items-center gap-3">
-            <Avatar>
-            <AvatarImage src={buildAvatarUrl(user.avatar)} alt={user.name} />
-              <AvatarFallback className="bg-muted text-foreground dark:bg-slate-700 dark:text-slate-100">
+            <Avatar className="h-9 w-9 border border-border/70">
+              {user.avatar && <AvatarImage src={buildAvatarUrl(user.avatar)} alt={user.name} />}
+              <AvatarFallback className="bg-primary/10 text-primary font-semibold text-xs">
                 {getInitials(user.name)}
               </AvatarFallback>
             </Avatar>
@@ -109,7 +111,25 @@
       {
         key: "role",
         header: "Role",
-        cell: (user: User) => <div className="text-foreground dark:text-slate-300">{roleToLabel(user.role)}</div>,
+        cell: (user: User) => {
+          const grantedCount = user.userPermissionOverrides?.grantedPermissionIds?.length || 0
+          const deniedCount = user.userPermissionOverrides?.deniedPermissionIds?.length || 0
+          return (
+            <div className="space-y-1 text-foreground dark:text-slate-300">
+              <div>{roleToLabel(user.role)}</div>
+              {(grantedCount > 0 || deniedCount > 0) && (
+                <div className="flex flex-wrap gap-1">
+                  {grantedCount > 0 && (
+                    <Badge className="text-[10px] px-1.5 py-0 bg-emerald-600 text-white">+{grantedCount} Extra</Badge>
+                  )}
+                  {deniedCount > 0 && (
+                    <Badge variant="destructive" className="text-[10px] px-1.5 py-0">-{deniedCount} Revoked</Badge>
+                  )}
+                </div>
+              )}
+            </div>
+          )
+        },
       },
       {
         key: "department",
@@ -157,17 +177,29 @@
         header: "Actions",
         cell: (user: User) => (
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon" onClick={() => onView(user)} className="h-8 w-8">
+            <Button variant="ghost" size="icon" onClick={() => onView(user)} className="h-8 w-8" title="View User">
               <Eye className="h-4 w-4" />
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => onEdit(user)} className="h-8 w-8">
+            <Button variant="ghost" size="icon" onClick={() => onEdit(user)} className="h-8 w-8" title="Edit User">
               <Edit className="h-4 w-4" />
             </Button>
+            {onPermissions && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onPermissions(user)}
+                className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/50"
+                title="Modify User Permissions"
+              >
+                <ShieldCheck className="h-4 w-4" />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
               onClick={() => onDelete(user)}
               className="h-8 w-8 text-destructive hover:text-destructive/90"
+              title="Delete User"
             >
               <Trash2 className="h-4 w-4" />
             </Button>

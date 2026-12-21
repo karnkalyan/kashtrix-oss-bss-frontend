@@ -9,7 +9,19 @@ import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "react-hot-toast"
-import { Save, Loader2, Upload } from "lucide-react"
+import { Save, Loader2, Upload, AlertTriangle, Database, Building2, CreditCard, Users, Shield, SlidersHorizontal, LayoutGrid } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+
 import { apiRequest, buildApiAssetUrl } from "@/lib/api"
 
 type DiscountEntry = {
@@ -85,11 +97,11 @@ const BRANDING_FIELDS: Array<{
 ]
 
 export function SystemSettings() {
+
   const [settings, setSettings] = useState({
     timezone: "Asia/Kathmandu",
     currency: "NPR",
     language: "en",
-    defaultCalendarSystem: "AD",
     maintenanceMode: false,
     autoBackup: true,
     emailNotifications: true,
@@ -97,6 +109,8 @@ export function SystemSettings() {
     backupRetentionDays: "30",
     sessionTimeout: "60",
     maxLoginAttempts: "5",
+    loginIpWhitelistEnabled: "false",
+    loginIpWhitelist: "",
     passwordMinLength: "8",
     termsAndConditions: "By using our services, you agree to our terms and conditions...",
     privacyPolicy: "We respect your privacy and are committed to protecting your personal data...",
@@ -104,13 +118,17 @@ export function SystemSettings() {
     pushTrialPackageToAccount: true,
     trialDurationDays: 3,
     trialDeductionOnSubscriptionActivation: false,
+    showNepalPayQrInCustomerPortal: false,
     customerDocumentsRequired: false,
     customerDeviceRequired: false,
     fiberOnuRequired: false,
     expiredTerminateDays: 0,
     expiredSoftDeleteDays: 0,
     maxStaffGraceDays: 3,
+    specialGraceMaxDays: 10,
+    graceAllowedBeforeExpiryDays: 0,
     allowStaffCompensation: false,
+    allowBranchesConvertTrialToActive: true,
     tscPercentage: 10,
     freeCustomerSecretKey: "",
     customerIdPrefix: "CUS",
@@ -121,12 +139,19 @@ export function SystemSettings() {
     customerIdIncludeNamePart: true,
     customerIdNamePartLength: 5,
     showLicenseTab: true,
+    isVpsVersion: true,
+    syncFirstInvoiceToAccounting: "true",
+    oltSnmpAutoSyncEnabled: "true",
+    oltSnmpAutoSyncIntervalMinutes: "60",
+    discountAllocationMode: "PROPORTIONAL_AMOUNT",
     leadBranchValidation: "optional",
     allowDuplicateLeadPhone: "false",
     allowDuplicateLeadEmail: "false",
     autoGenerateRadius: "false",
     autoGenerateCustomerLogin: "false",
+    radiusNasMode: "decentralized",
     auto_update_radius_password: false,
+    defaultReadPermissions: true,
     // NEW: global discount settings for members
     newMemberDiscount: {
       enabled: true,
@@ -182,6 +207,78 @@ export function SystemSettings() {
     }))
   }
 
+  const [syncingRadius, setSyncingRadius] = useState(false)
+  const [deduplicatingRadius, setDeduplicatingRadius] = useState(false)
+  const [dedupPreview, setDedupPreview] = useState<{
+    totalDuplicatesFound: number
+    radcheck: number
+    radusergroup: number
+    radgroupreply: number
+  } | null>(null)
+
+  const handleDeduplicateRadius = async () => {
+    setDeduplicatingRadius(true)
+    try {
+      const preview = await apiRequest<any>("/services/radius/deduplicate", {
+        method: "POST",
+        body: JSON.stringify({ dryRun: true })
+      })
+      const totalFound = Number(preview?.totalDuplicatesFound || 0)
+      if (totalFound === 0) {
+        toast.success("No duplicate RADIUS entries found.")
+        return
+      }
+      setDedupPreview({
+        totalDuplicatesFound: totalFound,
+        radcheck: Number(preview?.radcheck?.duplicatesFound || 0),
+        radusergroup: Number(preview?.radusergroup?.duplicatesFound || 0),
+        radgroupreply: Number(preview?.radgroupreply?.duplicatesFound || 0),
+      })
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to check RADIUS duplicates")
+    } finally {
+      setDeduplicatingRadius(false)
+    }
+  }
+
+  const handleConfirmDeduplicateRadius = async () => {
+    setDedupPreview(null)
+    setDeduplicatingRadius(true)
+    try {
+      const res = await apiRequest<any>("/services/radius/deduplicate", {
+        method: "POST",
+        body: JSON.stringify({ dryRun: false })
+      })
+      toast.success(
+        `Cleaned ${res?.totalDeleted || 0} duplicate RADIUS rows (kept latest): ` +
+        `radcheck=${res?.radcheck?.deleted || 0}, radusergroup=${res?.radusergroup?.deleted || 0}, radgroupreply=${res?.radgroupreply?.deleted || 0}`
+      )
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to deduplicate RADIUS entries")
+    } finally {
+      setDeduplicatingRadius(false)
+    }
+  }
+
+  const handleSyncRadiusPasswords = async (disconnectSession = true) => {
+    setSyncingRadius(true)
+    try {
+      const res = await apiRequest<any>("/services/radius/auto-sync-passwords", {
+        method: "POST",
+        body: JSON.stringify({ forceResync: true, limit: 10000, disconnectSession })
+      })
+      if (res?.updatedUsersCount > 0) {
+        toast.success(`Resynced ${res.updatedUsersCount} user password(s) from PPP auth logs${disconnectSession ? " (sessions disconnected)" : " (no disconnect)"}!`)
+      } else {
+        toast.success(res?.message || "All registered PPP user passwords are already in sync.")
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to resync RADIUS passwords")
+    } finally {
+      setSyncingRadius(false)
+    }
+  }
+
   const validate = () => {
     const n = settings.newMemberDiscount
     const r = settings.renewalDiscount
@@ -213,6 +310,18 @@ export function SystemSettings() {
   }
 
   const [saving, setSaving] = useState(false)
+  const [activeSection, setActiveSection] = useState<"branding" | "billing" | "customers" | "security" | "preferences" | "all">("branding")
+  const showSection = (section: "branding" | "billing" | "customers" | "security" | "preferences") =>
+    activeSection === "all" || activeSection === section
+
+  const SETTINGS_SECTIONS = [
+    { id: "branding" as const, label: "Branding & ISP", desc: "Logos, ISP profile & region", icon: Building2 },
+    { id: "billing" as const, label: "Billing & Discounts", desc: "Trials, grace, TSC & discounts", icon: CreditCard },
+    { id: "customers" as const, label: "Customers & Leads", desc: "ID format, leads & NAS mode", icon: Users },
+    { id: "security" as const, label: "Security & Access", desc: "Auth, RADIUS, SNMP & roles", icon: Shield },
+    { id: "preferences" as const, label: "Preferences & Legal", desc: "System flags & policies", icon: SlidersHorizontal },
+    { id: "all" as const, label: "View All", desc: "Show every section together", icon: LayoutGrid },
+  ]
   const [brandingSaving, setBrandingSaving] = useState(false)
   const [branding, setBranding] = useState<SidebarBranding>({})
   const [brandingFiles, setBrandingFiles] = useState<Partial<Record<BrandingKey, File>>>({})
@@ -230,7 +339,6 @@ export function SystemSettings() {
             timezone: data.timezone || prev.timezone,
             currency: data.currency || prev.currency,
             language: data.language || prev.language,
-            defaultCalendarSystem: data.defaultCalendarSystem || prev.defaultCalendarSystem || "AD",
             maintenanceMode: data.maintenanceMode === 'true',
             autoBackup: data.autoBackup !== 'false',
             emailNotifications: data.emailNotifications !== 'false',
@@ -238,6 +346,8 @@ export function SystemSettings() {
             backupRetentionDays: data.backupRetentionDays || prev.backupRetentionDays,
             sessionTimeout: data.sessionTimeout || prev.sessionTimeout,
             maxLoginAttempts: data.maxLoginAttempts || prev.maxLoginAttempts,
+            loginIpWhitelistEnabled: data.loginIpWhitelistEnabled !== undefined ? String(data.loginIpWhitelistEnabled) : prev.loginIpWhitelistEnabled,
+            loginIpWhitelist: data.loginIpWhitelist !== undefined ? String(data.loginIpWhitelist) : prev.loginIpWhitelist,
             passwordMinLength: data.passwordMinLength || prev.passwordMinLength,
             termsAndConditions: data.termsAndConditions || prev.termsAndConditions,
             privacyPolicy: data.privacyPolicy || prev.privacyPolicy,
@@ -245,13 +355,17 @@ export function SystemSettings() {
             pushTrialPackageToAccount: data.pushTrialPackageToAccount !== 'false',
             trialDurationDays: parseInt(data.trialDurationDays || '3'),
             trialDeductionOnSubscriptionActivation: data.trialDeductionOnSubscriptionActivation === 'true',
+            showNepalPayQrInCustomerPortal: data.showNepalPayQrInCustomerPortal === 'true',
             customerDocumentsRequired: data.customerDocumentsRequired === 'true',
             customerDeviceRequired: data.customerDeviceRequired === 'true',
             fiberOnuRequired: data.fiberOnuRequired === 'true',
             expiredTerminateDays: parseInt(data.expiredTerminateDays || '0'),
             expiredSoftDeleteDays: parseInt(data.expiredSoftDeleteDays || '0'),
             maxStaffGraceDays: parseInt(data.maxStaffGraceDays || '3'),
+            specialGraceMaxDays: parseInt(data.specialGraceMaxDays || '10') || 10,
+            graceAllowedBeforeExpiryDays: parseInt(data.graceAllowedBeforeExpiryDays || '0') || 0,
             allowStaffCompensation: data.allowStaffCompensation === 'true',
+            allowBranchesConvertTrialToActive: data.allowBranchesConvertTrialToActive !== 'false',
             tscPercentage: parseInt(data.tscPercentage || '10'),
             freeCustomerSecretKey: data.freeCustomerSecretKey || "",
             customerIdPrefix: data.customerIdPrefix !== undefined ? data.customerIdPrefix : prev.customerIdPrefix,
@@ -262,12 +376,19 @@ export function SystemSettings() {
             customerIdIncludeNamePart: data.customerIdIncludeNamePart !== 'false',
             customerIdNamePartLength: parseInt(data.customerIdNamePartLength || '5'),
             showLicenseTab: data.showLicenseTab !== 'false',
+            isVpsVersion: data.isVpsVersion !== 'false',
+            syncFirstInvoiceToAccounting: data.syncFirstInvoiceToAccounting !== undefined ? String(data.syncFirstInvoiceToAccounting) : 'true',
+            oltSnmpAutoSyncEnabled: data.oltSnmpAutoSyncEnabled !== undefined ? String(data.oltSnmpAutoSyncEnabled) : 'true',
+            oltSnmpAutoSyncIntervalMinutes: data.oltSnmpAutoSyncIntervalMinutes !== undefined ? String(data.oltSnmpAutoSyncIntervalMinutes) : '60',
+            discountAllocationMode: data.discountAllocationMode ? String(data.discountAllocationMode) : 'PROPORTIONAL_AMOUNT',
             leadBranchValidation: data.leadBranchValidation || prev.leadBranchValidation,
             allowDuplicateLeadPhone: data.allowDuplicateLeadPhone || prev.allowDuplicateLeadPhone,
             allowDuplicateLeadEmail: data.allowDuplicateLeadEmail || prev.allowDuplicateLeadEmail,
             autoGenerateRadius: data.autoGenerateRadius || prev.autoGenerateRadius,
             autoGenerateCustomerLogin: data.autoGenerateCustomerLogin || prev.autoGenerateCustomerLogin,
+            radiusNasMode: data.radiusNasMode || prev.radiusNasMode,
             auto_update_radius_password: data.auto_update_radius_password === 'true' || data.auto_update_radius_password === 'Enable' || data.autoUpdateRadiusPassword === 'true',
+            defaultReadPermissions: data.defaultReadPermissions !== 'false',
             newMemberDiscount: data.newMemberDiscount ? JSON.parse(data.newMemberDiscount) : prev.newMemberDiscount,
             renewalDiscount: data.renewalDiscount ? JSON.parse(data.renewalDiscount) : prev.renewalDiscount,
           }))
@@ -416,11 +537,13 @@ export function SystemSettings() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-5">
+      <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 shadow-sm">
         <div>
-          <h2 className="text-2xl font-bold">System Configuration</h2>
-          <p className="text-muted-foreground">Configure general system settings</p>
+          <h2 className="text-xl font-bold tracking-tight">System Configuration</h2>
+          <p className="text-xs text-muted-foreground">
+            {SETTINGS_SECTIONS.find((s) => s.id === activeSection)?.desc || "Configure general system settings"}
+          </p>
         </div>
         <Button onClick={saveSettings} disabled={saving} className="flex items-center gap-2">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
@@ -428,7 +551,62 @@ export function SystemSettings() {
         </Button>
       </div>
 
-      <div className="grid gap-6">
+      {/* Mobile horizontal category strip */}
+      <div className="flex gap-2 overflow-x-auto pb-1 lg:hidden">
+        {SETTINGS_SECTIONS.map((sec) => {
+          const Icon = sec.icon
+          const isActive = activeSection === sec.id
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => setActiveSection(sec.id)}
+              className={`flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                isActive
+                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {sec.label}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-6 items-start">
+        {/* Desktop sticky left category sidebar */}
+        <aside className="hidden lg:block sticky top-20 rounded-xl border bg-card p-2 shadow-sm">
+          <div className="px-2.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Configuration Sections
+          </div>
+          <nav className="space-y-1">
+            {SETTINGS_SECTIONS.map((sec) => {
+              const Icon = sec.icon
+              const isActive = activeSection === sec.id
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => setActiveSection(sec.id)}
+                  className={`w-full flex items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors ${
+                    isActive
+                      ? "bg-primary/10 text-primary font-semibold border border-primary/20"
+                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground border border-transparent"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 mt-0.5 shrink-0 ${isActive ? "text-primary" : "text-muted-foreground"}`} />
+                  <div className="min-w-0">
+                    <div className="text-sm leading-tight truncate">{sec.label}</div>
+                    <div className="text-[11px] font-normal text-muted-foreground truncate mt-0.5">{sec.desc}</div>
+                  </div>
+                </button>
+              )
+            })}
+          </nav>
+        </aside>
+
+        <div className="grid gap-6 min-w-0">
         {/* eSewa settings moved to the Payment Gateway tab.
         <CardContainer title="eSewa Payment Configuration" description="Enable token payment and ePay independently, securely configure token credentials, and generate the Base64 values supplied to eSewa.">
           <div className="space-y-4">
@@ -509,6 +687,7 @@ export function SystemSettings() {
         </CardContainer>
 
         */}
+        {showSection("branding") && (
         <CardContainer title="Sidebar Branding" description="Upload ISP logos for expanded and collapsed sidebar states">
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -557,7 +736,32 @@ export function SystemSettings() {
             </div>
           </div>
         </CardContainer>
+        )}
 
+        {showSection("security") && (
+        <CardContainer
+          title="Role & Access Control Settings"
+          description="Control default read permissions applied automatically across non-customer roles"
+        >
+          <div className="flex items-center justify-between gap-4 rounded-lg border bg-background/60 p-4">
+            <div className="space-y-1">
+              <Label htmlFor="defaultReadPermissions" className="text-sm font-semibold">
+                Default Read Permissions for All Roles
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                When enabled, all non-customer roles automatically have read-only API access (viewing plans, branches, departments, customers, devices, services, and lookup data) without needing to manually select every read permission. Sidebar menu visibility and write/action buttons remain strictly controlled by each role&apos;s assigned permissions.
+              </p>
+            </div>
+            <Switch
+              id="defaultReadPermissions"
+              checked={Boolean(settings.defaultReadPermissions)}
+              onCheckedChange={(checked) => updateSetting("defaultReadPermissions", checked)}
+            />
+          </div>
+        </CardContainer>
+        )}
+
+        {showSection("branding") && (
         <CardContainer title="ISP Information" description="Details loaded from the active ISP profile">
           <div className="grid gap-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -711,9 +915,11 @@ export function SystemSettings() {
             </div>
           </div>
         </CardContainer>
+        )}
 
-        <CardContainer title="Regional Settings" description="Timezone, currency, language, and calendar system settings">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {showSection("branding") && (
+        <CardContainer title="Regional Settings" description="Timezone, currency and language settings">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-2">
               <Label htmlFor="timezone">Timezone</Label>
               <Select value={settings.timezone} onValueChange={(value) => updateSetting("timezone", value)}>
@@ -755,25 +961,11 @@ export function SystemSettings() {
                 </SelectContent>
               </Select>
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="defaultCalendarSystem">Default Calendar System</Label>
-              <Select
-                value={settings.defaultCalendarSystem || "AD"}
-                onValueChange={(value) => updateSetting("defaultCalendarSystem", value)}
-              >
-                <SelectTrigger id="defaultCalendarSystem">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="AD">Gregorian (AD - International)</SelectItem>
-                  <SelectItem value="BS">Bikram Sambat (BS - Nepali Patro)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
           </div>
         </CardContainer>
+        )}
 
+        {showSection("customers") && (
         <CardContainer title="Customer ID Generation" description="Configure settings for generating unique customer IDs and view a live preview of the pattern.">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-4">
@@ -912,7 +1104,9 @@ export function SystemSettings() {
             </div>
           </div>
         </CardContainer>
+        )}
 
+        {showSection("billing") && (
         <CardContainer title="Global Membership Discounts" description="Set default discounts applied to members (first install + renewals)">
           <div className="space-y-4">
             {/* New Member Discount */}
@@ -1030,7 +1224,9 @@ export function SystemSettings() {
             </div>
           </div>
         </CardContainer>
+        )}
 
+        {showSection("billing") && (
         <CardContainer title="Billing & Provisioning Features" description="Configure auto-trials, grace periods, and technical compensation limits.">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="p-4 border rounded-lg bg-slate-50 dark:bg-slate-800/50">
@@ -1069,6 +1265,10 @@ export function SystemSettings() {
                       <div><Label>Deduct trial days on paid activation</Label><p className="text-[10px] text-muted-foreground">Off: the paid plan receives its full duration from recharge time. On: trial days are deducted from the first paid term.</p></div>
                       <Switch checked={settings.trialDeductionOnSubscriptionActivation} onCheckedChange={checked => updateSetting("trialDeductionOnSubscriptionActivation", checked)} />
                     </div>
+                    <div className="flex items-center justify-between border-t pt-3">
+                      <div><Label>Show NEPALPAY QR in Customer Portal</Label><p className="text-[10px] text-muted-foreground">Default Off (No). When enabled alongside configured NEPALPAY QR service credentials, customers can renew packages via NEPALPAY QR in the Customer Portal.</p></div>
+                      <Switch checked={settings.showNepalPayQrInCustomerPortal} onCheckedChange={checked => updateSetting("showNepalPayQrInCustomerPortal", checked)} />
+                    </div>
                     </div>
                  )}
                </div>
@@ -1092,6 +1292,40 @@ export function SystemSettings() {
                    </div>
                    <p className="text-[10px] text-muted-foreground">Grace days are automatically deducted from the customer's next renewal.</p>
                  </div>
+
+                 <div className="space-y-2">
+                   <Label>Max Special Grace Days (Deductible — Trial &amp; Active)</Label>
+                   <div className="flex items-center gap-2">
+                     <Input
+                       type="number"
+                       min={1}
+                       max={60}
+                       value={(settings as any).specialGraceMaxDays ?? 10}
+                       onChange={(e) => updateSetting("specialGraceMaxDays" as any, Math.max(1, Number(e.target.value) || 1))}
+                     />
+                     <span className="text-sm">Days</span>
+                   </div>
+                   <p className="text-[10px] text-muted-foreground">
+                     Maximum days users with &quot;Special Grace Period&quot; permission can grant (works on Trial &amp; Prepaid customers; always deducted on next renewal).
+                   </p>
+                 </div>
+
+                 <div className="space-y-2">
+                   <Label>Allow Grace Period Before Expiry</Label>
+                   <div className="flex items-center gap-2">
+                     <Input
+                       type="number"
+                       min={0}
+                       max={30}
+                       value={settings.graceAllowedBeforeExpiryDays ?? 0}
+                       onChange={(e) => updateSetting("graceAllowedBeforeExpiryDays", Math.max(0, Number(e.target.value)))}
+                     />
+                     <span className="text-sm">Days Before Expiry</span>
+                   </div>
+                   <p className="text-[10px] text-muted-foreground">
+                     Show Grace Period option up to N days before expiration (0 = only after expiry). Grace days are always added after the current expiration date and deducted on next renewal.
+                   </p>
+                 </div>
                  
                  <div className="flex items-center justify-between pt-2 border-t border-orange-200/50 w-full">
                     <div className="space-y-0.5">
@@ -1101,6 +1335,19 @@ export function SystemSettings() {
                     <Switch
                        checked={settings.allowStaffCompensation ?? false}
                        onCheckedChange={(checked) => updateSetting("allowStaffCompensation", checked)}
+                    />
+                 </div>
+
+                 <div className="flex items-center justify-between pt-2 border-t border-orange-200/50 w-full">
+                    <div className="space-y-0.5 pr-3">
+                      <Label className="text-sm">Allow Branches to Convert Trial to Active</Label>
+                      <p className="text-[10px] text-muted-foreground">
+                        If disabled, branches cannot recharge or convert trial subscribers to active — only Admin / Global users can recharge trial customers. When enabled, only branches with &quot;Allow Trial to Active&quot; enabled can convert them.
+                      </p>
+                    </div>
+                    <Switch
+                       checked={settings.allowBranchesConvertTrialToActive ?? true}
+                       onCheckedChange={(checked) => updateSetting("allowBranchesConvertTrialToActive", checked)}
                     />
                  </div>
                </div>
@@ -1150,7 +1397,9 @@ export function SystemSettings() {
             </div>
           </div>
         </CardContainer>
+        )}
 
+        {showSection("preferences") && (
         <CardContainer title="System Preferences" description="General system behavior settings">
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1201,7 +1450,9 @@ export function SystemSettings() {
             </div>
           </div>
         </CardContainer>
+        )}
 
+        {showSection("security") && (
         <CardContainer title="Security Settings" description="Authentication and security preferences">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -1215,7 +1466,7 @@ export function SystemSettings() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="maxLoginAttempts">Max Login Attempts</Label>
+              <Label htmlFor="maxLoginAttempts">Max Login Attempts (per minute)</Label>
               <Input
                 id="maxLoginAttempts"
                 type="number"
@@ -1244,7 +1495,46 @@ export function SystemSettings() {
               />
             </div>
 
-            <div className="md:col-span-2 p-3 border rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-800/40 flex items-center justify-between mt-2">
+            <div className="md:col-span-2 p-3 border rounded-lg bg-slate-50/70 dark:bg-slate-900/40 space-y-3 mt-1">
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <Label className="text-sm font-semibold">Login IP / Network Whitelist</Label>
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                      {String(settings.loginIpWhitelistEnabled) === "true" ? "Enabled (Restricted)" : "Disabled (Allow All)"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Default is Disabled (allow login from all IPs). When Enabled, logins are allowed only from the whitelisted IPs or CIDR networks below.
+                  </p>
+                </div>
+                <Switch
+                  checked={String(settings.loginIpWhitelistEnabled) === "true"}
+                  onCheckedChange={(checked) => updateSetting("loginIpWhitelistEnabled", checked.toString())}
+                />
+              </div>
+
+              {String(settings.loginIpWhitelistEnabled) === "true" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="loginIpWhitelist" className="text-xs font-medium">
+                    Allowed IPs / CIDR Networks
+                  </Label>
+                  <Textarea
+                    id="loginIpWhitelist"
+                    rows={3}
+                    value={settings.loginIpWhitelist}
+                    onChange={(e) => updateSetting("loginIpWhitelist", e.target.value)}
+                    placeholder="e.g. 10.10.100.0/24, 192.168.1.50, 103.58.144.0/22"
+                    className="font-mono text-xs"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Separate multiple entries with commas or new lines. Supports single IPs, CIDR subnets (e.g. <code>10.10.100.0/24</code>), or wildcards (e.g. <code>10.10.100.*</code>).
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-800/40 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-2">
               <div className="space-y-1 mr-4">
                 <div className="flex items-center gap-2">
                   <Label className="text-sm font-semibold text-emerald-900 dark:text-emerald-300">Auto-Update RADIUS Login Password</Label>
@@ -1256,14 +1546,154 @@ export function SystemSettings() {
                   Automatically capture & update customer's RADIUS/PPPoE password in database and FreeRADIUS whenever an authentication attempt with a different password is made, accepting the connection.
                 </p>
               </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleSyncRadiusPasswords(true)}
+                  disabled={syncingRadius}
+                  className="border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/60 dark:hover:bg-emerald-950/40 text-xs"
+                >
+                  {syncingRadius ? "Resyncing..." : "Resync Passwords from PPP"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleSyncRadiusPasswords(false)}
+                  disabled={syncingRadius}
+                  className="border-blue-500/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100/60 dark:hover:bg-blue-950/40 text-xs"
+                >
+                  {syncingRadius ? "Resyncing..." : "Resync (No Disconnect)"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDeduplicateRadius}
+                  disabled={deduplicatingRadius || syncingRadius}
+                  className="border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100/60 dark:hover:bg-amber-950/40 text-xs"
+                >
+                  {deduplicatingRadius ? "Checking Duplicates..." : "Clean Duplicates (Keep Latest)"}
+                </Button>
+                <Switch
+                  checked={settings.auto_update_radius_password ?? false}
+                  onCheckedChange={(checked) => updateSetting("auto_update_radius_password", checked)}
+                />
+              </div>
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-blue-50/50 dark:bg-blue-950/20 border-blue-200/60 dark:border-blue-800/40 flex items-center justify-between mt-1">
+              <div className="space-y-1 mr-4">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-semibold text-blue-900 dark:text-blue-300">Is it VPS Version?</Label>
+                  <span className="text-[10px] font-semibold bg-blue-200/80 text-blue-800 dark:bg-blue-900 dark:text-blue-200 px-1.5 py-0.5 rounded">
+                    {settings.isVpsVersion !== false ? "Yes (Default)" : "No (Secret Key Required)"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  If Yes (default), all TR-069 devices load directly without requiring a Secret Key. If No, a valid TR-069 Secret Key must be entered to view TR-069 devices.
+                </p>
+              </div>
               <Switch
-                checked={settings.auto_update_radius_password ?? false}
-                onCheckedChange={(checked) => updateSetting("auto_update_radius_password", checked)}
+                checked={settings.isVpsVersion !== false}
+                onCheckedChange={(checked) => updateSetting("isVpsVersion", checked)}
               />
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/60 dark:border-amber-800/40 flex items-center justify-between mt-1">
+              <div className="space-y-1 mr-4">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-semibold text-amber-900 dark:text-amber-300">Show First Invoice on External / eSewa Online Payment</Label>
+                  <span className="text-[10px] font-semibold bg-amber-200/80 text-amber-800 dark:bg-amber-900 dark:text-amber-200 px-1.5 py-0.5 rounded">
+                    {settings.showFirstInvoiceOnExternalPayment === "true" || settings.showFirstInvoiceOnExternalPayment === true ? "Yes" : "No"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  If Yes, unpaid/first invoices are included in External Payment, eSewa, and Khalti inquiry &amp; payment totals. If No, only renewal package pricing is shown.
+                </p>
+              </div>
+              <Switch
+                checked={settings.showFirstInvoiceOnExternalPayment === "true" || settings.showFirstInvoiceOnExternalPayment === true}
+                onCheckedChange={(checked) => updateSetting("showFirstInvoiceOnExternalPayment", checked.toString())}
+              />
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-800/40 flex items-center justify-between mt-1">
+              <div className="space-y-1 mr-4">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-semibold text-emerald-900 dark:text-emerald-300">Send First Invoice to Accounting (Trial to Active)</Label>
+                  <span className="text-[10px] font-semibold bg-emerald-200/80 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200 px-1.5 py-0.5 rounded">
+                    {String(settings.syncFirstInvoiceToAccounting) === "false" ? "No" : "Yes"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  If Yes (default), the customer&apos;s first paid invoice when converting from Trial to Active is synced to Accounting (Nepurix / Tshul). If No, only subsequent renewals are sent to Accounting.
+                </p>
+              </div>
+              <Switch
+                checked={String(settings.syncFirstInvoiceToAccounting) !== "false"}
+                onCheckedChange={(checked) => updateSetting("syncFirstInvoiceToAccounting", checked.toString())}
+              />
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-sky-50/50 dark:bg-sky-950/20 border-sky-200/60 dark:border-sky-800/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-1">
+              <div className="space-y-1 mr-4">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-semibold text-sky-900 dark:text-sky-300">Auto Pull OLT ONT Info via SNMP</Label>
+                  <span className="text-[10px] font-semibold bg-sky-200/80 text-sky-800 dark:bg-sky-900 dark:text-sky-200 px-1.5 py-0.5 rounded">
+                    {String(settings.oltSnmpAutoSyncEnabled) === "false" ? "Off" : `Every ${settings.oltSnmpAutoSyncIntervalMinutes || "60"} min`}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Automatically pulls ONT online/offline status and RX/TX optical power from active OLTs via SNMP in the background (default: 1 hour).
+                </p>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <select
+                  value={settings.oltSnmpAutoSyncIntervalMinutes || "60"}
+                  onChange={(e) => updateSetting("oltSnmpAutoSyncIntervalMinutes", e.target.value)}
+                  disabled={String(settings.oltSnmpAutoSyncEnabled) === "false"}
+                  className="h-9 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
+                >
+                  <option value="15">Every 15 Minutes</option>
+                  <option value="30">Every 30 Minutes</option>
+                  <option value="60">Every 1 Hour (Default)</option>
+                  <option value="120">Every 2 Hours</option>
+                  <option value="360">Every 6 Hours</option>
+                  <option value="720">Every 12 Hours</option>
+                  <option value="1440">Every 24 Hours</option>
+                </select>
+                <Switch
+                  checked={String(settings.oltSnmpAutoSyncEnabled) !== "false"}
+                  onCheckedChange={(checked) => updateSetting("oltSnmpAutoSyncEnabled", checked.toString())}
+                />
+              </div>
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-slate-50/70 dark:bg-slate-900/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-1">
+              <div className="space-y-1">
+                <Label className="text-sm font-semibold">Invoice Discount Allocation Rule</Label>
+                <p className="text-xs text-muted-foreground">
+                  Controls how discounts are distributed across items marked &quot;Allow Discount = Yes&quot; in Package Addon Charges.
+                </p>
+              </div>
+              <select
+                value={settings.discountAllocationMode || "PROPORTIONAL_AMOUNT"}
+                onChange={(e) => updateSetting("discountAllocationMode", e.target.value)}
+                className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+              >
+                <option value="PROPORTIONAL_AMOUNT">Proportional by Item Price (Tax-Aware)</option>
+                <option value="EQUAL_SPLIT">Equal Split (Tax-Aware)</option>
+                <option value="HIGHEST_FIRST">Highest-Price Item Only (Tax-Aware)</option>
+              </select>
             </div>
           </div>
         </CardContainer>
+        )}
 
+        {showSection("preferences") && (
         <CardContainer title="Legal Documents" description="Terms and conditions, privacy policy">
           <div className="space-y-4">
             <div className="space-y-2">
@@ -1289,7 +1719,9 @@ export function SystemSettings() {
             </div>
           </div>
         </CardContainer>
+        )}
 
+        {showSection("customers") && (
         <CardContainer title="Lead & Customer Settings" description="Configure branch validation rules and auto-generation of credentials during customer onboarding">
           <div className="space-y-4">
             <div className="flex items-center justify-between rounded-lg border p-4">
@@ -1308,6 +1740,27 @@ export function SystemSettings() {
                   <SelectItem value="optional">Not Required (Optional)</SelectItem>
                   <SelectItem value="branch_only">Branch Compulsory</SelectItem>
                   <SelectItem value="both">Branch &amp; Sub-Branch Compulsory</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border p-4 gap-4">
+              <div className="space-y-0.5">
+                <Label className="text-base">RADIUS NAS Architecture</Label>
+                <p className="text-xs text-muted-foreground">
+                  Central NAS (BNG) omits NAS-IP-Address on customer RADIUS provisioning; Decentralized inserts NAS-IP-Address
+                </p>
+              </div>
+              <Select
+                value={settings.radiusNasMode || "decentralized"}
+                onValueChange={(value) => updateSetting("radiusNasMode", value)}
+              >
+                <SelectTrigger className="w-[280px]">
+                  <SelectValue placeholder="Select NAS mode" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="decentralized">Decentralized NAS (Insert NAS-IP-Address)</SelectItem>
+                  <SelectItem value="centralized">Central NAS / BNG (No NAS-IP-Address)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1357,7 +1810,34 @@ export function SystemSettings() {
             </div>
           </div>
         </CardContainer>
+        )}
+        </div>
       </div>
+
+      <AlertDialog open={!!dedupPreview} onOpenChange={(open) => { if (!open) setDedupPreview(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clean Older Duplicate RADIUS Rows?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                <p>Found <strong>{dedupPreview?.totalDuplicatesFound || 0}</strong> older duplicate RADIUS rows:</p>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><code>radcheck</code>: {dedupPreview?.radcheck || 0}</li>
+                  <li><code>radusergroup</code>: {dedupPreview?.radusergroup || 0}</li>
+                  <li><code>radgroupreply</code>: {dedupPreview?.radgroupreply || 0}</li>
+                </ul>
+                <p>The latest row (highest ID) for each user/group will be kept and all older duplicates will be deleted.</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDeduplicateRadius}>
+              Delete Older Duplicates
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

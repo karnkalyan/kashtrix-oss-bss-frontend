@@ -6,6 +6,7 @@ import toast from "react-hot-toast"
 import { apiRequest, buildApiAssetUrl, getDynamicBaseUrl } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
 import { CardContainer } from "@/components/ui/card-container"
+import { NepalPayQrModal, useNepalPayStatus } from "@/components/payments/nepalpay-qr-modal"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -13,7 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import { CustomerUsageChart } from "@/components/customers/customer-usage-chart"
+import Link from "next/link"
 
 function formatBytes(val: any) {
   if (val === "N/A" || val === undefined || val === null) return "N/A";
@@ -261,9 +262,13 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
   const [rebootDialogOpen, setRebootDialogOpen] = useState(false)
   const [radiusUsage, setRadiusUsage] = useState<any[]>([])
   const [radiusUsageLoading, setRadiusUsageLoading] = useState(false)
-  const [dashboardTab, setDashboardTab] = useState(initialTab)
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null)
   const [esewaProcessing, setEsewaProcessing] = useState(false)
+  const [khaltiProcessing, setKhaltiProcessing] = useState(false)
+  const [nepalPayOpen, setNepalPayOpen] = useState(false)
+  const nepalPayStatus = useNepalPayStatus()
+  const showNepalPayInPortal = nepalPayStatus.enabled && nepalPayStatus.configured && nepalPayStatus.showInCustomerPortal
+  const [selectedRenewalPackageId, setSelectedRenewalPackageId] = useState<string>("")
 
   const handleReboot = async () => {
     if (!serial) return
@@ -433,6 +438,27 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
     const params = new URLSearchParams(window.location.search)
     const status = params.get("esewa") || (params.get("data") ? "success" : null)
     const data = params.get("data")
+    const khaltiPidx = params.get("pidx")
+    const khaltiPkgId = params.get("packageId")
+
+    if (khaltiPidx) {
+      setKhaltiProcessing(true)
+      apiRequest<{ success: boolean; transactionId?: string }>("/khalti/epay/complete", {
+        method: "POST",
+        body: JSON.stringify({
+          pidx: khaltiPidx,
+          ...(khaltiPkgId ? { packageId: Number(khaltiPkgId) } : {}),
+        }),
+      }).then((result) => {
+        toast.success(`Khalti renewal successful${result.transactionId ? ` (${result.transactionId})` : ""}`)
+        window.history.replaceState({}, "", window.location.pathname)
+        return loadProfile()
+      }).catch((error: any) => {
+        toast.error(error.message || "Unable to verify Khalti payment")
+      }).finally(() => setKhaltiProcessing(false))
+      return
+    }
+
     if (status === "failure") {
       toast.error("eSewa payment was cancelled or failed")
       window.history.replaceState({}, "", window.location.pathname)
@@ -458,7 +484,10 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
     try {
       const response = await apiRequest<{ formUrl: string; fields: Record<string, string> }>("/esewa/epay/initiate", {
         method: "POST",
-        body: JSON.stringify({ returnUrl: `${window.location.origin}${window.location.pathname}` }),
+        body: JSON.stringify({
+          returnUrl: `${window.location.origin}${window.location.pathname}`,
+          ...(selectedRenewalPackageId ? { packageId: Number(selectedRenewalPackageId) } : {}),
+        }),
       })
       const form = document.createElement("form")
       form.method = "POST"
@@ -475,6 +504,31 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
     } catch (error: any) {
       setEsewaProcessing(false)
       toast.error(error.message || "Unable to start eSewa payment")
+    }
+  }
+
+  const renewWithKhalti = async () => {
+    setKhaltiProcessing(true)
+    try {
+      const returnUrl = selectedRenewalPackageId
+        ? `${window.location.origin}${window.location.pathname}?packageId=${encodeURIComponent(selectedRenewalPackageId)}`
+        : `${window.location.origin}${window.location.pathname}`
+      const response = await apiRequest<{ payment_url?: string }>("/khalti/epay/initiate", {
+        method: "POST",
+        body: JSON.stringify({
+          returnUrl,
+          websiteUrl: window.location.origin,
+          ...(selectedRenewalPackageId ? { packageId: Number(selectedRenewalPackageId) } : {}),
+        }),
+      })
+      if (response?.payment_url) {
+        window.location.href = response.payment_url
+      } else {
+        throw new Error("Khalti payment URL was not returned")
+      }
+    } catch (error: any) {
+      setKhaltiProcessing(false)
+      toast.error(error.message || "Unable to start Khalti payment")
     }
   }
 
@@ -510,10 +564,6 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
       loadRadiusUsage()
     }
   }, [routerSubTab])
-
-  useEffect(() => {
-    if (dashboardTab === "graphs" && radiusUsage.length === 0 && !radiusUsageLoading) loadRadiusUsage()
-  }, [dashboardTab])
 
   const updateWifi = async () => {
     if (!serial || !selectedSsid) return
@@ -629,9 +679,9 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild className="gap-2">
-            <a href="/messages">
+            <Link href="/messages">
               <MessageSquare className="h-4 w-4" /> Chat with Support
-            </a>
+            </Link>
           </Button>
           <Badge variant={String(profile.status).toLowerCase() === "active" ? "success" : "secondary"} className="px-3 py-1">
             {profile.status || "unknown"}
@@ -643,7 +693,7 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
   )
 
   const dashboardStats = (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
       <CardContainer title="Current Plan" className="border-0 bg-gradient-to-br from-blue-50 to-indigo-50 shadow-sm dark:from-blue-950/30 dark:to-indigo-950/20">
         <div className="space-y-2">
           <PackageLine label={plan?.packageName || planDetails?.planName || "No active package"} value={plan?.packageDuration || "N/A"} />
@@ -655,17 +705,67 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
         <div className="space-y-2">
           <div className="text-2xl font-bold">{money(profile.billingSummary?.outstandingAmount)}</div>
           <p className="text-xs text-muted-foreground">{profile.billingSummary?.unpaidCount || 0} unpaid invoice/order</p>
-          <div className="border-t pt-3">
-            <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Renewal amount</span>
-              <span className="font-semibold">{money(plan?.renewAmountWithTax ?? plan?.price)}</span>
-            </div>
-            {!subscriptionExpiry.expired && <Badge className="mb-2 bg-blue-600 text-white">PAY IN ADVANCE · {subscriptionExpiry.daysRemaining} days remaining · starts after current expiry</Badge>}
-            <Button type="button" onClick={renewWithEsewa} disabled={esewaProcessing || !plan} className="h-12 w-full gap-3 bg-[#60bb46] text-white hover:bg-[#4da638]">
+          <div className="border-t pt-3 space-y-2">
+            {Array.isArray((profile as any).availablePackages) && (profile as any).availablePackages.length > 0 && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground">Choose Package Duration</label>
+                <select
+                  value={selectedRenewalPackageId || String(plan?.id || (profile as any).availablePackages[0]?.id || "")}
+                  onChange={(e) => setSelectedRenewalPackageId(e.target.value)}
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
+                >
+                  {(profile as any).availablePackages.map((pkgOpt: any) => (
+                    <option key={pkgOpt.id} value={String(pkgOpt.id)}>
+                      {pkgOpt.packageName} ({pkgOpt.packageDuration}) — {money(pkgOpt.renewalAmount ?? pkgOpt.amount)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {(() => {
+              const pkgs = Array.isArray((profile as any).availablePackages) ? (profile as any).availablePackages : []
+              const chosenPkg = pkgs.find((p: any) => String(p.id) === (selectedRenewalPackageId || String(plan?.id || "")))
+              const displayAmt = chosenPkg ? (chosenPkg.renewalAmount ?? chosenPkg.amount) : (plan?.renewAmountWithTax ?? plan?.price)
+              return (
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Renewal amount</span>
+                  <span className="font-semibold">{money(displayAmt)}</span>
+                </div>
+              )
+            })()}
+            {!subscriptionExpiry.expired && <Badge className="mb-1 bg-blue-600 text-white">PAY IN ADVANCE · {subscriptionExpiry.daysRemaining} days remaining · starts after current expiry</Badge>}
+            <Button type="button" onClick={renewWithEsewa} disabled={esewaProcessing || khaltiProcessing || !plan} className="h-11 w-full gap-3 bg-[#60bb46] text-white hover:bg-[#4da638]">
               {esewaProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-              <img src="https://developer.esewa.com.np/assets/img/esewa_logo.png" alt="eSewa" className="h-8 w-auto rounded bg-white px-2 py-1" />
+              <img src="https://developer.esewa.com.np/assets/img/esewa_logo.png" alt="eSewa" className="h-7 w-auto rounded bg-white px-2 py-0.5" />
               Renew with eSewa
             </Button>
+            {(profile as any).paymentGateways?.khalti && (
+              <Button type="button" onClick={renewWithKhalti} disabled={khaltiProcessing || esewaProcessing || !plan} className="h-11 w-full gap-2 bg-[#5C2D91] text-white hover:bg-[#4a2277]">
+                {khaltiProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
+                Renew with Khalti
+              </Button>
+            )}
+            {showNepalPayInPortal && (
+              <Button
+                type="button"
+                onClick={() => setNepalPayOpen(true)}
+                disabled={esewaProcessing || khaltiProcessing || !plan}
+                className="h-11 w-full gap-2 bg-red-600 text-white hover:bg-red-700"
+              >
+                <CreditCard className="h-4 w-4" />
+                Pay with NEPALPAY QR
+              </Button>
+            )}
+            <NepalPayQrModal
+              open={nepalPayOpen}
+              onOpenChange={setNepalPayOpen}
+              packageId={selectedRenewalPackageId || plan?.id}
+              allowManualConfirm={false}
+              description={plan ? `${plan.packagePlanDetails?.planName || plan.packageName || "Package"} (${plan.packageDuration || ""})` : undefined}
+              onSuccess={() => {
+                fetchDashboardData();
+              }}
+            />
           </div>
         </div>
       </CardContainer>
@@ -964,7 +1064,7 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
 
   const renderDevicesTab = () => {
     return (
-      <div className="rounded-xl border bg-muted/40 p-6">
+      <div className="rounded-xl border bg-muted/40 p-4 sm:p-6">
         <div className="mb-4">
           <h3 className="text-lg font-bold text-foreground mb-1">Connected Clients</h3>
           <p className="text-xs text-muted-foreground">Devices currently associated with your router's LAN or WiFi interfaces</p>
@@ -988,22 +1088,22 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
               return (
                 <div 
                   key={`${client.macAddress}-${index}`} 
-                  className="flex items-center justify-between rounded-xl border bg-card p-4 transition-all hover:bg-muted/50"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border bg-card p-3.5 sm:p-4 transition-all hover:bg-muted/50 overflow-hidden"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                       <Icon className="h-5 w-5" />
                     </div>
-                    <div className="min-w-0">
-                      <div className="font-semibold text-foreground truncate">{client.hostName || "Unnamed Device"}</div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-foreground text-sm truncate">{client.hostName || "Unnamed Device"}</div>
                       <div className="text-xs text-muted-foreground font-mono mt-0.5 truncate">{client.macAddress || "MAC N/A"}</div>
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <Badge className={client.active === true || client.active === 'true' ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20" : "bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400 border-red-200 dark:border-red-500/20"}>
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1 shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-border/40">
+                    <Badge className={client.active === true || client.active === 'true' ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20 text-[10px] px-2 py-0.5" : "bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400 border-red-200 dark:border-red-500/20 text-[10px] px-2 py-0.5"}>
                       {client.active === true || client.active === 'true' ? "Online" : "Offline"}
                     </Badge>
-                    <span className="text-xs font-mono text-muted-foreground mt-0.5">{client.ipAddress || "No IP"}</span>
+                    <span className="text-xs font-mono text-muted-foreground">{client.ipAddress || "No IP"}</span>
                   </div>
                 </div>
               )
@@ -1293,8 +1393,8 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
           </div>
         </div>
 
-        {/* Sub-navigation */}
-        <div className="mb-6 flex flex-wrap gap-2 border-b border-border/60 pb-4">
+        {/* Sub-navigation Buttons */}
+        <div className="mb-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 border-b border-border/60 pb-4">
           {[
             { id: "diagnostics", label: "Diagnostics", icon: Activity },
             { id: "wifi", label: "Wi-Fi Networks", icon: Wifi },
@@ -1308,14 +1408,14 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
               <button
                 key={tab.id}
                 onClick={() => setRouterSubTab(tab.id as any)}
-                className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-250 ${
+                className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-all shadow-sm ${
                   active
-                    ? "bg-primary text-primary-foreground shadow-sm font-semibold"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-primary text-primary-foreground font-bold ring-2 ring-primary/30"
+                    : "border border-border/60 bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                {tab.label}
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{tab.label}</span>
               </button>
             )
           })}
@@ -1708,9 +1808,9 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild className="gap-2">
-            <a href="/messages">
+            <Link href="/messages">
               <MessageSquare className="h-4 w-4" /> Chat with Support
-            </a>
+            </Link>
           </Button>
           <Badge variant={String(profile.status).toLowerCase() === "active" ? "success" : "secondary"}>
             {profile.status || "unknown"}
@@ -1738,17 +1838,16 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
             <div className="text-2xl font-bold">{activeTickets.length}</div>
             <p className="text-xs text-muted-foreground">active support tickets</p>
             <Button asChild size="sm" variant="outline" className="mt-2 w-full gap-2">
-              <a href="/messages"><MessageSquare className="h-4 w-4" /> Chat</a>
+              <Link href="/messages"><MessageSquare className="h-4 w-4" /> Chat</Link>
             </Button>
           </div>
         </CardContainer>
       </div>
 
-      <Tabs value={dashboardTab} onValueChange={setDashboardTab} className="space-y-4">
+      <Tabs defaultValue={initialTab} className="space-y-4">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="router">Router</TabsTrigger>
-          <TabsTrigger value="graphs">Graphs</TabsTrigger>
           <TabsTrigger value="contact">Contact</TabsTrigger>
           <TabsTrigger value="billing">Billing</TabsTrigger>
           <TabsTrigger value="support">Support</TabsTrigger>
@@ -1791,10 +1890,6 @@ export function CustomerDashboard({ initialTab = "overview" }: CustomerDashboard
 
         <TabsContent value="router" className="space-y-4">
           {routerContent}
-        </TabsContent>
-
-        <TabsContent value="graphs" className="space-y-4">
-          <CustomerUsageChart data={radiusUsage} loading={radiusUsageLoading} />
         </TabsContent>
 
         <TabsContent value="contact" className="space-y-4">

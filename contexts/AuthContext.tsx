@@ -42,10 +42,15 @@ export interface AuthUser {
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
+  impersonating: boolean;
+  defaultReadPermissions: boolean;
+  isSystemAdmin: boolean;
   setUser: (user: AuthUser | null) => void;
   refreshUser: () => Promise<void>;
   hasPermission: (permission: string) => boolean;
   logout: () => Promise<void>;
+  switchUser: (targetUserId: number) => Promise<void>;
+  revertToAdmin: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -53,6 +58,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUserState] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [impersonating, setImpersonating] = useState(false);
+  const [defaultReadPermissions, setDefaultReadPermissions] = useState(true);
 
   const setUser = useCallback((u: AuthUser | null) => {
     setUserState(u);
@@ -75,9 +82,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = useCallback(async () => {
     try {
-      const data = await apiRequest<{ user: AuthUser }>("/auth/me");
+      const data = await apiRequest<{ user: AuthUser; impersonating?: boolean; defaultReadPermissions?: boolean }>("/auth/me");
       if (data?.user) {
+        if (typeof window !== "undefined") {
+          const storedBranch = localStorage.getItem("selected-branch-id");
+          const roleLower = String(typeof data.user.role === "string" ? data.user.role : data.user.role?.name || "").toLowerCase();
+          const isGlobal = roleLower === "administrator" || roleLower === "admin" || roleLower === "isp_admin" || roleLower === "global manager" || roleLower.startsWith("global ");
+          if (!isGlobal && storedBranch && storedBranch !== "all") {
+            const allowedIds = new Set<string>();
+            if (data.user.branchId) allowedIds.add(String(data.user.branchId));
+            if (Array.isArray((data.user as any).userBranches)) {
+              (data.user as any).userBranches.forEach((ub: any) => {
+                if (ub?.branchId) allowedIds.add(String(ub.branchId));
+              });
+            }
+            if (!allowedIds.has(storedBranch)) {
+              if (data.user.branchId) {
+                localStorage.setItem("selected-branch-id", String(data.user.branchId));
+              } else {
+                localStorage.removeItem("selected-branch-id");
+              }
+            }
+          }
+        }
         setUser(data.user);
+        setImpersonating(Boolean(data.impersonating));
+        if (data.defaultReadPermissions !== undefined) {
+          setDefaultReadPermissions(Boolean(data.defaultReadPermissions));
+        }
       }
     } catch (err) {
       // If /me fails (401), user is not authenticated
@@ -88,13 +120,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [setUser]);
 
+  const roleNameLower = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase();
+  const isSystemAdmin =
+    roleNameLower === "administrator" ||
+    roleNameLower === "admin" ||
+    roleNameLower === "super admin" ||
+    roleNameLower === "superadmin" ||
+    roleNameLower === "isp_admin" ||
+    roleNameLower === "isp admin";
+
   const hasPermission = useCallback(
     (permission: string) => {
       if (!permission) return true;
-      if (!user?.role?.permissions) return false;
-      return user.role.permissions.some((p) => p.name === permission);
+      if (isSystemAdmin) return true;
+      const permList = (user as any)?.effectivePermissions ?? user?.role?.permissions;
+      if (!Array.isArray(permList)) return false;
+      return permList.some((p: any) => p?.name === permission);
     },
-    [user]
+    [user, isSystemAdmin]
   );
 
   const logout = useCallback(async () => {
@@ -109,6 +152,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         localStorage.removeItem("user");
         sessionStorage.removeItem("user");
         window.location.href = "/login";
+      }
+    }
+  }, [setUser]);
+
+  const switchUser = useCallback(async (targetUserId: number) => {
+    const res = await apiRequest<{ user: AuthUser }>("/auth/switch-user", {
+      method: "POST",
+      body: JSON.stringify({ targetUserId })
+    });
+    if (res?.user) {
+      setUser(res.user);
+      setImpersonating(true);
+      if (typeof window !== "undefined") {
+        if (res.user.branchId) {
+          localStorage.setItem("selected-branch-id", String(res.user.branchId));
+        } else {
+          localStorage.removeItem("selected-branch-id");
+        }
+        window.location.href = "/dashboard/overview";
+      }
+    }
+  }, [setUser]);
+
+  const revertToAdmin = useCallback(async () => {
+    const res = await apiRequest<{ user: AuthUser }>("/auth/switch-user", {
+      method: "POST",
+      body: JSON.stringify({ revertToAdmin: true })
+    });
+    if (res?.user) {
+      setUser(res.user);
+      setImpersonating(false);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("selected-branch-id");
+        window.location.href = "/dashboard/overview";
       }
     }
   }, [setUser]);
@@ -139,7 +216,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, setUser, refreshUser, hasPermission, logout }}
+      value={{ user, loading, impersonating, defaultReadPermissions, isSystemAdmin, setUser, refreshUser, hasPermission, logout, switchUser, revertToAdmin }}
     >
       {children}
     </AuthContext.Provider>

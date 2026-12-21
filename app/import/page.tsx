@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useMemo, Suspense } from "react"
+import React, { useState, useEffect, useMemo, useRef, Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { PageHeader } from "@/components/ui/page-header"
@@ -43,7 +43,8 @@ import {
     Network,
     Calculator,
     Check,
-    Eye
+    Eye,
+    XCircle
 } from "lucide-react"
 import { apiRequest, getApiUrl } from "@/lib/api"
 import { toast } from "react-hot-toast"
@@ -56,7 +57,7 @@ type LogItem = {
     message: string
 }
 
-type TabType = "branches" | "plans" | "packages" | "leads" | "customers" | "olts"
+type TabType = "branches" | "plans" | "packages" | "leads" | "customers" | "olts" | "users"
 
 const INTERNET_PLAN_CSV_EXAMPLE = [
     "Plan Name,Plan Code,Service,NAS Type,Priority,Package Type,Connection Type,Download Speed (Mbps),Upload Speed (Mbps),INT Upload,FIR Download,Local Upload,Local Download,Organization,Branch,Allow Rename,FUP Apply,Is FUP Package,Only Renewal,Popular,High Priority,FUP Limit (GB),Apply Framed Pool,Framed Pool Value,Vendor-Specific Profiles,Custom Radius Attributes,Description",
@@ -122,7 +123,7 @@ function ImportHubContent() {
     const router = useRouter()
 
     const paramType = searchParams ? (searchParams.get("type") as TabType) : "branches"
-    const initialType: TabType = ["branches", "plans", "packages", "leads", "customers", "olts"].includes(paramType)
+    const initialType: TabType = ["branches", "plans", "packages", "leads", "customers", "olts", "users"].includes(paramType)
         ? paramType
         : "branches"
 
@@ -132,6 +133,9 @@ function ImportHubContent() {
     const [rawText, setRawText] = useState("")
     const [parsedRows, setParsedRows] = useState<any[]>([])
     const [loading, setLoading] = useState(false)
+    const [cancelling, setCancelling] = useState(false)
+    const cancelImportRef = useRef(false)
+    const abortControllerRef = useRef<AbortController | null>(null)
     const [logs, setLogs] = useState<LogItem[]>([])
     const [logFilter, setLogFilter] = useState<"all" | "success" | "skipped" | "failed">("all")
     const [logSearch, setLogSearch] = useState("")
@@ -364,6 +368,8 @@ function ImportHubContent() {
         }
 
         setLoading(true)
+        setCancelling(false)
+        cancelImportRef.current = false
         setLogs([])
         setImportProgress(null)
 
@@ -374,6 +380,7 @@ function ImportHubContent() {
             else if (activeTab === "leads") endpoint = "/import/leads"
             else if (activeTab === "customers") endpoint = "/import/customers"
             else if (activeTab === "olts") endpoint = "/import/olts"
+            else if (activeTab === "users") endpoint = "/import/users"
 
             const BATCH_SIZE = 50
             const totalRows = parsedRows.length
@@ -385,6 +392,8 @@ function ImportHubContent() {
             const accumulatedLogs: any[] = []
 
             for (let b = 0; b < totalBatches; b++) {
+                if (cancelImportRef.current) break
+
                 const batchItems = parsedRows.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE)
                 const currentCount = Math.min((b + 1) * BATCH_SIZE, totalRows)
                 const percent = Math.round((currentCount / totalRows) * 100)
@@ -404,10 +413,15 @@ function ImportHubContent() {
                     targetPlanId: activeTab === "packages" && selectedTargetPlanId ? Number(selectedTargetPlanId) : undefined
                 }
 
+                const controller = new AbortController()
+                abortControllerRef.current = controller
+
                 try {
                     const response = await apiRequest<any>(endpoint, {
                         method: "POST",
-                        body: JSON.stringify(payload)
+                        body: JSON.stringify(payload),
+                        signal: controller.signal,
+                        suppressToast: true
                     })
 
                     if (response?.logs && Array.isArray(response.logs)) {
@@ -423,6 +437,9 @@ function ImportHubContent() {
                     overallFailed += response?.failedCount || 0
                     overallSkipped += response?.skippedCount || 0
                 } catch (batchErr: any) {
+                    if (cancelImportRef.current || batchErr?.name === "AbortError") {
+                        break
+                    }
                     console.error(`Batch ${b + 1} failed:`, batchErr)
                     const errorMsg = batchErr.message || "Failed to process batch"
                     batchItems.forEach((item, itemIdx) => {
@@ -438,17 +455,32 @@ function ImportHubContent() {
                 }
             }
 
-            if (overallFailed === 0) {
+            if (cancelImportRef.current) {
+                toast(`Import cancelled (${overallSuccess} succeeded, ${overallFailed} failed, ${overallSkipped} skipped so far).`)
+            } else if (overallFailed === 0) {
                 toast.success(`Import complete! ${overallSuccess} processed successfully.`)
             } else {
                 toast.error(`Import completed: ${overallSuccess} succeeded, ${overallFailed} failed, ${overallSkipped} skipped.`)
             }
         } catch (err: any) {
-            toast.error(err.message || "Failed to process import")
+            if (!cancelImportRef.current) {
+                toast.error(err.message || "Failed to process import")
+            }
         } finally {
+            abortControllerRef.current = null
+            setCancelling(false)
             setLoading(false)
             setImportProgress(null)
         }
+    }
+
+    const handleCancelImport = () => {
+        if (!loading) return
+        cancelImportRef.current = true
+        setCancelling(true)
+        try {
+            abortControllerRef.current?.abort()
+        } catch {}
     }
 
     // Filtered logs
@@ -482,6 +514,25 @@ function ImportHubContent() {
             .join("\n")
         navigator.clipboard.writeText(text)
         toast.success("Logs copied to clipboard")
+    }
+
+    const downloadImportLogs = (format: "csv" | "xlsx") => {
+        if (!logs || logs.length === 0) {
+            toast.error("No import logs available to download")
+            return
+        }
+        const rows = logs.map((l) => ({
+            "Row #": l.rowNumber,
+            "Name": l.name,
+            "Status": String(l.status || "").toUpperCase(),
+            "Message": l.message
+        }))
+        const ws = XLSX.utils.json_to_sheet(rows)
+        const wb = XLSX.utils.book_new()
+        XLSX.utils.book_append_sheet(wb, ws, "Import Logs")
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")
+        XLSX.writeFile(wb, `import-logs-${activeTab}-${stamp}.${format}`)
+        toast.success(`Downloaded ${logs.length} log(s) as ${format.toUpperCase()}`)
     }
 
     return (
@@ -541,6 +592,13 @@ function ImportHubContent() {
                         >
                             <Server className="h-4 w-4" />
                             OLTs & PON
+                        </TabsTrigger>
+                        <TabsTrigger
+                            value="users"
+                            className="gap-2 py-2.5 data-[state=active]:bg-indigo-600 data-[state=active]:text-white font-semibold rounded-lg text-xs sm:text-sm"
+                        >
+                            <Users className="h-4 w-4" />
+                            Users & Staff
                         </TabsTrigger>
                     </TabsList>
 
@@ -778,7 +836,7 @@ function ImportHubContent() {
                                                     <Server className="h-5 w-5 text-indigo-600 shrink-0" />
                                                     <div>
                                                         <p className="text-sm font-semibold text-foreground">Sync to FreeRADIUS</p>
-                                                        <p className="text-xs text-muted-foreground">Create radgroupcheck & radgroupreply</p>
+                                                        <p className="text-xs text-muted-foreground">Create radgroupreply rate-limit &amp; pool attributes</p>
                                                     </div>
                                                 </div>
                                                 <Switch checked={syncRadius} onCheckedChange={setSyncRadius} />
@@ -1234,17 +1292,8 @@ function ImportHubContent() {
                                             </div>
                                         )}
 
-                                        <div className="bg-blue-500/10 border border-blue-500/20 p-4 rounded-lg flex items-center justify-between">
-                                            <div className="flex items-center gap-3">
-                                                <Server className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                                                <div>
-                                                    <p className="text-sm font-semibold text-foreground">Sync to FreeRADIUS Database</p>
-                                                    <p className="text-xs text-muted-foreground">
-                                                        Creates group check (Auth-Type := Accept) & group reply (Mikrotik-Rate-Limit: 100M/100M)
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <Switch checked={syncRadius} onCheckedChange={setSyncRadius} />
+                                        <div className="bg-muted/40 border p-3 rounded-lg text-xs text-muted-foreground">
+                                            FreeRADIUS group attributes are managed by Internet Plans only (Package &amp; Tariff import updates billing/package tiers without pushing to FreeRADIUS).
                                         </div>
 
                                         <div className="flex items-center justify-between pt-2">
@@ -1825,6 +1874,67 @@ function ImportHubContent() {
                             </div>
                         </div>
                     </TabsContent>
+
+                    {/* ================= 7. USERS & STAFF TAB ================= */}
+                    <TabsContent value="users" className="space-y-6 mt-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div className="lg:col-span-2 space-y-6">
+                                <CardContainer
+                                    title="Upload Users & Field Staff"
+                                    description="Creates Organizations & Branches from Excel, links multi-branch access, and sets default password (arrownet123)"
+                                >
+                                    <div className="space-y-5">
+                                        <div className="border-2 border-dashed border-border hover:border-indigo-500/50 transition-colors rounded-xl p-8 text-center bg-muted/20">
+                                            <input
+                                                type="file"
+                                                id="users-file-input"
+                                                className="hidden"
+                                                accept=".xlsx,.xls,.csv,.json"
+                                                onChange={handleFileUpload}
+                                            />
+                                            <label
+                                                htmlFor="users-file-input"
+                                                className="cursor-pointer flex flex-col items-center gap-3"
+                                            >
+                                                <div className="h-12 w-12 rounded-full bg-indigo-500/10 flex items-center justify-center text-indigo-500">
+                                                    <Upload className="h-6 w-6" />
+                                                </div>
+                                                <div>
+                                                    <p className="font-semibold text-sm">
+                                                        {fileName ? `Selected: ${fileName}` : "Click to upload Users & Staff Excel (.xlsx / .csv)"}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground mt-1">
+                                                        Columns: Name, Username, Email, Password, Mobile, Role, Org Name, Org Branch
+                                                    </p>
+                                                </div>
+                                            </label>
+                                        </div>
+
+                                        <div className="flex items-center justify-between pt-2">
+                                            <p className="text-xs font-medium text-muted-foreground">
+                                                {parsedRows.length > 0 ? `✅ ${parsedRows.length} Users & Staff ready for import` : "No file loaded yet"}
+                                            </p>
+                                            <Button
+                                                onClick={handleExecuteImport}
+                                                disabled={loading || parsedRows.length === 0}
+                                                className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6"
+                                            >
+                                                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="h-4 w-4" />}
+                                                Start Users & Staff Import
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </CardContainer>
+                            </div>
+                            <CardContainer title="Import Notes" description="User & Branch Mapping">
+                                <div className="text-xs text-muted-foreground space-y-2">
+                                    <p>• Default password is <code>arrownet123</code> if Password is blank.</p>
+                                    <p>• Missing Organizations (<code>Org Name</code>) and Branches (<code>Org Branch</code>) are auto-created.</p>
+                                    <p>• Comma-separated branches in <code>Org Branch</code> are all linked to the user.</p>
+                                </div>
+                            </CardContainer>
+                        </div>
+                    </TabsContent>
                 </Tabs>
 
                 {/* ================= DATA PREVIEW TABLE ================= */}
@@ -1883,12 +1993,25 @@ function ImportHubContent() {
                             {/* Live Batch Progress Bar */}
                             {importProgress && (
                                 <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 space-y-2">
-                                    <div className="flex items-center justify-between text-xs font-semibold">
+                                    <div className="flex items-center justify-between gap-2 text-xs font-semibold">
                                         <span className="flex items-center gap-2 text-primary">
                                             <Loader2 className="h-4 w-4 animate-spin" />
                                             Processing Batch {importProgress.batch} of {importProgress.totalBatches} ({importProgress.current} / {importProgress.total} items)...
                                         </span>
-                                        <span className="text-primary font-bold">{importProgress.percent}%</span>
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-primary font-bold">{importProgress.percent}%</span>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="destructive"
+                                                onClick={handleCancelImport}
+                                                disabled={cancelling}
+                                                className="h-7 px-2.5 text-xs gap-1"
+                                            >
+                                                <XCircle className="h-3.5 w-3.5" />
+                                                {cancelling ? "Cancelling..." : "Cancel Import"}
+                                            </Button>
+                                        </div>
                                     </div>
                                     <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                                         <div
@@ -1962,7 +2085,7 @@ function ImportHubContent() {
                                     </Button>
                                 </div>
 
-                                <div className="flex gap-2 w-full sm:w-auto">
+                                <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                                     <div className="relative w-full sm:w-64">
                                         <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                                         <Input
@@ -1980,6 +2103,24 @@ function ImportHubContent() {
                                     >
                                         <Copy className="h-3.5 w-3.5" />
                                         Copy Logs
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => downloadImportLogs("csv")}
+                                        className="h-8 gap-1.5 text-xs shrink-0"
+                                    >
+                                        <Download className="h-3.5 w-3.5" />
+                                        CSV
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => downloadImportLogs("xlsx")}
+                                        className="h-8 gap-1.5 text-xs shrink-0"
+                                    >
+                                        <FileSpreadsheet className="h-3.5 w-3.5" />
+                                        Excel
                                     </Button>
                                 </div>
                             </div>

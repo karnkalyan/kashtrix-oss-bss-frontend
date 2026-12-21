@@ -1,11 +1,11 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { Plus, Pencil, Trash2, Save, X, Loader, RefreshCw } from "lucide-react"
+import { Plus, Pencil, Trash2, Save, X, Loader, RefreshCw, Eye, Search } from "lucide-react"
 import { toast } from "react-hot-toast"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Pagination } from "@/components/ui/table"
 import { Label } from "@/components/ui/label"
 import { SearchableSelect, type Option } from "@/components/ui/searchable-select"
 import { apiRequest } from "@/lib/api"
@@ -20,6 +20,10 @@ type ExtraCharge = {
   amount: number | null
   forPackageCreation: boolean
   isRenewal: boolean
+  isDropWireDynamic?: boolean
+  itemType?: string | null
+  allowDiscount?: boolean
+  inventoryItemGroup?: string | null
   description: string | null
   // FIX #1: The API sends 'id', not 'packageId'.
   applicablePackages: { id: number }[]
@@ -34,6 +38,10 @@ type FormItem = {
   amount: number
   forPackageCreation: boolean
   isRenewal: boolean
+  isDropWireDynamic?: boolean
+  itemType: string
+  allowDiscount: boolean
+  inventoryItemGroup: string
   description: string
   applicablePackageIds: number[]
 }
@@ -42,10 +50,27 @@ export function ExtraChargesSettings() {
   const [extraCharges, setExtraCharges] = useState<ExtraCharge[]>([])
   const [isAdding, setIsAdding] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [packagesModalCharge, setPackagesModalCharge] = useState<ExtraCharge | null>(null)
+  const [packagesModalEditable, setPackagesModalEditable] = useState(false)
+  const [packageModalSearch, setPackageModalSearch] = useState("")
   const [packageOptions, setPackageOptions] = useState<Option[]>([])
   const [isApiCalling, setIsApiCalling] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [inventoryGroupOptions, setInventoryGroupOptions] = useState<Option[]>([])
+
+  const ITEM_TYPES: Option[] = [
+    { value: "INTERNET", label: "Internet" },
+    { value: "SUPPORT", label: "Support & Maintenance" },
+    { value: "DROP_WIRE", label: "Drop Wire" },
+    { value: "ONT", label: "ONT" },
+    { value: "ROUTER", label: "Router" },
+    { value: "SET_TOP_BOX", label: "Set Top Box" },
+    { value: "OTHER", label: "Other / Service Charge" },
+  ]
 
   const initialItems: FormItem = {
     name: "",
@@ -55,6 +80,10 @@ export function ExtraChargesSettings() {
     amount: 0,
     forPackageCreation: false,
     isRenewal: false,
+    isDropWireDynamic: false,
+    itemType: "OTHER",
+    allowDiscount: false,
+    inventoryItemGroup: "",
     description: "",
     applicablePackageIds: [],
   }
@@ -75,6 +104,23 @@ export function ExtraChargesSettings() {
   const packageMap = useMemo(() => {
     return new Map(packageOptions.map(opt => [Number(opt.value), opt.label]));
   }, [packageOptions]);
+
+  const filteredCharges = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return extraCharges
+    return extraCharges.filter(c =>
+      (c.name || "").toLowerCase().includes(q) ||
+      (c.code || "").toLowerCase().includes(q) ||
+      (c.description || "").toLowerCase().includes(q)
+    )
+  }, [extraCharges, searchQuery])
+
+  const totalPages = Math.max(1, Math.ceil(filteredCharges.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+  const paginatedCharges = useMemo(() => {
+    const start = (safeCurrentPage - 1) * pageSize
+    return filteredCharges.slice(start, start + pageSize)
+  }, [filteredCharges, safeCurrentPage, pageSize])
 
   // Fetches all extra charges from the API
   const fetchExtraCharges = async () => {
@@ -122,6 +168,16 @@ export function ExtraChargesSettings() {
       })
 
     fetchExtraCharges()
+    apiRequest<{ itemGroups?: string[] }>("/inventory/item-groups")
+      .then((res) => {
+        const groups = Array.isArray(res?.itemGroups) ? res.itemGroups : []
+        const merged = Array.from(new Set(["Drop Wire", "ONT", "Router", "Set Top Box", ...groups]))
+        setInventoryGroupOptions([
+          { value: "", label: "None" },
+          ...merged.map((g) => ({ value: g, label: g }))
+        ])
+      })
+      .catch(() => {})
   }, [])
 
   const resetForm = () => {
@@ -164,6 +220,10 @@ export function ExtraChargesSettings() {
       isTscApplicable: charge.isTscApplicable || false,
       forPackageCreation: charge.forPackageCreation || false,
       isRenewal: charge.isRenewal || false,
+      isDropWireDynamic: charge.isDropWireDynamic || false,
+      itemType: charge.itemType || "OTHER",
+      allowDiscount: Boolean(charge.allowDiscount),
+      inventoryItemGroup: charge.inventoryItemGroup || "",
       description: charge.description || "",
       applicablePackageIds: charge.applicablePackages.map(p => p.id),
     })
@@ -257,6 +317,50 @@ export function ExtraChargesSettings() {
             </div>
           </div>
 
+          <div className="mb-4 rounded-lg border bg-muted/20 p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-sm font-semibold">Item Type (Tap to apply default rules)</Label>
+              <span className="text-[11px] text-muted-foreground">
+                Active rules: {items.isTaxable ? "VAT 13%" : "No VAT"} • {items.isTscApplicable ? "TSC 10%" : "No TSC"} • {items.allowDiscount ? "Discount Allowed" : "No Discount"}{items.isDropWireDynamic ? " • Drop Wire/m" : ""}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {ITEM_TYPES.map((opt) => {
+                const active = (items.itemType || "OTHER") === opt.value
+                return (
+                  <Button
+                    key={opt.value}
+                    type="button"
+                    size="sm"
+                    variant={active ? "default" : "outline"}
+                    onClick={() => {
+                      const t = opt.value
+                      setItems((prev) => ({
+                        ...prev,
+                        itemType: t,
+                        isTaxable: true,
+                        isTscApplicable: t === "INTERNET" ? true : (t === "SUPPORT" || t === "DROP_WIRE" || t === "ONT" || t === "ROUTER" || t === "SET_TOP_BOX" ? false : prev.isTscApplicable),
+                        allowDiscount: t === "INTERNET" || t === "SUPPORT" ? true : false,
+                        isDropWireDynamic: t === "DROP_WIRE" ? true : (t === "INTERNET" || t === "SUPPORT" ? false : prev.isDropWireDynamic),
+                        inventoryItemGroup:
+                          t === "DROP_WIRE" && !prev.inventoryItemGroup ? "Drop Wire"
+                          : t === "ONT" && !prev.inventoryItemGroup ? "ONT"
+                          : t === "ROUTER" && !prev.inventoryItemGroup ? "Router"
+                          : t === "SET_TOP_BOX" && !prev.inventoryItemGroup ? "Set Top Box"
+                          : prev.inventoryItemGroup,
+                      }))
+                    }}
+                  >
+                    {opt.label}
+                  </Button>
+                )
+              })}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Tapping a type sets recommended defaults (e.g. Internet = VAT + TSC + Discount; Support = VAT + Discount; Drop Wire = VAT + Dynamic/m + Drop Wire Inventory). You can override any rule below.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-6 gap-4 mb-4">
             <div className="space-y-2">
               <Label htmlFor="amount">Amount</Label>
@@ -281,6 +385,22 @@ export function ExtraChargesSettings() {
                 placeholder="Select taxable status"
               />
             </div>
+            {items.itemType === "DROP_WIRE" && (
+              <div>
+                <Label htmlFor="isDropWireDynamic">Drop Wire Primary (Dynamic/m)</Label>
+                <SearchableSelect
+                  options={[
+                    { value: "false", label: "False (Fixed)" },
+                    { value: "true", label: "True (Rate × Meters)" },
+                  ]}
+                  value={String(Boolean(items.isDropWireDynamic))}
+                  onValueChange={(v) =>
+                    setItems((prev) => ({ ...prev, isDropWireDynamic: v === "true" }))
+                  }
+                  placeholder="Select dynamic drop wire"
+                />
+              </div>
+            )}
             <div>
               <Label htmlFor="isTscApplicable">Is TSC Applicable</Label>
               <SearchableSelect
@@ -294,18 +414,36 @@ export function ExtraChargesSettings() {
             </div>
             <div>
               <Label htmlFor="applicablePackages">Applicable Packages</Label>
-              <SearchableSelect
-                options={packageOptions}
-                value={items.applicablePackageIds.map(String)}
-                onValueChange={(v) =>
-                  setItems(prev => ({
-                    ...prev,
-                    applicablePackageIds: (v as string[]).map(Number),
-                  }))
-                }
-                placeholder="Select packages (or leave empty for all)"
-                multiple
-              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setPackageModalSearch("")
+                  setPackagesModalEditable(true)
+                  setPackagesModalCharge({
+                    id: editingId || 0,
+                    name: items.name || "Selected Item",
+                    code: items.code || "",
+                    isTaxable: items.isTaxable,
+                    isTscApplicable: items.isTscApplicable,
+                    amount: items.amount,
+                    forPackageCreation: items.forPackageCreation,
+                    isRenewal: items.isRenewal,
+                    description: items.description,
+                    applicablePackages: items.applicablePackageIds.map((id) => ({ id })),
+                  })
+                }}
+                className="w-full justify-between font-normal h-10 mt-1"
+              >
+                <span className="truncate text-sm">
+                  {items.applicablePackageIds.length > 0
+                    ? `${items.applicablePackageIds.length} Package(s) Selected`
+                    : `All Packages (${packageOptions.length})`}
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs text-primary font-medium shrink-0 ml-2">
+                  <Eye className="h-4 w-4" /> Select
+                </span>
+              </Button>
             </div>
             <div className="flex items-center space-x-2 pt-8">
               <input
@@ -316,6 +454,33 @@ export function ExtraChargesSettings() {
                 onChange={(e) => setItems({ ...items, forPackageCreation: e.target.checked, amount: e.target.checked ? 0 : items.amount })}
               />
               <Label htmlFor="forPackageCreation" className="text-sm font-medium">For Package Creation</Label>
+            </div>
+            {["DROP_WIRE", "ONT", "ROUTER", "SET_TOP_BOX", "OTHER"].includes(items.itemType || "OTHER") && (
+              <div>
+                <Label htmlFor="inventoryItemGroup">Inventory Item Group</Label>
+                <SearchableSelect
+                  options={inventoryGroupOptions}
+                  value={items.inventoryItemGroup || ""}
+                  onValueChange={(v) =>
+                    setItems((prev) => ({ ...prev, inventoryItemGroup: Array.isArray(v) ? (v[0] || "") : (v || "") }))
+                  }
+                  placeholder="Link inventory group (optional)"
+                />
+              </div>
+            )}
+            <div>
+              <Label htmlFor="allowDiscount">Allow Discount (Tax-Aware)</Label>
+              <SearchableSelect
+                options={[
+                  { value: "false", label: "No (Excluded from discount)" },
+                  { value: "true", label: "Yes (Proportional discount)" },
+                ]}
+                value={String(Boolean(items.allowDiscount))}
+                onValueChange={(v) =>
+                  setItems((prev) => ({ ...prev, allowDiscount: v === "true" }))
+                }
+                placeholder="Allow discount?"
+              />
             </div>
             <div className="flex items-center space-x-2 pt-8">
               <input
@@ -355,22 +520,36 @@ export function ExtraChargesSettings() {
       )}
 
       {!isAdding && !editingId && (
-        <div className="flex justify-between items-center mb-6">
-          <Button
-            onClick={() => setIsAdding(true)}
-            className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white"
-          >
-            <Plus className="mr-2 h-4 w-4" /> Add New Item
-          </Button>
+        <div className="flex flex-wrap justify-between items-center gap-2 mb-6">
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={() => setIsAdding(true)}
+              className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white"
+            >
+              <Plus className="mr-2 h-4 w-4" /> Add New Item
+            </Button>
 
-          <Button
-            onClick={handleSyncWithTshul}
-            disabled={isSyncing}
-            variant="outline"
-            className="border-slate-200 dark:border-slate-800"
-          >
-            <RefreshCw className={`mr-2 h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} /> Sync with Account
-          </Button>
+            <Button
+              onClick={handleSyncWithTshul}
+              disabled={isSyncing}
+              variant="outline"
+              className="border-slate-200 dark:border-slate-800"
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} /> Sync with Account
+            </Button>
+          </div>
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setCurrentPage(1)
+              }}
+              placeholder="Search addon items by name or code..."
+              className="pl-9 h-9"
+            />
+          </div>
         </div>
       )}
 
@@ -380,9 +559,11 @@ export function ExtraChargesSettings() {
             <TableHeader>
               <TableRow>
                 <TableHead>Name / Code</TableHead>
+                <TableHead>Type</TableHead>
                 <TableHead>Amount</TableHead>
                 <TableHead>Taxable</TableHead>
                 <TableHead>TSC Applicable</TableHead>
+                <TableHead>Discount</TableHead>
                 <TableHead>Renewal</TableHead>
                 <TableHead>Applicable Packages</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -395,14 +576,14 @@ export function ExtraChargesSettings() {
                     <Loader className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
                   </TableCell>
                 </TableRow>
-              ) : extraCharges.length === 0 ? (
+              ) : paginatedCharges.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-6 text-muted-foreground">
+                  <TableCell colSpan={9} className="text-center py-6 text-muted-foreground">
                     No extra charges found.
                   </TableCell>
                 </TableRow>
               ) : (
-                extraCharges.map((charge) => (
+                paginatedCharges.map((charge) => (
                   <TableRow key={charge.id}>
                     <TableCell>
                       <div className="flex flex-col">
@@ -413,9 +594,19 @@ export function ExtraChargesSettings() {
                               Package Creation Only
                             </span>
                           )}
+                          {charge.isDropWireDynamic && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                              Drop Wire Dynamic/m
+                            </span>
+                          )}
                         </div>
                         <span className="text-xs text-muted-foreground">{charge.code}</span>
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-muted">
+                        {charge.itemType || "OTHER"}
+                      </span>
                     </TableCell>
                     <TableCell>
                       {new Intl.NumberFormat('en-NP', { style: 'currency', currency: 'NPR' }).format(charge.amount || 0)}
@@ -426,12 +617,32 @@ export function ExtraChargesSettings() {
                     <TableCell>
                       {charge.isTscApplicable ? "Yes" : "No"}
                     </TableCell>
+                    <TableCell>
+                      <span className={charge.allowDiscount ? "text-emerald-600 font-semibold" : "text-muted-foreground"}>
+                        {charge.allowDiscount ? "Yes" : "No"}
+                      </span>
+                    </TableCell>
                     <TableCell>{charge.isRenewal ? "Yes" : "No"}</TableCell>
                     <TableCell>
-                      {charge.applicablePackages.length > 0
-                        // FIX #3: Use p.id to correctly look up the package name.
-                        ? charge.applicablePackages.map(p => packageMap.get(p.id)).filter(Boolean).join(', ')
-                        : "No Packages Selected"}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setPackageModalSearch("")
+                          setPackagesModalEditable(false)
+                          setPackagesModalCharge(charge)
+                        }}
+                        className="h-7 px-2 text-xs gap-1.5"
+                        title="View applicable packages"
+                      >
+                        <Eye className="h-3.5 w-3.5 text-primary" />
+                        <span>
+                          {charge.applicablePackages.length > 0
+                            ? `${charge.applicablePackages.length} ${charge.applicablePackages.length === 1 ? "Package" : "Packages"}`
+                            : "All / View"}
+                        </span>
+                      </Button>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end space-x-1">
@@ -457,6 +668,151 @@ export function ExtraChargesSettings() {
           </Table>
         </div>
       </div>
+      <Pagination
+        currentPage={safeCurrentPage}
+        totalItems={filteredCharges.length}
+        itemsPerPage={pageSize}
+        onPageChange={setCurrentPage}
+        onItemsPerPageChange={(size) => {
+          setPageSize(size)
+          setCurrentPage(1)
+        }}
+        showPageSizeSelector={true}
+        pageSizeOptions={[10, 25, 50, 100]}
+      />
+      {/* Applicable Packages Modal */}
+      {packagesModalCharge && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-4xl rounded-xl bg-background shadow-2xl border overflow-hidden">
+            <div className="flex items-center justify-between border-b px-5 py-3">
+              <div>
+                <h3 className="text-sm font-semibold">Applicable Packages — {packagesModalCharge.name}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {packagesModalEditable
+                    ? (items.applicablePackageIds.length > 0
+                        ? `${items.applicablePackageIds.length} of ${packageOptions.length} package(s) selected`
+                        : `All ${packageOptions.length} package(s) apply (none restricted)`)
+                    : (packagesModalCharge.applicablePackages.length > 0
+                        ? `${packagesModalCharge.applicablePackages.length} package(s) linked`
+                        : `Applies to all ${packageOptions.length} active package(s)`)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPackagesModalCharge(null)
+                  setPackagesModalEditable(false)
+                }}
+                className="rounded p-1 hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="px-5 pt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="relative w-full sm:w-72">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  value={packageModalSearch}
+                  onChange={(e) => setPackageModalSearch(e.target.value)}
+                  placeholder="Search packages..."
+                  className="pl-9 h-9 text-xs"
+                />
+              </div>
+              {packagesModalEditable && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setItems((prev) => ({
+                        ...prev,
+                        applicablePackageIds: packageOptions.map((o) => Number(o.value)),
+                      }))
+                    }
+                    className="h-8 text-xs"
+                  >
+                    Select All ({packageOptions.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setItems((prev) => ({
+                        ...prev,
+                        applicablePackageIds: [],
+                      }))
+                    }
+                    className="h-8 text-xs"
+                  >
+                    Deselect All
+                  </Button>
+                </div>
+              )}
+            </div>
+            <div className="p-5 max-h-[55vh] overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+              {(packagesModalEditable
+                ? packageOptions.map((o) => ({ id: Number(o.value), label: o.label }))
+                : (packagesModalCharge.applicablePackages.length > 0
+                    ? packagesModalCharge.applicablePackages.map((p) => ({
+                        id: p.id,
+                        label: packageMap.get(p.id) || `Package #${p.id}`,
+                      }))
+                    : packageOptions.map((o) => ({ id: Number(o.value), label: o.label })))
+              )
+                .filter((pkg) => !packageModalSearch.trim() || (pkg.label || "").toLowerCase().includes(packageModalSearch.trim().toLowerCase()))
+                .map((pkg) => {
+                  const checked = items.applicablePackageIds.includes(pkg.id)
+                  if (packagesModalEditable) {
+                    return (
+                      <label
+                        key={pkg.id}
+                        className={`flex items-center gap-2 rounded border px-3 py-2 cursor-pointer transition-colors ${
+                          checked ? "bg-primary/10 border-primary/40 font-medium" : "bg-muted/20 hover:bg-muted/40"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const isChecked = e.target.checked
+                            setItems((prev) => ({
+                              ...prev,
+                              applicablePackageIds: isChecked
+                                ? Array.from(new Set([...prev.applicablePackageIds, pkg.id]))
+                                : prev.applicablePackageIds.filter((id) => id !== pkg.id),
+                            }))
+                          }}
+                          className="h-4 w-4 rounded border-slate-400"
+                        />
+                        <span className="truncate">{pkg.label}</span>
+                      </label>
+                    )
+                  }
+                  return (
+                    <div key={pkg.id} className="rounded border px-3 py-2 bg-muted/20 font-medium truncate">
+                      {pkg.label}
+                    </div>
+                  )
+                })}
+            </div>
+            <div className="flex justify-end border-t px-5 py-3">
+              <Button
+                type="button"
+                size="sm"
+                variant={packagesModalEditable ? "default" : "outline"}
+                onClick={() => {
+                  setPackagesModalCharge(null)
+                  setPackagesModalEditable(false)
+                }}
+              >
+                {packagesModalEditable ? "Done" : "Close"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

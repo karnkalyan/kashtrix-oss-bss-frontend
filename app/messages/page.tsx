@@ -229,15 +229,26 @@ export default function MessagesPage() {
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
   }, [messages, selectedUserId, myId, isCustomerUser])
 
-  const handleSend = async () => {
-    if ((!selectedUserId && !isCustomerUser) || !content.trim()) return
+  const handleSend = async (overrideText?: string) => {
+    const outgoing = (overrideText ?? content).trim()
+    if ((!selectedUserId && !isCustomerUser) || !outgoing) return
     try {
-      await apiRequest("/messages", {
+      const response = await apiRequest<any>("/messages", {
         method: "POST",
-        body: JSON.stringify({ receiverId: selectedUserId || undefined, content })
+        body: JSON.stringify({ receiverId: selectedUserId || undefined, content: outgoing })
       })
-      setContent("")
-      fetchMessages()
+      if (!overrideText) setContent("")
+      if (response?.aiReply) {
+        setMessages(prev => {
+          const next = [...prev]
+          for (const item of [response, response.aiReply]) {
+            if (item?.id && !next.some(m => m.id === item.id)) next.unshift(item)
+          }
+          return next.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        })
+      } else {
+        fetchMessages()
+      }
     } catch (error) {
       toast({ title: "Error", description: "Failed to send message", variant: "destructive" })
     }
@@ -246,7 +257,7 @@ export default function MessagesPage() {
   const selectedUser = selectedUserId
     ? conversations.find(c => c.user.id === selectedUserId)?.user || teamMembers.find(t => t.id === selectedUserId)
     : isCustomerUser
-      ? { name: ispName, role: null }
+      ? { name: `Kashtrix AI · ${ispName}`, role: null }
       : null
 
   return (
@@ -343,7 +354,7 @@ export default function MessagesPage() {
                   <div>
                     <h2 className="font-bold text-sm leading-none mb-1">{selectedUser?.name}</h2>
                     {isCustomerUser ? (
-                      <p className="text-xs text-emerald-600">Usually replies soon</p>
+                      <p className="text-xs text-emerald-600">Kashtrix AI Auto-Support Active · 5m idle reset · Escalates to Human</p>
                     ) : (
                       <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{selectedUser?.role?.name || 'User'}</p>
                     )}
@@ -404,10 +415,24 @@ export default function MessagesPage() {
               </ScrollArea>
 
               {/* Chat Input */}
-              <div className="p-4 border-t bg-white dark:bg-slate-950">
+              <div className="p-4 border-t bg-white dark:bg-slate-950 space-y-2">
+                {isCustomerUser && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {["Troubleshoot Internet", "NetTV", "Accounting / Billing", "Sales / New Plan", "Human Support"].map(opt => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => handleSend(opt)}
+                        className="rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-primary hover:text-primary-foreground transition-colors"
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="flex gap-2 bg-slate-100 dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-800">
                   <Input 
-                    placeholder={isCustomerUser ? `Message ${ispName}...` : "Type a message..."}
+                    placeholder={isCustomerUser ? `Ask Kashtrix AI (${ispName})...` : "Type a message..."}
                     className="flex-1 border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0"
                     value={content}
                     onChange={e => setContent(e.target.value)}
@@ -417,7 +442,7 @@ export default function MessagesPage() {
                     size="icon" 
                     className="h-10 w-10 rounded-xl shrink-0" 
                     disabled={!content.trim()}
-                    onClick={handleSend}
+                    onClick={() => handleSend()}
                   >
                     <Send className="h-4 w-4" />
                   </Button>

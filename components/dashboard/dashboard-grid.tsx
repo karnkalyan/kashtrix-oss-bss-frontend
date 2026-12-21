@@ -2,11 +2,12 @@
 
 import type React from "react"
 import { useState, useEffect } from "react"
-import { LayoutGrid, Settings, Plus, RotateCcw, Activity, Users, CreditCard, Server, MessageSquare, Gauge } from "lucide-react"
+import { LayoutGrid, Settings, Plus, RotateCcw, Activity, Users, CreditCard, Server, MessageSquare, Gauge, CalendarDays } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { useAuth } from "@/contexts/AuthContext"
+import { useCalendarSystem } from "@/contexts/CalendarSystemContext"
 import { DashboardWidget } from "./dashboard-widget"
 import { cn } from "@/lib/utils"
 
@@ -51,6 +52,7 @@ const WIDGETS_REGISTRY: WidgetDefinition[] = [
 
 export function DashboardGrid() {
   const { user } = useAuth()
+  const { system: calendarSystem, setViewSystem } = useCalendarSystem()
   const roleName = user?.role?.name?.toLowerCase() || "administrator"
   
   const [widgets, setWidgets] = useState<WidgetDefinition[]>([])
@@ -159,7 +161,31 @@ export function DashboardGrid() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="flex items-center rounded-lg border bg-card p-1 shadow-2xs" title="Select default calendar system (AD / BS)">
+              <div className="flex items-center gap-1.5 px-2 text-xs font-semibold text-muted-foreground">
+                <CalendarDays className="size-3.5 text-primary" />
+                <span className="hidden sm:inline">Calendar:</span>
+              </div>
+              <div className="inline-flex rounded-md bg-muted p-0.5">
+                {(["AD", "BS"] as const).map(item => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setViewSystem(item)}
+                    className={cn(
+                      "rounded px-2.5 py-1 text-xs font-bold transition-all",
+                      calendarSystem === item
+                        ? "bg-background text-primary shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <Button variant="outline" size="sm" onClick={handleReset} className="gap-2">
               <RotateCcw className="size-3.5" />
               Reset Layout

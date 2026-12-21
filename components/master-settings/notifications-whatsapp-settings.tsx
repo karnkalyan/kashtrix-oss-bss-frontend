@@ -9,8 +9,10 @@ import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "react-hot-toast"
 import { Bot, CheckCircle, Loader2, MessageCircle, Pencil, Plus, Power, QrCode, RefreshCw, Save, Send, Trash2 } from "lucide-react"
-import { apiRequest } from "@/lib/api"
+import { apiRequest, getDynamicBaseUrl } from "@/lib/api"
 import { useConfirmToast } from "@/hooks/use-confirm-toast"
+import { broadcastWhatsAppSettingsUpdate } from "@/components/layout/navbar-whatsapp-toggle"
+import { useWebSocket } from "@/contexts/WebSocketContext"
 
 type AlarmRule = {
     id: string
@@ -25,17 +27,28 @@ type AlarmRule = {
 }
 
 type AutomationRule = { id: number; name: string; triggerType: string; keywords: string[]; response: string; enabled: boolean; priority: number; businessHoursOnly: boolean }
+type QrSessionState = "DISCONNECTED" | "CONNECTING" | "QR_READY" | "CONNECTED" | "ERROR"
+
+const unwrapPayload = <T = any>(res: any): T =>
+    res && typeof res === "object" && "data" in res ? (res.data as T) : (res as T)
 
 export function NotificationsWhatsAppSettings() {
+    const { on } = useWebSocket()
     // WhatsApp States
+    const [enabled, setEnabled] = useState(false)
+    const [savingEnabled, setSavingEnabled] = useState(false)
     const [provider, setProvider] = useState<"META" | "QR">("META")
     const [metaPhoneId, setMetaPhoneId] = useState("")
     const [metaAccountId, setMetaAccountId] = useState("")
     const [metaToken, setMetaToken] = useState("")
+    const [connectedDisplayPhone, setConnectedDisplayPhone] = useState("")
+    const [verifiedName, setVerifiedName] = useState("")
+    const [connectingFbWa, setConnectingFbWa] = useState(false)
+    const [availableWaNumbers, setAvailableWaNumbers] = useState<Array<{ wabaId: string; wabaName?: string; phoneNumberId: string; displayPhoneNumber: string; verifiedName?: string; isSandbox?: boolean }>>([])
     const [savingWhatsApp, setSavingWhatsApp] = useState(false)
 
     // QR Session States
-    const [qrState, setQrState] = useState<"DISCONNECTED" | "CONNECTING" | "QR_READY" | "CONNECTED" | "ERROR">("DISCONNECTED")
+    const [qrState, setQrState] = useState<QrSessionState>("DISCONNECTED")
     const [qrCode, setQrCode] = useState("")
     const [qrError, setQrError] = useState("")
     const [loadingQr, setLoadingQr] = useState(false)
@@ -75,19 +88,25 @@ export function NotificationsWhatsAppSettings() {
     const loadSettings = async () => {
         try {
             // Fetch WhatsApp
-            const wa = await apiRequest<any>("/settings/whatsapp")
-            if (wa) {
-                setProvider(wa.provider || "META")
+            const waRaw = await apiRequest<any>("/settings/whatsapp")
+            const wa = unwrapPayload<any>(waRaw)
+            if (wa && typeof wa === "object") {
+                setEnabled(Boolean(wa.enabled))
+                setProvider(wa.provider === "QR" ? "QR" : "META")
                 setMetaPhoneId(wa.metaPhoneId || "")
                 setMetaAccountId(wa.metaAccountId || "")
                 setMetaToken(wa.metaToken || "")
+                setConnectedDisplayPhone(wa.connectedDisplayPhone || "")
+                setVerifiedName(wa.verifiedName || "")
+                setAvailableWaNumbers(Array.isArray(wa.availableNumbers) ? wa.availableNumbers : [])
                 setQrState(wa.qrState || "DISCONNECTED")
                 setQrCode(wa.qrCode || "")
                 setQrError(wa.qrError || "")
             }
 
             // Fetch Rules
-            const systemSettings = await apiRequest<Record<string, string>>("/settings")
+            const sysRaw = await apiRequest<any>("/settings")
+            const systemSettings = unwrapPayload<Record<string, string>>(sysRaw)
             if (systemSettings && systemSettings.telemetry_alarm_rules) {
                 try {
                     const parsed = JSON.parse(systemSettings.telemetry_alarm_rules)
@@ -96,10 +115,12 @@ export function NotificationsWhatsAppSettings() {
                     setRules([])
                 }
             }
-            const [chatRows, automationRows] = await Promise.all([
-                apiRequest<any[]>("/settings/whatsapp/chats").catch(() => []),
-                apiRequest<AutomationRule[]>("/settings/whatsapp/automation").catch(() => [])
+            const [chatRaw, automationRaw] = await Promise.all([
+                apiRequest<any>("/settings/whatsapp/chats").catch(() => []),
+                apiRequest<any>("/settings/whatsapp/automation").catch(() => [])
             ])
+            const chatRows = unwrapPayload<any[]>(chatRaw)
+            const automationRows = unwrapPayload<AutomationRule[]>(automationRaw)
             setChats(Array.isArray(chatRows) ? chatRows : [])
             setAutomationRules(Array.isArray(automationRows) ? automationRows : [])
         } catch (e) {
@@ -113,38 +134,43 @@ export function NotificationsWhatsAppSettings() {
         loadSettings()
     }, [])
 
-    // Keep the inbox synchronized with messages received by the background
-    // WhatsApp client. Sending already refreshed the list, but inbound messages
-    // arrive independently of any browser action.
+    // Keep the inbox synchronized in real time via WebSocket events (no aggressive HTTP polling).
     useEffect(() => {
         let cancelled = false
         const refreshInbox = async () => {
-            if (cancelled || inboxPollBusy.current || (typeof document !== "undefined" && document.hidden)) return
+            if (cancelled || inboxPollBusy.current) return
             inboxPollBusy.current = true
             try {
-                const [chatRows, messageRows] = await Promise.all([
-                    apiRequest<any[]>("/settings/whatsapp/chats", { suppressToast: true }),
+                const [chatRaw, messageRaw] = await Promise.all([
+                    apiRequest<any>("/settings/whatsapp/chats", { suppressToast: true }),
                     selectedPhone
-                        ? apiRequest<any[]>(`/settings/whatsapp/chats/${encodeURIComponent(selectedPhone)}/messages`, { suppressToast: true })
+                        ? apiRequest<any>(`/settings/whatsapp/chats/${encodeURIComponent(selectedPhone)}/messages`, { suppressToast: true })
                         : Promise.resolve(null),
                 ])
                 if (cancelled) return
+                const chatRows = unwrapPayload<any[]>(chatRaw)
+                const messageRows = messageRaw === null ? null : unwrapPayload<any[]>(messageRaw)
                 setChats(Array.isArray(chatRows) ? chatRows : [])
                 if (messageRows !== null) setMessages(Array.isArray(messageRows) ? messageRows : [])
             } catch {
-                // Connection/status errors are already shown by the WhatsApp setup;
-                // background inbox polling should remain quiet and retry.
+                // Connection/status errors are already shown by the WhatsApp setup
             } finally {
                 inboxPollBusy.current = false
             }
         }
         refreshInbox()
-        const interval = window.setInterval(refreshInbox, 3000)
+        const unsubReceived = on("whatsapp.message.received", () => {
+            void refreshInbox()
+        })
+        const unsubSent = on("whatsapp.message.sent", () => {
+            void refreshInbox()
+        })
         return () => {
             cancelled = true
-            window.clearInterval(interval)
+            unsubReceived()
+            unsubSent()
         }
-    }, [selectedPhone])
+    }, [selectedPhone, on])
 
     useEffect(() => {
         const list = messageListRef.current
@@ -157,21 +183,53 @@ export function NotificationsWhatsAppSettings() {
         if (provider === "QR" && (qrState === "QR_READY" || qrState === "CONNECTING")) {
             interval = setInterval(async () => {
                 try {
-                    const wa = await apiRequest<any>("/settings/whatsapp")
-                    if (wa) {
-                        setQrState(wa.qrState)
+                    const waRaw = await apiRequest<any>("/settings/whatsapp")
+                    const wa = unwrapPayload<any>(waRaw)
+                    if (wa && typeof wa === "object") {
+                        const nextState = (wa.qrState || "DISCONNECTED") as QrSessionState
+                        setQrState(nextState)
                         setQrCode(wa.qrCode || "")
                         setQrError(wa.qrError || "")
-                        if (wa.qrState === "CONNECTED") {
+                        if (nextState === "CONNECTED") {
                             toast.success("WhatsApp QR Session successfully connected!")
                             clearInterval(interval)
                         }
                     }
-                } catch (e) {}
+                } catch (e) { }
             }, 3000)
         }
         return () => clearInterval(interval)
     }, [provider, qrState])
+
+    // Sync when navbar toggle updates WhatsApp enabled state
+    useEffect(() => {
+        const handleExternalUpdate = (evt: Event) => {
+            const customEvt = evt as CustomEvent<{ enabled?: boolean }>
+            if (typeof customEvt?.detail?.enabled === "boolean") {
+                setEnabled(customEvt.detail.enabled)
+            }
+        }
+        window.addEventListener("whatsapp-settings-updated", handleExternalUpdate)
+        return () => window.removeEventListener("whatsapp-settings-updated", handleExternalUpdate)
+    }, [])
+
+    // Toggle global WhatsApp enabled flag
+    const toggleWhatsAppEnabled = async (nextEnabled: boolean) => {
+        setSavingEnabled(true)
+        try {
+            await apiRequest("/settings/whatsapp", {
+                method: "POST",
+                body: JSON.stringify({ enabled: nextEnabled })
+            })
+            setEnabled(nextEnabled)
+            broadcastWhatsAppSettingsUpdate(nextEnabled)
+            toast.success(nextEnabled ? "WhatsApp integration enabled" : "WhatsApp integration disabled")
+        } catch (err: any) {
+            toast.error(err.message || "Failed to update WhatsApp status")
+        } finally {
+            setSavingEnabled(false)
+        }
+    }
 
     // Save Meta configs
     const saveWhatsAppConfig = async () => {
@@ -180,12 +238,14 @@ export function NotificationsWhatsAppSettings() {
             await apiRequest("/settings/whatsapp", {
                 method: "POST",
                 body: JSON.stringify({
+                    enabled,
                     provider,
                     metaPhoneId,
                     metaAccountId,
                     metaToken
                 })
             })
+            broadcastWhatsAppSettingsUpdate(enabled)
             toast.success("WhatsApp Gateway settings updated successfully!")
         } catch (err: any) {
             toast.error(err.message || "Failed to update WhatsApp settings")
@@ -199,10 +259,19 @@ export function NotificationsWhatsAppSettings() {
         setLoadingQr(true)
         setQrState("CONNECTING")
         try {
-            const data = await apiRequest<any>("/settings/whatsapp/qr/generate", { method: "POST" })
-            setQrState(data.state)
-            setQrCode(data.qrCode)
-            toast.success("QR Code generated. Scan to authenticate.")
+            const res = await apiRequest<any>("/settings/whatsapp/qr/generate", { method: "POST" })
+            const data = unwrapPayload<any>(res) || {}
+            const nextState = (data.state || data.qrState || (data.qrCode ? "QR_READY" : "DISCONNECTED")) as QrSessionState
+            setQrState(nextState)
+            setQrCode(data.qrCode || "")
+            setQrError(data.error || "")
+            if (data.qrCode) {
+                toast.success("QR Code generated. Scan to authenticate.")
+            } else if (nextState === "CONNECTED") {
+                toast.success("WhatsApp session is already connected.")
+            } else if (data.error) {
+                toast.error(data.error)
+            }
         } catch (err: any) {
             toast.error(err.message || "Failed to generate QR Code")
             setQrState("DISCONNECTED")
@@ -293,7 +362,8 @@ export function NotificationsWhatsAppSettings() {
     const openChat = async (phone: string) => {
         setSelectedPhone(phone)
         try {
-            const rows = await apiRequest<any[]>(`/settings/whatsapp/chats/${encodeURIComponent(phone)}/messages`)
+            const rowsRaw = await apiRequest<any>(`/settings/whatsapp/chats/${encodeURIComponent(phone)}/messages`)
+            const rows = unwrapPayload<any[]>(rowsRaw)
             setMessages(Array.isArray(rows) ? rows : [])
             setChats(prev => prev.map(chat => chat.phone === phone ? { ...chat, unreadCount: 0 } : chat))
         } catch (error: any) { toast.error(error.message || "Failed to load messages") }
@@ -306,7 +376,8 @@ export function NotificationsWhatsAppSettings() {
             await apiRequest(`/settings/whatsapp/chats/${encodeURIComponent(selectedPhone)}/messages`, { method: "POST", body: JSON.stringify({ body: chatBody }) })
             setChatBody("")
             await openChat(selectedPhone)
-            const nextChats = await apiRequest<any[]>("/settings/whatsapp/chats")
+            const nextRaw = await apiRequest<any>("/settings/whatsapp/chats")
+            const nextChats = unwrapPayload<any[]>(nextRaw)
             setChats(Array.isArray(nextChats) ? nextChats : [])
         } catch (error: any) { toast.error(error.message || "Failed to send WhatsApp message") }
         finally { setSendingChat(false) }
@@ -317,7 +388,8 @@ export function NotificationsWhatsAppSettings() {
         setSavingAutomation(true)
         try {
             await apiRequest("/settings/whatsapp/automation", { method: "POST", body: JSON.stringify({ ...automationForm, keywords: automationForm.keywords.split(",").map(item => item.trim()).filter(Boolean) }) })
-            const rows = await apiRequest<AutomationRule[]>("/settings/whatsapp/automation")
+            const rowsRaw = await apiRequest<any>("/settings/whatsapp/automation")
+            const rows = unwrapPayload<AutomationRule[]>(rowsRaw)
             setAutomationRules(Array.isArray(rows) ? rows : [])
             setAutomationForm({ name: "", triggerType: "KEYWORD", keywords: "", response: "", priority: 100, businessHoursOnly: false })
             toast.success("WhatsApp automation rule saved")
@@ -336,7 +408,8 @@ export function NotificationsWhatsAppSettings() {
 
     const toggleAutomation = async (rule: AutomationRule) => {
         try {
-            const updated = await apiRequest<AutomationRule>("/settings/whatsapp/automation", { method: "POST", body: JSON.stringify({ ...rule, enabled: !rule.enabled }) })
+            const updatedRaw = await apiRequest<any>("/settings/whatsapp/automation", { method: "POST", body: JSON.stringify({ ...rule, enabled: !rule.enabled }) })
+            const updated = unwrapPayload<AutomationRule>(updatedRaw)
             setAutomationRules(prev => prev.map(item => item.id === rule.id ? updated : item))
         } catch (error: any) { toast.error(error.message || "Failed to update automation") }
     }
@@ -346,6 +419,23 @@ export function NotificationsWhatsAppSettings() {
             {/* WhatsApp Integration Panel */}
             <CardContainer title="WhatsApp Messaging Integration" description="Configure Meta WhatsApp Business API or scan QR Code for Unofficial Session">
                 <div className="space-y-4">
+                    <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 p-3">
+                        <div className="space-y-0.5 pr-4">
+                            <Label htmlFor="master-whatsapp-enabled" className="text-sm font-medium cursor-pointer">
+                                Enable WhatsApp Notifications &amp; Messaging
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                                Allow automated event notifications (renew, recharge, expiry, tickets) and custom customer WhatsApp messages.
+                            </p>
+                        </div>
+                        <Switch
+                            id="master-whatsapp-enabled"
+                            checked={enabled}
+                            disabled={savingEnabled}
+                            onCheckedChange={toggleWhatsAppEnabled}
+                        />
+                    </div>
+
                     <div className="space-y-2">
                         <Label>WhatsApp Provider</Label>
                         <Select value={provider} onValueChange={(v: any) => { setProvider(v); apiRequest("/settings/whatsapp", { method: "POST", body: JSON.stringify({ provider: v }) }) }}>
@@ -359,8 +449,124 @@ export function NotificationsWhatsAppSettings() {
                         </Select>
                     </div>
 
-                    {provider === "META" ? (
+                    {provider === "META" ? (() => {
+                        const isMetaConnected = Boolean(metaPhoneId && metaToken)
+                        const launchMetaWaOauth = async () => {
+                            try {
+                                setConnectingFbWa(true)
+                                const base = getDynamicBaseUrl().replace(/\/+$/, "")
+                                const clientOrigin = typeof window !== "undefined" ? window.location.origin : ""
+                                const res = await apiRequest<{ success: boolean; url: string }>(`/omnichannel/facebook/oauth-url?mode=whatsapp&baseUrl=${encodeURIComponent(base)}&clientOrigin=${encodeURIComponent(clientOrigin)}`)
+                                if (res?.url) {
+                                    const onMsg = (ev: MessageEvent) => {
+                                        if (ev.data?.type === "kashtrix-fb-oauth" && ev.data?.mode === "whatsapp") {
+                                            window.removeEventListener("message", onMsg)
+                                            if (ev.data.success) {
+                                                const wa = ev.data.whatsapp || {}
+                                                if (Array.isArray(wa.availableNumbers)) setAvailableWaNumbers(wa.availableNumbers)
+                                                toast.success(`WhatsApp connected: ${wa.displayPhoneNumber || wa.phoneNumberId}${wa.isSandbox ? " (Meta Test Number — select your live number below if available)" : ""}`)
+                                                loadSettings()
+                                            } else {
+                                                toast.error(ev.data.error || "WhatsApp Facebook Login failed")
+                                            }
+                                        }
+                                    }
+                                    window.addEventListener("message", onMsg)
+                                    const popup = window.open(res.url, "kashtrix-wa-oauth", "width=620,height=720,scrollbars=yes")
+                                    const pollClosed = window.setInterval(() => {
+                                        if (!popup || popup.closed) {
+                                            window.clearInterval(pollClosed)
+                                            window.removeEventListener("message", onMsg)
+                                            loadSettings()
+                                        }
+                                    }, 700)
+                                }
+                            } catch (err: any) {
+                                toast.error(err?.message || "Configure Meta App ID first in Omnichannel AI & Social tab")
+                            } finally {
+                                setConnectingFbWa(false)
+                            }
+                        }
+
+                        return (
                         <div className="space-y-4 border-t pt-4 border-border">
+                            {isMetaConnected ? (
+                                <div className="rounded-lg border border-emerald-300 bg-emerald-50/70 p-3 space-y-2.5 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2 font-medium">
+                                            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                                            <span>
+                                                Connected{connectedDisplayPhone ? `: ${connectedDisplayPhone}` : ""}
+                                                {verifiedName ? ` (${verifiedName})` : ""}
+                                            </span>
+                                            <span className="font-mono text-[11px] opacity-75">· ID: {metaPhoneId}</span>
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={connectingFbWa}
+                                            onClick={launchMetaWaOauth}
+                                            className="h-7 text-xs"
+                                        >
+                                            {connectingFbWa ? <Loader2 className="mr-1.5 h-3 w-3 animate-spin" /> : null}
+                                            Reconnect
+                                        </Button>
+                                    </div>
+                                    {availableWaNumbers.length > 0 && (
+                                        <div className="space-y-1.5 pt-1 border-t border-emerald-200/70 dark:border-emerald-900/50">
+                                            <div className="text-[11px] font-medium">Active Number (Switch WABA Number):</div>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {availableWaNumbers.map(num => (
+                                                    <Button
+                                                        key={num.phoneNumberId}
+                                                        type="button"
+                                                        size="sm"
+                                                        variant={metaPhoneId === num.phoneNumberId ? "default" : "outline"}
+                                                        className="h-7 text-xs"
+                                                        onClick={async () => {
+                                                            setMetaAccountId(num.wabaId)
+                                                            setMetaPhoneId(num.phoneNumberId)
+                                                            setConnectedDisplayPhone(num.displayPhoneNumber)
+                                                            setVerifiedName(num.verifiedName || "")
+                                                            await apiRequest("/settings/whatsapp", {
+                                                                method: "POST",
+                                                                body: JSON.stringify({
+                                                                    enabled: true,
+                                                                    provider: "META",
+                                                                    metaAccountId: num.wabaId,
+                                                                    metaPhoneId: num.phoneNumberId,
+                                                                    connectedDisplayPhone: num.displayPhoneNumber,
+                                                                    verifiedName: num.verifiedName || ""
+                                                                })
+                                                            })
+                                                            toast.success(`Switched active WhatsApp number to ${num.displayPhoneNumber}`)
+                                                            loadSettings()
+                                                        }}
+                                                    >
+                                                        {num.displayPhoneNumber} {num.isSandbox ? "(Test)" : ""}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="rounded-lg border border-blue-200 bg-blue-50/60 dark:border-blue-900/50 dark:bg-blue-950/20 p-3 flex flex-col gap-2">
+                                    <div className="text-xs font-medium text-blue-900 dark:text-blue-200">
+                                        Connect Official WhatsApp via Facebook Login (or enter Meta Cloud API credentials below)
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        disabled={connectingFbWa}
+                                        onClick={launchMetaWaOauth}
+                                        className="w-full bg-[#1877F2] hover:bg-[#166fe5] text-white"
+                                    >
+                                        {connectingFbWa ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                                        Login with Facebook (Connect Official WhatsApp)
+                                    </Button>
+                                </div>
+                            )}
                             <div className="space-y-2">
                                 <Label>Phone Number ID</Label>
                                 <Input value={metaPhoneId} onChange={e => setMetaPhoneId(e.target.value)} placeholder="e.g. 104829302839201" />
@@ -378,69 +584,73 @@ export function NotificationsWhatsAppSettings() {
                                 Save Gateway Credentials
                             </Button>
                         </div>
-                    ) : (
-                        <div className="space-y-4 border-t pt-4 border-border text-center">
-                            <div className="flex justify-center items-center gap-2 mb-2">
-                                <span className={`h-3 w-3 rounded-full ${qrState === "CONNECTED" ? "bg-emerald-500 animate-pulse" : qrState === "QR_READY" ? "bg-amber-500 animate-pulse" : "bg-slate-400"}`} />
-                                <span className="text-sm font-semibold uppercase tracking-wider">{qrState.replace("_", " ")}</span>
+                        )
+                    })() : (() => {
+                        const safeQrState = String(qrState || "DISCONNECTED")
+                        return (
+                            <div className="space-y-4 border-t pt-4 border-border text-center">
+                                <div className="flex justify-center items-center gap-2 mb-2">
+                                    <span className={`h-3 w-3 rounded-full ${safeQrState === "CONNECTED" ? "bg-emerald-500 animate-pulse" : safeQrState === "QR_READY" ? "bg-amber-500 animate-pulse" : "bg-slate-400"}`} />
+                                    <span className="text-sm font-semibold uppercase tracking-wider">{safeQrState.replace(/_/g, " ")}</span>
+                                </div>
+
+                                {safeQrState === "DISCONNECTED" && (
+                                    <div className="py-6 space-y-3">
+                                        <p className="text-xs text-muted-foreground max-w-sm mx-auto">Generate a live WhatsApp Web session, then scan its QR code from WhatsApp → Linked Devices.</p>
+                                        <Button onClick={connectQr} disabled={loadingQr} className="w-full max-w-xs mx-auto flex items-center justify-center gap-2">
+                                            {loadingQr ? <Loader2 className="h-4 w-4 animate-spin" /> : <QrCode className="h-4 w-4" />}
+                                            Generate Session QR Code
+                                        </Button>
+                                    </div>
+                                )}
+
+                                {safeQrState === "CONNECTING" && (
+                                    <div className="py-10 space-y-3">
+                                        <Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" />
+                                        <p className="text-sm text-muted-foreground">Initializing socket environment...</p>
+                                    </div>
+                                )}
+
+                                {safeQrState === "QR_READY" && qrCode && (
+                                    <div className="py-4 space-y-4">
+                                        <div className="p-3 border inline-block rounded-lg bg-white shadow-sm max-w-[200px] mx-auto">
+                                            <img src={qrCode} alt="WhatsApp QR Code" className="w-[180px] h-[180px] object-contain" />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <p className="text-xs text-muted-foreground">Waiting for a real scan from WhatsApp Linked Devices.</p>
+                                            <div className="flex justify-center gap-2">
+                                                <Button variant="outline" size="sm" onClick={connectQr} disabled={loadingQr} className="flex items-center gap-1 text-xs">
+                                                    <RefreshCw className="h-3 w-3" /> Refresh QR
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {safeQrState === "CONNECTED" && (
+                                    <div className="py-8 space-y-4 max-w-md mx-auto">
+                                        <div className="flex items-center gap-3 p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-emerald-700 text-left">
+                                            <CheckCircle className="h-6 w-6 text-emerald-600 shrink-0" />
+                                            <div>
+                                                <h4 className="text-sm font-semibold">Gateway Connected</h4>
+                                                <p className="text-xs text-emerald-600/90 mt-0.5">Device session is online and listening. Alert notification routing is active.</p>
+                                            </div>
+                                        </div>
+                                        <Button variant="destructive" onClick={disconnectQr} disabled={loadingQr} className="w-full flex items-center justify-center gap-2">
+                                            <Power className="h-4 w-4" /> Disconnect Session
+                                        </Button>
+                                    </div>
+                                )}
+                                {safeQrState === "ERROR" && (
+                                    <div className="py-6 space-y-3 text-center">
+                                        <p className="text-sm font-semibold text-destructive">WhatsApp session failed to start</p>
+                                        <p className="text-xs text-muted-foreground break-words">{qrError || "Ensure the WhatsApp Web Chromium dependencies are installed, then retry."}</p>
+                                        <Button onClick={connectQr} disabled={loadingQr}>Retry Session</Button>
+                                    </div>
+                                )}
                             </div>
-
-                            {qrState === "DISCONNECTED" && (
-                                <div className="py-6 space-y-3">
-                                    <p className="text-xs text-muted-foreground max-w-sm mx-auto">Generate a live WhatsApp Web session, then scan its QR code from WhatsApp → Linked Devices.</p>
-                                    <Button onClick={connectQr} disabled={loadingQr} className="w-full max-w-xs mx-auto flex items-center justify-center gap-2">
-                                        {loadingQr ? <Loader2 className="h-4 w-4 animate-spin" /> : <QrCode className="h-4 w-4" />}
-                                        Generate Session QR Code
-                                    </Button>
-                                </div>
-                            )}
-
-                            {qrState === "CONNECTING" && (
-                                <div className="py-10 space-y-3">
-                                    <Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" />
-                                    <p className="text-sm text-muted-foreground">Initializing socket environment...</p>
-                                </div>
-                            )}
-
-                            {qrState === "QR_READY" && qrCode && (
-                                <div className="py-4 space-y-4">
-                                    <div className="p-3 border inline-block rounded-lg bg-white shadow-sm max-w-[200px] mx-auto">
-                                        <img src={qrCode} alt="WhatsApp QR Code" className="w-[180px] h-[180px] object-contain" />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <p className="text-xs text-muted-foreground">Waiting for a real scan from WhatsApp Linked Devices.</p>
-                                        <div className="flex justify-center gap-2">
-                                            <Button variant="outline" size="sm" onClick={connectQr} disabled={loadingQr} className="flex items-center gap-1 text-xs">
-                                                <RefreshCw className="h-3 w-3" /> Refresh QR
-                                            </Button>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {qrState === "CONNECTED" && (
-                                <div className="py-8 space-y-4 max-w-md mx-auto">
-                                    <div className="flex items-center gap-3 p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-emerald-700 text-left">
-                                        <CheckCircle className="h-6 w-6 text-emerald-600 shrink-0" />
-                                        <div>
-                                            <h4 className="text-sm font-semibold">Gateway Connected</h4>
-                                            <p className="text-xs text-emerald-600/90 mt-0.5">Device session is online and listening. Alert notification routing is active.</p>
-                                        </div>
-                                    </div>
-                                    <Button variant="destructive" onClick={disconnectQr} disabled={loadingQr} className="w-full flex items-center justify-center gap-2">
-                                        <Power className="h-4 w-4" /> Disconnect Session
-                                    </Button>
-                                </div>
-                            )}
-                            {qrState === "ERROR" && (
-                                <div className="py-6 space-y-3 text-center">
-                                    <p className="text-sm font-semibold text-destructive">WhatsApp session failed to start</p>
-                                    <p className="text-xs text-muted-foreground break-words">{qrError || "Ensure the WhatsApp Web Chromium dependencies are installed, then retry."}</p>
-                                    <Button onClick={connectQr} disabled={loadingQr}>Retry Session</Button>
-                                </div>
-                            )}
-                        </div>
-                    )}
+                        )
+                    })()}
                 </div>
             </CardContainer>
 
@@ -536,8 +746,8 @@ export function NotificationsWhatsAppSettings() {
                                             <span className={`h-1.5 w-1.5 rounded-full ${rule.enabled ? "bg-emerald-500" : "bg-slate-300"}`} />
                                         </div>
                                         <div className="text-muted-foreground space-y-0.5">
-                                            <div>Trigger: <span className="font-medium text-foreground capitalize">{rule.metric.replace(/([A-Z])/g, ' $1')}</span> {rule.metric !== "status" ? `${rule.operator === "gt" ? ">" : rule.operator === "lt" ? "<" : "="} ${rule.value}` : "is Offline/Failure"}</div>
-                                            <div>Channels: <span className="font-medium text-foreground">{rule.channels.join(", ")}</span></div>
+                                            <div>Trigger: <span className="font-medium text-foreground capitalize">{String(rule.metric || "").replace(/([A-Z])/g, ' $1')}</span> {rule.metric !== "status" ? `${rule.operator === "gt" ? ">" : rule.operator === "lt" ? "<" : "="} ${rule.value}` : "is Offline/Failure"}</div>
+                                            <div>Channels: <span className="font-medium text-foreground">{Array.isArray(rule.channels) ? rule.channels.join(", ") : ""}</span></div>
                                             <div>Recipients: <span className="font-medium text-foreground">{rule.recipients}</span></div>
                                             <div>Cooldown: <span className="font-medium text-foreground">{rule.cooldownMinutes} minutes</span></div>
                                         </div>

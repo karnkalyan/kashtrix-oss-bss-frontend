@@ -2,6 +2,7 @@
 import type React from "react";
 import type { Metadata } from "next";
 import "@/app/globals.css";
+import "@/app/theme-styles.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AnimatedToaster } from "@/components/animated-toaster";
 import { WebSocketProvider } from "@/contexts/WebSocketContext";

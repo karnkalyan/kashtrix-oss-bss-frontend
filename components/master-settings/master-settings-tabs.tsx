@@ -4,7 +4,6 @@ import { SystemSettings } from "./system-settings"
 import { MailSettings } from "./mail-settings"
 import { BranchSettings } from "./branch-settings"
 import { EnhancementsSettings } from "./enhancements-settings"
-import { NotificationsWhatsAppSettings } from "./notifications-whatsapp-settings"
 import { LicenseSettings } from "./license-settings"
 import { RolesList } from "@/components/admin/roles-list"
 import { RolePermissionsMatrix } from "@/components/admin/role-permissions-matrix"
@@ -15,23 +14,18 @@ import { BillingConfigurationSettings } from "@/components/settings/billing-conf
 import { TicketSettings } from "@/components/settings/ticket-settings"
 import { RadiusPoolsSettings } from "@/components/settings/radius-pools-settings"
 import { ServicesSyncSettings } from "@/components/settings/services-sync-settings"
+import { DefaultProvisionServicesSettings } from "@/components/settings/default-provision-services-settings"
 import { PaymentGatewaySettings } from "./payment-gateway-settings"
-import { ThemeEditor } from "./theme-editor"
+import { NotificationsWhatsAppSettings } from "./notifications-whatsapp-settings"
+import { OmnichannelAiSettings } from "./omnichannel-ai-settings"
+import { McpSettings } from "./mcp-settings"
 import { ApiTokenSettings } from "./api-token-settings"
 import { DatabaseBackupSettings } from "./database-backup-settings"
-import { McpSettings } from "./mcp-settings"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { ShieldCheck } from "lucide-react"
-import toast from "react-hot-toast"
+import { ThemeEditor } from "./theme-editor"
 
 export function MasterSettingsTabs() {
   const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null)
   const [showLicense, setShowLicense] = useState(true)
-  const [showProviderAccess, setShowProviderAccess] = useState(false)
-  const [providerSecret, setProviderSecret] = useState("")
-  const [savingProviderSecret, setSavingProviderSecret] = useState(false)
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -59,7 +53,7 @@ export function MasterSettingsTabs() {
 
   useEffect(() => {
     const handleSecretLicenseToggle = async (event: KeyboardEvent) => {
-      if (!(event.ctrlKey && event.altKey && event.shiftKey && event.key === "F12")) return
+      if (!(event.ctrlKey && event.altKey && event.shiftKey && (event.key === "z" || event.key === "Z" || event.key.toLowerCase() === "z"))) return
       event.preventDefault()
       const nextValue = !showLicense
       setShowLicense(nextValue)
@@ -83,77 +77,34 @@ export function MasterSettingsTabs() {
     return () => window.removeEventListener("keydown", handleSecretLicenseToggle)
   }, [showLicense])
 
-  useEffect(() => {
-    const revealProviderAccess = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "z")) return
-      event.preventDefault()
-      setShowProviderAccess(value => !value)
-    }
-    window.addEventListener("keydown", revealProviderAccess)
-    return () => window.removeEventListener("keydown", revealProviderAccess)
-  }, [])
-
-  const saveProviderSecret = async () => {
-    if (providerSecret.length < 12) return toast.error("Use at least 12 characters")
-    setSavingProviderSecret(true)
-    try {
-      await apiRequest("/tr069-devices/provider-access/configure", {
-        method: "POST",
-        body: JSON.stringify({ secret: providerSecret }),
-      })
-      setProviderSecret("")
-      setShowProviderAccess(false)
-      toast.success("Provider access secret updated")
-    } finally {
-      setSavingProviderSecret(false)
-    }
-  }
-
   return (
     <div className="w-full">
-      {showProviderAccess && (
-        <div className="mb-6 rounded-2xl border border-primary/20 bg-primary/[0.04] p-5 shadow-sm">
-          <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-primary/10 p-2 text-primary"><ShieldCheck className="size-5" /></div>
-            <div className="flex-1">
-              <h2 className="font-semibold">Provider TR-069 inventory access</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Set the server-verified secret used to reveal the complete ACS inventory. The stored value is one-way hashed.</p>
-              <div className="mt-4 flex max-w-xl flex-col gap-2 sm:flex-row sm:items-end">
-                <div className="flex-1 space-y-1.5"><Label htmlFor="tr069-provider-secret">Provider secret</Label><Input id="tr069-provider-secret" type="password" autoComplete="new-password" value={providerSecret} onChange={event => setProviderSecret(event.target.value)} /></div>
-                <Button onClick={saveProviderSecret} disabled={savingProviderSecret || providerSecret.length < 12}>Save secret</Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
       <Tabs defaultValue="system" className="space-y-6">
         <TabsList className="bg-slate-100 dark:bg-slate-800 flex-wrap h-auto">
           <TabsTrigger value="system">System Overview</TabsTrigger>
-          <TabsTrigger value="appearance">Theme Studio</TabsTrigger>
           <TabsTrigger value="mail">Mail Setup</TabsTrigger>
-          <TabsTrigger value="database-backup">Database Backup</TabsTrigger>
           <TabsTrigger value="branch">Service & Branch Settings</TabsTrigger>
           <TabsTrigger value="enhancements">Enhancements & Customer Types</TabsTrigger>
           <TabsTrigger value="roles">Role & Sidebar Management</TabsTrigger>
           <TabsTrigger value="ticket-settings">Ticket Settings</TabsTrigger>
           <TabsTrigger value="billing-configuration">Billing Configuration</TabsTrigger>
-          <TabsTrigger value="payment-gateway">Global Payment & Twilio</TabsTrigger>
+          <TabsTrigger value="payment-gateway">Payment Gateway</TabsTrigger>
           <TabsTrigger value="radius-pools">RADIUS Pools</TabsTrigger>
           <TabsTrigger value="services-sync">Services Sync</TabsTrigger>
-          <TabsTrigger value="mcp">MCP Tools & AI</TabsTrigger>
-          <TabsTrigger value="api-tokens">API Tokens & Docs</TabsTrigger>
-          <TabsTrigger value="notifications">Notifications & WhatsApp</TabsTrigger>
+          <TabsTrigger value="default-provision">Default Provision</TabsTrigger>
+          <TabsTrigger value="whatsapp">WhatsApp & Alarms</TabsTrigger>
+          <TabsTrigger value="omnichannel-ai">Omnichannel AI & Social</TabsTrigger>
+          <TabsTrigger value="mcp">MCP Server</TabsTrigger>
+          <TabsTrigger value="api-tokens">API Tokens</TabsTrigger>
+          <TabsTrigger value="backups">Database Backup</TabsTrigger>
+          <TabsTrigger value="theme">Theme Editor</TabsTrigger>
           {showLicense && <TabsTrigger value="license">License</TabsTrigger>}
         </TabsList>
         <TabsContent value="system">
           <SystemSettings />
         </TabsContent>
-        <TabsContent value="appearance"><ThemeEditor /></TabsContent>
         <TabsContent value="mail">
           <MailSettings />
-        </TabsContent>
-        <TabsContent value="database-backup">
-          <DatabaseBackupSettings />
         </TabsContent>
         <TabsContent value="branch">
           <BranchSettings />
@@ -199,14 +150,26 @@ export function MasterSettingsTabs() {
             <ServicesSyncSettings />
           </CardContainer>
         </TabsContent>
+        <TabsContent value="default-provision">
+          <DefaultProvisionServicesSettings />
+        </TabsContent>
+        <TabsContent value="whatsapp">
+          <NotificationsWhatsAppSettings />
+        </TabsContent>
+        <TabsContent value="omnichannel-ai">
+          <OmnichannelAiSettings />
+        </TabsContent>
         <TabsContent value="mcp">
           <McpSettings />
         </TabsContent>
         <TabsContent value="api-tokens">
           <ApiTokenSettings />
         </TabsContent>
-        <TabsContent value="notifications">
-          <NotificationsWhatsAppSettings />
+        <TabsContent value="backups">
+          <DatabaseBackupSettings />
+        </TabsContent>
+        <TabsContent value="theme">
+          <ThemeEditor />
         </TabsContent>
         {showLicense && (
           <TabsContent value="license">

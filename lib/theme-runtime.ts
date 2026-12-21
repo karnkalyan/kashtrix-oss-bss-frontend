@@ -22,8 +22,9 @@ export function applyThemeTokens(tokens: ThemeTokens | ThemeModeTokens, mode: "l
   if(!values)return
   const iconStyle=["colored","theme","monochrome"].includes(values.sidebarIconStyle)?values.sidebarIconStyle:"colored"
   root.dataset.sidebarIcons=iconStyle
+  root.dataset.uiStyle=values.uiStyle||"enterprise"
   Object.entries(values).forEach(([key,value])=>{
-    if(key==="sidebarIconStyle")return
+    if(key==="sidebarIconStyle"||key==="uiStyle")return
     const css=cssNames[key]||key.replace(/[A-Z]/g,m=>"-"+m.toLowerCase())
     root.style.setProperty("--"+css,value.startsWith("#")?hexToHsl(value):value)
   })
@@ -55,8 +56,9 @@ export function applyThemeTokens(tokens: ThemeTokens | ThemeModeTokens, mode: "l
   if(values.muted)root.style.setProperty("--theme-muted",values.muted)
   if(values.mutedForeground)root.style.setProperty("--theme-muted-foreground",values.mutedForeground)
   if(values.radius)root.style.setProperty("--radius",values.radius)
-  if(values.fontSans){root.style.setProperty("--font-sans",values.fontSans);root.style.setProperty("--font-body",values.fontSans)}
+  if(values.fontSans){root.style.setProperty("--font-sans",values.fontSans);root.style.setProperty("--font-body",values.fontSans);document.body.style.fontFamily=values.fontSans}
   if(values.fontHeading)root.style.setProperty("--font-heading",values.fontHeading)
-  document.body.style.backgroundColor=values.background||""
-  document.body.style.color=values.foreground||""
+  const usesMeshBg = values.uiStyle === "liquid-glass" || values.uiStyle === "cyber"
+  document.body.style.backgroundColor = usesMeshBg ? "" : (values.background || "")
+  document.body.style.color = values.foreground || ""
 }

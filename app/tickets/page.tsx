@@ -64,6 +64,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -73,9 +80,29 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useBranch } from "@/contexts/BranchContext"
+import { UserPlus } from "lucide-react"
 import { useAuth } from "@/contexts/AuthContext"
 import { useWebSocket } from "@/contexts/WebSocketContext"
 import { openDirectionsFromCurrentLocation } from "@/lib/directions"
+
+const TICKET_CATEGORY_ORDER = [
+  "New Connection", "Internet Connectivity", "Wi-Fi Issue", "Fiber/Line Issue", "Router/Device Issue",
+  "Billing and Payment", "Renewal", "Package Change", "Account Management", "Relocation",
+  "Suspension/Termination", "Network Services", "IPTV/Value-Added Services", "Outage",
+  "Complaint/Escalation", "Other"
+]
+
+const ticketTypeCategory = (type: any) => {
+  const described = String(type?.description || "").trim()
+  if (TICKET_CATEGORY_ORDER.includes(described)) return described
+  const fromName = String(type?.name || "").split(" / ")[0].trim()
+  return TICKET_CATEGORY_ORDER.includes(fromName) ? fromName : "Other"
+}
+
+const ticketTypeSubtype = (type: any) => {
+  const name = String(type?.name || "Other")
+  return name.includes(" / ") ? name.slice(name.indexOf(" / ") + 3) : name
+}
 
 interface Ticket {
   id: number
@@ -103,31 +130,12 @@ interface Ticket {
     phoneNumber?: string;
     address?: string;
   }
-  assignedTo?: { id: number; name: string; email: string }
-  createdBy?: { id: number; name: string; email: string }
+  assignedTo?: { id: number; name: string; email: string; role?: { name: string } | null }
+  createdBy?: { id: number; name: string; email: string; role?: { name: string } | null; branch?: { id: number; name: string } | null }
   branch?: { id: number; name: string }
   _count?: { comments: number }
   comments?: any[]
   resolution?: string
-}
-
-const TICKET_COMPLAINT_CATALOG: Record<string, string[]> = {
-  "New Connection": ["Coverage Check", "Plan Inquiry", "New Installation", "Installation Reschedule", "Activation Issue"],
-  "Internet Connectivity": ["No Internet", "Slow Internet", "Frequent Disconnection", "High Latency", "Packet Loss", "Website/Application Not Working"],
-  "Wi-Fi Issue": ["Weak Signal", "Wi-Fi Not Connecting", "Password Reset", "Limited Coverage", "Too Many Connected Devices"],
-  "Fiber/Line Issue": ["LOS Red Light", "Low Optical Power", "Fiber Cable Damage", "Drop Cable Issue", "Distribution Box Issue"],
-  "Router/Device Issue": ["Router Not Powering On", "Router Configuration", "Router Reset", "Router Replacement", "ONU/ONT Issue"],
-  "Billing and Payment": ["Payment Not Updated", "Incorrect Bill", "Duplicate Payment", "Invoice Request", "Receipt Request", "Refund Request"],
-  Renewal: ["Package Renewal", "Account Expired", "Auto-Renewal Issue", "Renewal Confirmation"],
-  "Package Change": ["Package Upgrade", "Package Downgrade", "Bandwidth Change", "Package Information", "Usage Inquiry"],
-  "Account Management": ["Mobile Number Change", "Email Change", "Password Reset", "Ownership Transfer", "Customer Details Update"],
-  Relocation: ["Address Relocation", "Internal Cable Relocation", "Router Relocation", "New Location Feasibility"],
-  "Suspension/Termination": ["Temporary Suspension", "Service Reactivation", "Permanent Termination", "Equipment Return"],
-  "Network Services": ["Public IP Request", "Static IP Issue", "Port Forwarding", "CGNAT Issue", "DNS Issue", "VPN Issue", "CCTV/Gaming Issue"],
-  "IPTV/Value-Added Services": ["IPTV Not Working", "Set-Top Box Issue", "Missing Channel", "OTT Activation", "Voice Service Issue"],
-  Outage: ["Area Outage", "Planned Maintenance", "Backbone Issue", "Upstream Issue", "Power Failure"],
-  "Complaint/Escalation": ["Technician Delay", "Unresolved Issue", "Poor Customer Service", "Installation Delay", "Billing Dispute", "Supervisor Escalation"],
-  Other: ["Other"],
 }
 
 function TicketsContent() {
@@ -136,13 +144,20 @@ function TicketsContent() {
   const { branches, selectedBranchId } = useBranch()
   const { user, hasPermission } = useAuth()
   const { on } = useWebSocket()
+  const roleName = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase()
+  const isFieldStaff = roleName.includes("field staff") || roleName.includes("field_staff")
 
   // Layout View Switch
   const [viewMode, setViewMode] = useState<"dashboard" | "list">("dashboard")
 
+  useEffect(() => {
+    if (isFieldStaff) setViewMode("list")
+  }, [isFieldStaff])
+
   // Dashboard Filters
   const [dashboardDateRange, setDashboardDateRange] = useState("7days") // today, 7days, 30days, all
   const [dashboardType, setDashboardType] = useState("all")
+  const [dashboardSearch, setDashboardSearch] = useState("")
 
   // Paginated List State
   const [tickets, setTickets] = useState<Ticket[]>([])
@@ -150,6 +165,10 @@ function TicketsContent() {
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [priorityFilter, setPriorityFilter] = useState<string>("all")
+  const [branchFilter, setBranchFilter] = useState<string>("all")
+  const [organizationFilter, setOrganizationFilter] = useState<string>("all")
+  const [createdByFilter, setCreatedByFilter] = useState<string>("all")
+  const [assignedToFilter, setAssignedToFilter] = useState<string>("all")
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
@@ -164,9 +183,15 @@ function TicketsContent() {
   const [submitting, setSubmitting] = useState(false)
   const [newComment, setNewComment] = useState("")
 
+  // Re-assign Modal State
+  const [reassignTicket, setReassignTicket] = useState<Ticket | null>(null)
+  const [reassignUserId, setReassignUserId] = useState<string>("none")
+  const [reassigning, setReassigning] = useState(false)
+
   // Edit State
   const [showEdit, setShowEdit] = useState(false)
   const [editingTicket, setEditingTicket] = useState<Ticket | null>(null)
+  const [editStatus, setEditStatus] = useState("OPEN")
 
   const [newTitle, setNewTitle] = useState("")
   const [newDescription, setNewDescription] = useState("")
@@ -184,59 +209,57 @@ function TicketsContent() {
   const [loadingSubjects, setLoadingSubjects] = useState(false)
   const [ticketTypes, setTicketTypes] = useState<any[]>([])
   const [ticketTypeId, setTicketTypeId] = useState("")
-  const [complaintType, setComplaintType] = useState("")
-  const [complaintSubtype, setComplaintSubtype] = useState("")
+  const [complaintCategory, setComplaintCategory] = useState("")
   const [departments, setDepartments] = useState<any[]>([])
   const [departmentId, setDepartmentId] = useState("")
   const [contactName, setContactName] = useState("")
   const [contactPhone, setContactPhone] = useState("")
   const [contactEmail, setContactEmail] = useState("")
+  const groupedTicketTypes = useMemo(() => TICKET_CATEGORY_ORDER.map(category => ({
+    category,
+    types: ticketTypes.filter(type => ticketTypeCategory(type) === category)
+  })).filter(group => group.types.length > 0), [ticketTypes])
+  const complaintCategoryOptions = useMemo(() => groupedTicketTypes.map(group => ({ value: group.category, label: group.category })), [groupedTicketTypes])
+  const complaintSubtypeOptions = useMemo(() => {
+    const group = groupedTicketTypes.find(item => item.category === complaintCategory)
+    return (group?.types || []).map(type => ({ value: String(type.id), label: ticketTypeSubtype(type) }))
+  }, [groupedTicketTypes, complaintCategory])
 
-  const roleName = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase()
-  const isFieldStaff = roleName.includes("field staff") || roleName.includes("field_staff")
+  const handleComplaintCategoryChange = (value: string | string[]) => {
+    const next = Array.isArray(value) ? value[0] || "" : value
+    setComplaintCategory(next)
+    setTicketTypeId("")
+    setNewCategory(next)
+  }
+
+  const handleComplaintSubtypeChange = (value: string | string[]) => {
+    const next = Array.isArray(value) ? value[0] || "" : value
+    setTicketTypeId(next)
+    const type = ticketTypes.find(item => String(item.id) === next)
+    setNewCategory(String(type?.code || complaintCategory).toLowerCase())
+  }
+
+  const handleAssigneeSelection = (value: string | string[]) => {
+    const next = Array.isArray(value) ? value[0] || "none" : value
+    setAssignedToId(next)
+    if (next === "none") return
+    const assignee = assignableUsers.find(item => String(item.id) === next)
+    const assigneeDepartmentId = assignee?.departmentId || assignee?.department?.id
+    if (assigneeDepartmentId) setDepartmentId(String(assigneeDepartmentId))
+  }
+
   const selectedSubject = useMemo(() => {
     if (subjectId === "none") return null
     const source = subjectType === "CUSTOMER" ? customers : subjectType === "LEAD" ? leads : []
     return source.find((item: any) => String(item.id) === subjectId) || null
   }, [subjectId, subjectType, customers, leads])
-  const linkedSubjectBranchId = selectedSubject?.subBranchId || selectedSubject?.branchId || selectedSubject?.subBranch?.id || selectedSubject?.branch?.id || null
+  const subjectBranchId = selectedSubject?.subBranchId || selectedSubject?.branchId || selectedSubject?.subBranch?.id || selectedSubject?.branch?.id || null
 
   useEffect(() => {
-    if (isFieldStaff) setViewMode("list")
-  }, [isFieldStaff])
-
-  useEffect(() => {
-    if (linkedSubjectBranchId) setNewBranchId(String(linkedSubjectBranchId))
-  }, [linkedSubjectBranchId])
-
-  const handleAssigneeChange = (value: string | string[]) => {
-    const selectedValue = Array.isArray(value) ? value[0] : value
-    setAssignedToId(selectedValue)
-    const assignee = assignableUsers.find((item: any) => String(item.id) === selectedValue)
-    const assigneeDepartmentId = assignee?.departmentId || assignee?.department?.id
-    if (assigneeDepartmentId) setDepartmentId(String(assigneeDepartmentId))
-  }
-
-  const handleComplaintTypeChange = (value: string | string[]) => {
-    const nextType = Array.isArray(value) ? value[0] : value
-    setComplaintType(nextType)
-    setComplaintSubtype("")
-    setTicketTypeId("")
-    setNewCategory(nextType)
-  }
-
-  const handleComplaintSubtypeChange = (value: string | string[]) => {
-    const nextSubtype = Array.isArray(value) ? value[0] : value
-    setComplaintSubtype(nextSubtype)
-    setNewCategory(`${complaintType} > ${nextSubtype}`)
-    const normalize = (input: unknown) => String(input || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
-    const match = ticketTypes.find((type: any) => {
-      const candidate = normalize(`${type.name} ${type.code}`)
-      return candidate.includes(normalize(nextSubtype)) || candidate.includes(normalize(`${complaintType} ${nextSubtype}`))
-    })
-    setTicketTypeId(match ? String(match.id) : "")
-    if (match?.departmentId) setDepartmentId(String(match.departmentId))
-  }
+    if (!showCreate || !selectedSubject) return
+    setNewBranchId(subjectBranchId ? String(subjectBranchId) : "none")
+    setAssignedToId("none")
+  }, [showCreate, selectedSubject, subjectBranchId])
 
   // Open dropdown trackers
   const [openDropdownId, setOpenDropdownId] = useState<number | null>(null)
@@ -273,9 +296,14 @@ function TicketsContent() {
 
   useEffect(() => {
     if (searchParams.get("create") === "true") {
-      setShowCreate(true)
+      if (isFieldStaff) {
+        setShowCreate(false)
+        router.replace("/tickets")
+      } else {
+        setShowCreate(true)
+      }
     }
-  }, [searchParams])
+  }, [searchParams, isFieldStaff, router])
 
   useEffect(() => {
     if (showCreate || showEdit) {
@@ -323,21 +351,37 @@ function TicketsContent() {
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const users = await apiRequest<any[]>("/users")
-        const branchId = newBranchId !== "none" ? Number(newBranchId) : selectedBranchId
-        setAssignableUsers((users || []).filter((user: any) => {
-          const roleName = String(user.role?.name || "").toLowerCase()
-          if (roleName === "customer") return false
-          if (!branchId) return true
-          return user.branchId === branchId || user.branch?.id === branchId || user.userBranches?.some((ub: any) => ub.branch?.id === branchId)
-        }))
+        const res = await apiRequest<any>("/users")
+        const rawUsers = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : [])
+        const nonCustomerUsers = rawUsers.filter((u: any) => String(u.role?.name || "").toLowerCase() !== "customer")
+
+        const rawBranchId =
+          (reassignTicket as any)?.branchId ??
+          reassignTicket?.branch?.id ??
+          (newBranchId !== "none" ? newBranchId : (selectedBranchId && String(selectedBranchId) !== "all" ? selectedBranchId : null))
+        const parsedBranchId = rawBranchId !== null && rawBranchId !== undefined && rawBranchId !== "" ? Number(rawBranchId) : null
+
+        if (!parsedBranchId || isNaN(parsedBranchId)) {
+          setAssignableUsers(nonCustomerUsers)
+          return
+        }
+
+        const branchMatched = nonCustomerUsers.filter((u: any) => {
+          const uRole = String(u.role?.name || "").trim().toLowerCase()
+          const isGlobalStaff = uRole.startsWith("global") || ["administrator", "admin", "super admin", "isp admin"].includes(uRole)
+          return isGlobalStaff ||
+            Number(u.branchId) === parsedBranchId ||
+            Number(u.branch?.id) === parsedBranchId ||
+            u.userBranches?.some((ub: any) => Number(ub.branchId ?? ub.branch?.id) === parsedBranchId)
+        })
+        setAssignableUsers(branchMatched.length > 0 ? branchMatched : nonCustomerUsers)
       } catch (error) {
         console.error("Failed to fetch assignable users", error)
         setAssignableUsers([])
       }
     }
     fetchUsers()
-  }, [showCreate, showEdit, newBranchId, selectedBranchId])
+  }, [showCreate, showEdit, newBranchId, selectedBranchId, reassignTicket])
 
   const fetchTickets = useCallback(async () => {
     setLoading(true)
@@ -346,6 +390,10 @@ function TicketsContent() {
       if (search) params.set("search", search)
       if (statusFilter !== "all") params.set("status", statusFilter)
       if (priorityFilter !== "all") params.set("priority", priorityFilter)
+      if (organizationFilter !== "all") params.set("organizationId", organizationFilter)
+      if (branchFilter !== "all") params.set("branchId", branchFilter)
+      if (createdByFilter !== "all") params.set("createdById", createdByFilter)
+      if (assignedToFilter !== "all") params.set("assignedToId", assignedToFilter)
 
       const res = await apiRequest<any>(`/tickets?${params.toString()}`)
       setTickets(res?.data || [])
@@ -357,7 +405,7 @@ function TicketsContent() {
     } finally {
       setLoading(false)
     }
-  }, [page, search, statusFilter, priorityFilter])
+  }, [page, search, statusFilter, priorityFilter, organizationFilter, branchFilter, createdByFilter, assignedToFilter])
 
   useEffect(() => {
     fetchTickets()
@@ -387,8 +435,8 @@ function TicketsContent() {
 
   const handleCreate = async () => {
     if (!newTitle.trim()) return
-    if (!complaintType || !complaintSubtype) {
-      toast({ title: "Complaint type required", description: "Select a complaint type and sub-type.", variant: "destructive" })
+    if (!ticketTypeId) {
+      toast({ title: "Complaint type required", description: "Choose a complaint category and type before creating the ticket.", variant: "destructive" })
       return
     }
     setSubmitting(true)
@@ -423,8 +471,7 @@ function TicketsContent() {
       setSubjectType("NONE")
       setSubjectId("none")
       setTicketTypeId("")
-      setComplaintType("")
-      setComplaintSubtype("")
+      setComplaintCategory("")
       setDepartmentId("")
       setContactName("")
       setContactPhone("")
@@ -439,28 +486,18 @@ function TicketsContent() {
     }
   }
 
-  const selectTicket = async (ticket: Ticket) => {
-    if (isFieldStaff) {
-      router.push(`/tickets/${ticket.id}`)
-      return
-    }
-    try {
-      const detail = await apiRequest<Ticket>(`/tickets/${ticket.id}`)
-      setSelectedTicket(detail)
-    } catch (e) {
-      setSelectedTicket(ticket)
-    }
+  const selectTicket = (ticket: Ticket) => {
+    router.push(`/tickets/${ticket.id}`)
   }
 
   const handleStatusChange = async (ticketId: number, status: string) => {
-    // Role-based close checks
-    if (status === "CLOSED") {
-      const roleName = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase()
-      const isRestricted = ["support", "admin", "field staff", "field_staff", "staff"].some(r => roleName.includes(r))
-      if (isRestricted) {
-        toast({ title: "Access Denied", description: "Support, Admin, and Field Staff roles can resolve tickets but cannot close them.", variant: "destructive" })
-        return
-      }
+    if (status === "CLOSED" && isRestrictedCloseRole) {
+      toast({
+        title: "Access Denied",
+        description: "Technical department and Field Staff can only resolve tickets. Only Support department can close tickets.",
+        variant: "destructive"
+      })
+      return
     }
 
     try {
@@ -504,6 +541,7 @@ function TicketsContent() {
 
   const handleEditOpen = (ticket: Ticket) => {
     setEditingTicket(ticket)
+    setEditStatus(ticket.status || "OPEN")
     setNewTitle(ticket.title)
     setNewDescription(ticket.description || "")
     setNewPriority(ticket.priority)
@@ -511,6 +549,8 @@ function TicketsContent() {
     setNewBranchId(ticket.branch?.id ? String(ticket.branch.id) : "none")
     setAssignedToId(ticket.assignedTo?.id ? String(ticket.assignedTo.id) : "none")
     setTicketTypeId(ticket.ticketTypeId ? String(ticket.ticketTypeId) : "")
+    const editingType = ticketTypes.find(type => type.id === ticket.ticketTypeId)
+    setComplaintCategory(editingType ? ticketTypeCategory(editingType) : "")
     setDepartmentId(ticket.departmentId ? String(ticket.departmentId) : "")
     setShowEdit(true)
   }
@@ -524,6 +564,7 @@ function TicketsContent() {
         body: JSON.stringify({
           title: newTitle,
           description: newDescription,
+          status: editStatus,
           priority: newPriority,
           category: newCategory || undefined,
           ticketTypeId: ticketTypeId ? Number(ticketTypeId) : undefined,
@@ -609,8 +650,51 @@ function TicketsContent() {
       list = list.filter(t => String(t.ticketTypeId) === dashboardType)
     }
 
+    // Status filter
+    if (statusFilter !== "all") {
+      list = list.filter(t => String(t.status || "").toUpperCase() === statusFilter)
+    }
+
+    // Organization filter
+    if (organizationFilter !== "all") {
+      const childIds = new Set(
+        branches.filter((b: any) => String(b.parentId || "") === organizationFilter).map((b: any) => String(b.id))
+      )
+      childIds.add(organizationFilter)
+      list = list.filter(t => childIds.has(String((t as any).branchId || t.branch?.id || "")))
+    }
+
+    // Branch filter
+    if (branchFilter !== "all") {
+      list = list.filter(t => String((t as any).branchId || t.branch?.id || "") === branchFilter)
+    }
+
+    // Created By filter
+    if (createdByFilter !== "all") {
+      list = list.filter(t => String((t as any).createdById || t.createdBy?.id || "") === createdByFilter)
+    }
+
+    // Assigned To filter
+    if (assignedToFilter !== "all") {
+      if (assignedToFilter === "unassigned") {
+        list = list.filter(t => !((t as any).assignedToId || t.assignedTo?.id))
+      } else {
+        list = list.filter(t => String((t as any).assignedToId || t.assignedTo?.id || "") === assignedToFilter)
+      }
+    }
+
+    // Search filter
+    if (dashboardSearch.trim()) {
+      const q = dashboardSearch.trim().toLowerCase()
+      list = list.filter((t: any) => {
+        const custName = t.subject ? `${t.subject.firstName || ""} ${t.subject.lastName || ""}`.trim() : ""
+        const haystack = `${t.ticketNumber || ""} ${t.title || ""} ${t.description || ""} ${custName} ${t.subject?.uniqueId || ""} ${t.subject?.phoneNumber || ""} ${t.assignedTo?.name || ""} ${t.branch?.name || ""} ${t.status || ""} ${t.priority || ""}`.toLowerCase()
+        return haystack.includes(q)
+      })
+    }
+
     return list
-  }, [allTickets, dashboardDateRange, dashboardType])
+  }, [allTickets, dashboardDateRange, dashboardType, statusFilter, organizationFilter, branchFilter, createdByFilter, assignedToFilter, branches, dashboardSearch])
 
   // Aggregate Chart Values
   const widgetStats = useMemo(() => {
@@ -704,30 +788,39 @@ function TicketsContent() {
     return { rtHours, ttrHours, slaStatus }
   }
 
+  const canDeleteTicket = useMemo(() => {
+    return hasPermission("ticket_delete") || hasPermission("tickets_delete")
+  }, [hasPermission])
+
   const isRestrictedCloseRole = useMemo(() => {
-    const roleName = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase()
-    return ["support", "admin", "field staff", "field_staff", "staff"].some(r => roleName.includes(r))
+    const rName = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").trim().toLowerCase()
+    const deptName = String((user as any)?.department?.name || "").trim().toLowerCase()
+    const isField = rName.includes("field staff") || rName.includes("field_staff")
+    const isTechnical = deptName.includes("tech") || (!deptName && rName.includes("tech"))
+    const isSupport = deptName.includes("support") || (!deptName && rName.includes("support"))
+    const isTopAdmin = ["administrator", "admin", "super admin", "superadmin", "isp admin", "isp_admin", "global admin", "global_admin"].includes(rName) && !isTechnical
+    return isField || isTechnical || (!isSupport && !isTopAdmin)
   }, [user])
 
   return (
     <DashboardLayout>
       <div className="p-6 space-y-6">
-        <div className="flex items-center justify-between flex-wrap gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <LifeBuoy className="h-7 w-7 text-primary" />
+            <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
+              <LifeBuoy className="h-6 w-6 sm:h-7 sm:w-7 text-primary" />
               Support Tickets Dashboard
             </h1>
-            <p className="text-muted-foreground text-sm mt-1">Configure priorities, analyze support queues, and manage active workloads.</p>
+            <p className="text-muted-foreground text-xs sm:text-sm mt-0.5">Configure priorities, analyze support queues, and manage active workloads.</p>
           </div>
           
-          <div className="flex items-center gap-3">
-            <div className="bg-muted p-1 rounded-lg flex items-center gap-1 shadow-inner">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end flex-wrap">
+            <div className="bg-muted p-1 rounded-xl flex items-center gap-1 shadow-inner flex-1 sm:flex-initial justify-center">
               <Button 
                 variant={viewMode === "dashboard" ? "default" : "ghost"} 
                 size="sm" 
                 onClick={() => setViewMode("dashboard")}
-                className="gap-1.5 h-8 text-xs font-semibold"
+                className="gap-1.5 h-8 text-xs font-semibold flex-1 sm:flex-initial"
               >
                 <BarChart2 className="h-4 w-4" /> Dashboard
               </Button>
@@ -735,7 +828,7 @@ function TicketsContent() {
                 variant={viewMode === "list" ? "default" : "ghost"} 
                 size="sm" 
                 onClick={() => setViewMode("list")}
-                className="gap-1.5 h-8 text-xs font-semibold"
+                className="gap-1.5 h-8 text-xs font-semibold flex-1 sm:flex-initial"
               >
                 <List className="h-4 w-4" /> Tickets List
               </Button>
@@ -744,7 +837,7 @@ function TicketsContent() {
             {hasPermission("tickets_create") && (
               <Dialog open={showCreate} onOpenChange={setShowCreate}>
                 <DialogTrigger asChild>
-                  <Button className="gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white border-0 shadow-sm hover:shadow-md h-9">
+                  <Button className="gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white border-0 shadow-sm hover:shadow-md h-9 text-xs font-semibold px-3">
                     <Plus className="h-4 w-4" /> New Ticket
                   </Button>
                 </DialogTrigger>
@@ -771,7 +864,7 @@ function TicketsContent() {
                         <Textarea value={newDescription} onChange={e => setNewDescription(e.target.value)} placeholder="Details..." rows={4} className="rounded-lg shadow-sm" />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <div className="space-y-1">
                           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Priority</Label>
                           <Select value={newPriority} onValueChange={setNewPriority}>
@@ -785,59 +878,58 @@ function TicketsContent() {
                           </Select>
                         </div>
                         <div className="space-y-1">
-                          <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Complaint Type</Label>
-                          <SearchableSelect
-                            options={Object.keys(TICKET_COMPLAINT_CATALOG).map(value => ({ value, label: value }))}
-                            value={complaintType}
-                            onValueChange={handleComplaintTypeChange}
-                            placeholder="Search complaint type..."
-                            className="w-full"
-                          />
+                          <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Complaint Type *</Label>
+                          <SearchableSelect options={complaintCategoryOptions} value={complaintCategory} onValueChange={handleComplaintCategoryChange} placeholder="Search complaint type..." className="w-full" />
                         </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Complaint Sub-type</Label>
-                        <SearchableSelect
-                          options={(TICKET_COMPLAINT_CATALOG[complaintType] || []).map(value => ({ value, label: value }))}
-                          value={complaintSubtype}
-                          onValueChange={handleComplaintSubtypeChange}
-                          placeholder={complaintType ? "Search complaint sub-type..." : "Select complaint type first"}
-                          className="w-full"
-                        />
+                        <div className="space-y-1">
+                          <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Complaint Sub-Type *</Label>
+                          <SearchableSelect options={complaintSubtypeOptions} value={ticketTypeId} onValueChange={handleComplaintSubtypeChange} placeholder={complaintCategory ? "Search sub-type..." : "Choose type first"} disabled={!complaintCategory} className="w-full" />
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Department</Label>
-                          <Select value={departmentId} onValueChange={setDepartmentId}>
-                            <SelectTrigger className="rounded-lg shadow-sm"><SelectValue placeholder="Select department" /></SelectTrigger>
-                            <SelectContent>
-                              {departments.map(dep => <SelectItem key={dep.id} value={String(dep.id)}>{dep.name}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
+                          <SearchableSelect
+                            options={[
+                              { value: "", label: "Select department" },
+                              ...departments.map(dep => ({ value: String(dep.id), label: dep.name }))
+                            ]}
+                            value={departmentId}
+                            onValueChange={(v) => setDepartmentId(Array.isArray(v) ? v[0] || "" : v)}
+                            placeholder="Search department..."
+                            className="w-full"
+                          />
                         </div>
-                        <div className="space-y-1">
+                        {(!selectedSubject || !subjectBranchId) ? <div className="space-y-1">
                           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                             <Building className="w-3.5 h-3.5"/> Target Branch
                           </Label>
-                          <Select value={newBranchId} onValueChange={setNewBranchId} disabled={Boolean(linkedSubjectBranchId)}>
-                            <SelectTrigger className="rounded-lg shadow-sm"><SelectValue placeholder="General / No branch" /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="none">General / No branch</SelectItem>
-                              {branches.map(b => (
-                                <SelectItem key={b.id} value={b.id.toString()}>{b.name}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          {linkedSubjectBranchId && <p className="text-[11px] text-muted-foreground">Branch is assigned automatically from the selected customer or lead.</p>}
-                        </div>
+                          <SearchableSelect
+                            options={[
+                              { value: "none", label: "General / No branch" },
+                              ...[...branches]
+                                .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+                                .map(b => ({ value: b.id.toString(), label: b.name }))
+                            ]}
+                            value={newBranchId}
+                            onValueChange={(v) => setNewBranchId(Array.isArray(v) ? v[0] || "none" : v)}
+                            placeholder="branch"
+                            className="w-full"
+                          />
+                        </div> : (
+                          <div className="space-y-1 rounded-lg border bg-muted/40 p-3">
+                            <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Branch Assignment</Label>
+                            <p className="text-sm font-medium">{branches.find(branch => branch.id === Number(subjectBranchId))?.name || "Subject branch"}</p>
+                            <p className="text-xs text-muted-foreground">Routed automatically from the linked record.</p>
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     {/* Linking & Assigning section */}
                     <div className="space-y-4 border-l pl-5 border-slate-100 dark:border-slate-800">
-                      <div className="space-y-1">
+                      {(!selectedSubject || !subjectBranchId) && <div className="space-y-1">
                         <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Assignee Staff</Label>
                         <SearchableSelect
                           options={[
@@ -848,11 +940,11 @@ function TicketsContent() {
                             }))
                           ]}
                           value={assignedToId}
-                          onValueChange={handleAssigneeChange}
+                          onValueChange={handleAssigneeSelection}
                           placeholder="Search staff member..."
                           className="w-full"
                         />
-                      </div>
+                      </div>}
 
                       <div className="space-y-1">
                         <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Link Subject Type</Label>
@@ -945,7 +1037,7 @@ function TicketsContent() {
                   <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Details / Description</Label>
                   <Textarea value={newDescription} onChange={e => setNewDescription(e.target.value)} rows={4} />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div className="space-y-1">
                     <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Priority</Label>
                     <Select value={newPriority} onValueChange={setNewPriority}>
@@ -959,18 +1051,29 @@ function TicketsContent() {
                     </Select>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ticket Type</Label>
-                    <Select value={ticketTypeId} onValueChange={(value) => { setTicketTypeId(value); const type = ticketTypes.find(t => String(t.id) === value); setNewCategory(String(type?.code || '').toLowerCase()); if (type?.departmentId) setDepartmentId(String(type.departmentId)) }}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {ticketTypes.map(type => <SelectItem key={type.id} value={String(type.id)}>{type.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Complaint Type</Label>
+                    <SearchableSelect options={complaintCategoryOptions} value={complaintCategory} onValueChange={handleComplaintCategoryChange} placeholder="Search complaint type..." className="w-full" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Complaint Sub-Type</Label>
+                    <SearchableSelect options={complaintSubtypeOptions} value={ticketTypeId} onValueChange={handleComplaintSubtypeChange} placeholder={complaintCategory ? "Search sub-type..." : "Choose type first"} disabled={!complaintCategory} className="w-full" />
                   </div>
                 </div>
               </div>
 
               <div className="space-y-4 border-l pl-5 border-slate-100 dark:border-slate-800">
+                <div className="space-y-1">
+                  <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Status</Label>
+                  <Select value={editStatus} onValueChange={setEditStatus}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="OPEN">Open</SelectItem>
+                      <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                      <SelectItem value="RESOLVED">Resolved</SelectItem>
+                      {!isRestrictedCloseRole && <SelectItem value="CLOSED">Closed</SelectItem>}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="space-y-1">
                   <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Assignee Staff</Label>
                   <SearchableSelect
@@ -982,31 +1085,38 @@ function TicketsContent() {
                       }))
                     ]}
                     value={assignedToId}
-                    onValueChange={handleAssigneeChange}
+                    onValueChange={handleAssigneeSelection}
                     placeholder="Search staff member..."
                     className="w-full"
                   />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Department</Label>
-                  <Select value={departmentId} onValueChange={setDepartmentId}>
-                    <SelectTrigger><SelectValue placeholder="Select department" /></SelectTrigger>
-                    <SelectContent>
-                      {departments.map(dep => <SelectItem key={dep.id} value={String(dep.id)}>{dep.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <SearchableSelect
+                    options={[
+                      { value: "", label: "Select department" },
+                      ...departments.map(dep => ({ value: String(dep.id), label: dep.name }))
+                    ]}
+                    value={departmentId}
+                    onValueChange={(v) => setDepartmentId(Array.isArray(v) ? v[0] || "" : v)}
+                    placeholder="Search department..."
+                    className="w-full"
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Target Branch</Label>
-                  <Select value={newBranchId} onValueChange={setNewBranchId}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">General / No branch</SelectItem>
-                      {branches.map(b => (
-                        <SelectItem key={b.id} value={b.id.toString()}>{b.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <SearchableSelect
+                    options={[
+                      { value: "none", label: "General / No branch" },
+                      ...[...branches]
+                        .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+                        .map(b => ({ value: b.id.toString(), label: b.name }))
+                    ]}
+                    value={newBranchId}
+                    onValueChange={(v) => setNewBranchId(Array.isArray(v) ? v[0] || "none" : v)}
+                    placeholder="branch"
+                    className="w-full"
+                  />
                 </div>
               </div>
             </div>
@@ -1024,6 +1134,16 @@ function TicketsContent() {
           <div className="space-y-6">
             {/* Dashboard Filters */}
             <div className="flex gap-4 items-center bg-white dark:bg-slate-900 border p-4 rounded-xl shadow-sm flex-wrap">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search ticket no, subject, customer, phone, assignee..."
+                  value={dashboardSearch}
+                  onChange={(e) => setDashboardSearch(e.target.value)}
+                  className="pl-9 h-9 text-sm"
+                />
+              </div>
+
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-muted-foreground">Range:</span>
                 <select
@@ -1052,6 +1172,85 @@ function TicketsContent() {
                 </select>
               </div>
 
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-muted-foreground">Status:</span>
+                <select
+                  className="rounded-md border border-slate-200 dark:border-slate-800 bg-background text-foreground p-1.5 text-xs font-semibold"
+                  value={statusFilter}
+                  onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}
+                >
+                  <option value="all">All Status</option>
+                  <option value="OPEN">Open</option>
+                  <option value="IN_PROGRESS">In Progress</option>
+                  <option value="RESOLVED">Resolved</option>
+                  <option value="CLOSED">Closed</option>
+                </select>
+              </div>
+
+              {branches.some((b: any) => !b.parentId) && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-muted-foreground">Org:</span>
+                  <select
+                    className="rounded-md border border-slate-200 dark:border-slate-800 bg-background text-foreground p-1.5 text-xs font-semibold"
+                    value={organizationFilter}
+                    onChange={(e) => { setOrganizationFilter(e.target.value); setPage(1) }}
+                  >
+                    <option value="all">All Orgs</option>
+                    {branches.filter((b: any) => !b.parentId).map(b => (
+                      <option key={b.id} value={String(b.id)}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {branches.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-muted-foreground">Branch:</span>
+                  <select
+                    className="rounded-md border border-slate-200 dark:border-slate-800 bg-background text-foreground p-1.5 text-xs font-semibold"
+                    value={branchFilter}
+                    onChange={(e) => { setBranchFilter(e.target.value); setPage(1) }}
+                  >
+                    <option value="all">All Branches</option>
+                    {branches.map(b => (
+                      <option key={b.id} value={String(b.id)}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {assignableUsers.length > 0 && (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-muted-foreground">Created By:</span>
+                    <select
+                      className="rounded-md border border-slate-200 dark:border-slate-800 bg-background text-foreground p-1.5 text-xs font-semibold"
+                      value={createdByFilter}
+                      onChange={(e) => { setCreatedByFilter(e.target.value); setPage(1) }}
+                    >
+                      <option value="all">All Creators</option>
+                      {assignableUsers.map(u => (
+                        <option key={u.id} value={String(u.id)}>{u.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-muted-foreground">Assigned:</span>
+                    <select
+                      className="rounded-md border border-slate-200 dark:border-slate-800 bg-background text-foreground p-1.5 text-xs font-semibold"
+                      value={assignedToFilter}
+                      onChange={(e) => { setAssignedToFilter(e.target.value); setPage(1) }}
+                    >
+                      <option value="all">All Assignees</option>
+                      <option value="unassigned">Unassigned</option>
+                      {assignableUsers.map(u => (
+                        <option key={u.id} value={String(u.id)}>{u.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
+
               <div className="ml-auto">
                 <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => { fetchAllTickets(); fetchTickets(); }}>
                   <RefreshCw className="h-3.5 w-3.5" /> Reload Stats
@@ -1060,7 +1259,7 @@ function TicketsContent() {
             </div>
 
             {/* KPI Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
               {[
                 { label: "Total Tickets", val: widgetStats.total, color: "text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-900" },
                 { label: "Open", val: widgetStats.total - widgetStats.progress - widgetStats.resolved - widgetStats.closed, color: "text-blue-600 bg-blue-50/50 dark:bg-blue-900/10" },
@@ -1188,8 +1387,13 @@ function TicketsContent() {
                               <Link href={`/tickets/${t.id}`} className="text-primary hover:underline">{t.ticketNumber}</Link>
                             </td>
                             <td className="p-4">
-                              <div className="font-semibold text-slate-700 dark:text-slate-300">{new Date(t.createdAt).toLocaleDateString()}</div>
-                              <div className="text-xs text-muted-foreground">{t.branch?.name || "Global / Main"}</div>
+                              <div className="font-semibold text-slate-700 dark:text-slate-300">
+                                Created: {new Date(t.createdAt).toLocaleString()}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                Updated: {new Date(t.updatedAt).toLocaleString()}
+                              </div>
+                              <div className="text-xs text-muted-foreground mt-0.5">{t.branch?.name || "Global / Main"}</div>
                             </td>
                             <td className="p-4">
                               {t.subject && t.subject.type !== "GUEST" ? (
@@ -1204,6 +1408,10 @@ function TicketsContent() {
                             <td className="p-4">
                               <div className="font-medium">{t.assignedTo?.name || "Unassigned"}</div>
                               <div className="text-xs text-muted-foreground">{departments.find(d => d.id === t.departmentId)?.name || "General"}</div>
+                              <div className="text-[11px] text-muted-foreground mt-0.5">
+                                Created by: <span className="font-medium text-foreground/80">{t.createdBy?.name || "System"}</span>
+                                {t.createdBy?.role?.name ? ` (${t.createdBy.role.name})` : ""}
+                              </div>
                             </td>
                             <td className="p-4 max-w-[200px]">
                               <div className="text-xs uppercase font-bold text-indigo-600 bg-indigo-50 dark:bg-indigo-900/20 px-1 py-0.5 rounded w-max">{typeName}</div>
@@ -1226,60 +1434,62 @@ function TicketsContent() {
                                 </Badge>
                               </div>
                             </td>
-                            <td className="p-4 text-right relative">
-                              <div className="inline-block text-left">
-                                <Button 
-                                  variant="ghost" 
-                                  size="icon" 
-                                  className="h-8 w-8"
-                                  onClick={() => setOpenDropdownId(openDropdownId === t.id ? null : t.id)}
-                                >
-                                  <MoreVertical className="h-4 w-4" />
-                                </Button>
-                                
-                                {openDropdownId === t.id && (
-                                  <>
-                                    <div className="fixed inset-0 z-40" onClick={() => setOpenDropdownId(null)}></div>
-                                    <div className="absolute right-0 mt-1 w-48 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 py-1 text-left">
-                                      <Link 
-                                        href={`/tickets/${t.id}`}
-                                        onClick={() => setOpenDropdownId(null)}
-                                        className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 font-medium text-blue-600"
-                                      >
-                                        <ExternalLink className="h-3.5 w-3.5" /> View Details
-                                      </Link>
-                                      <button 
-                                        onClick={() => { handleEditOpen(t); setOpenDropdownId(null); }} 
-                                        className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 font-medium"
-                                      >
-                                        <Edit className="h-3.5 w-3.5 text-muted-foreground" /> Edit Ticket
-                                      </button>
-                                      {t.status !== "RESOLVED" && t.status !== "CLOSED" && (
-                                        <button 
-                                          onClick={() => { handleStatusChange(t.id, "RESOLVED"); setOpenDropdownId(null); }} 
-                                          className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-green-600 font-semibold flex items-center gap-1.5"
-                                        >
-                                          <Check className="h-3.5 w-3.5" /> Resolve Ticket
-                                        </button>
-                                      )}
-                                      {!isRestrictedCloseRole && t.status !== "CLOSED" && (
-                                        <button 
-                                          onClick={() => { handleStatusChange(t.id, "CLOSED"); setOpenDropdownId(null); }} 
-                                          className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-650 font-semibold flex items-center gap-1.5"
-                                        >
-                                          <XCircle className="h-3.5 w-3.5" /> Close Ticket
-                                        </button>
-                                      )}
-                                      <button 
-                                        onClick={() => { handleDelete(t.id); setOpenDropdownId(null); }} 
-                                        className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-red-600 font-semibold flex items-center gap-1.5 border-t"
-                                      >
+                            <td className="p-4 text-right">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8">
+                                    <MoreVertical className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-48">
+                                  <DropdownMenuItem asChild>
+                                    <Link href={`/tickets/${t.id}`} className="flex items-center gap-2 text-blue-600 font-medium cursor-pointer">
+                                      <ExternalLink className="h-3.5 w-3.5" /> View Details
+                                    </Link>
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => handleEditOpen(t)} className="flex items-center gap-2 cursor-pointer">
+                                    <Edit className="h-3.5 w-3.5 text-muted-foreground" /> Edit Ticket
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setReassignTicket(t)
+                                      setReassignUserId(t.assignedTo?.id ? String(t.assignedTo.id) : "none")
+                                    }}
+                                    className="flex items-center gap-2 cursor-pointer text-indigo-600 font-medium"
+                                  >
+                                    <UserPlus className="h-3.5 w-3.5" /> Re-assign Ticket
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  {t.status !== "OPEN" && (
+                                    <DropdownMenuItem onClick={() => handleStatusChange(t.id, "OPEN")} className="flex items-center gap-2 text-blue-600 font-medium cursor-pointer">
+                                      <RefreshCw className="h-3.5 w-3.5" /> Reopen (Open)
+                                    </DropdownMenuItem>
+                                  )}
+                                  {t.status !== "IN_PROGRESS" && (
+                                    <DropdownMenuItem onClick={() => handleStatusChange(t.id, "IN_PROGRESS")} className="flex items-center gap-2 text-amber-600 font-medium cursor-pointer">
+                                      <Clock className="h-3.5 w-3.5" /> Mark In Progress
+                                    </DropdownMenuItem>
+                                  )}
+                                  {t.status !== "RESOLVED" && (
+                                    <DropdownMenuItem onClick={() => handleStatusChange(t.id, "RESOLVED")} className="flex items-center gap-2 text-green-600 font-semibold cursor-pointer">
+                                      <Check className="h-3.5 w-3.5" /> Resolve Ticket
+                                    </DropdownMenuItem>
+                                  )}
+                                  {!isRestrictedCloseRole && t.status !== "CLOSED" && (
+                                    <DropdownMenuItem onClick={() => handleStatusChange(t.id, "CLOSED")} className="flex items-center gap-2 font-semibold cursor-pointer">
+                                      <XCircle className="h-3.5 w-3.5" /> Close Ticket
+                                    </DropdownMenuItem>
+                                  )}
+                                  {canDeleteTicket && (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem onClick={() => handleDelete(t.id)} className="flex items-center gap-2 text-red-600 font-semibold cursor-pointer">
                                         <Trash2 className="h-3.5 w-3.5" /> Delete Ticket
-                                      </button>
-                                    </div>
-                                  </>
-                                )}
-                              </div>
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </td>
                           </tr>
                         )
@@ -1328,6 +1538,51 @@ function TicketsContent() {
                   <SelectItem value="CRITICAL">Urgent</SelectItem>
                 </SelectContent>
               </Select>
+              {branches.some((b: any) => !b.parentId) && (
+                <Select value={organizationFilter} onValueChange={v => { setOrganizationFilter(v); setPage(1) }}>
+                  <SelectTrigger className="w-[170px]"><Building className="h-4 w-4 mr-2" /><SelectValue placeholder="All Orgs" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Organizations</SelectItem>
+                    {branches.filter((b: any) => !b.parentId).map(b => (
+                      <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {branches.length > 0 && (
+                <Select value={branchFilter} onValueChange={v => { setBranchFilter(v); setPage(1) }}>
+                  <SelectTrigger className="w-[180px]"><Building className="h-4 w-4 mr-2" /><SelectValue placeholder="All Branches" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Branches</SelectItem>
+                    {branches.map(b => (
+                      <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {assignableUsers.length > 0 && (
+                <>
+                  <Select value={createdByFilter} onValueChange={v => { setCreatedByFilter(v); setPage(1) }}>
+                    <SelectTrigger className="w-[170px]"><SelectValue placeholder="Created By" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Creators</SelectItem>
+                      {assignableUsers.map(u => (
+                        <SelectItem key={u.id} value={String(u.id)}>{u.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={assignedToFilter} onValueChange={v => { setAssignedToFilter(v); setPage(1) }}>
+                    <SelectTrigger className="w-[170px]"><SelectValue placeholder="Assigned To" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Assignees</SelectItem>
+                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                      {assignableUsers.map(u => (
+                        <SelectItem key={u.id} value={String(u.id)}>{u.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </>
+              )}
               <Button variant="outline" size="icon" onClick={fetchTickets}>
                 <RefreshCw className="h-4 w-4" />
               </Button>
@@ -1353,31 +1608,43 @@ function TicketsContent() {
                           selectedTicket?.id === ticket.id ? "ring-2 ring-primary" : ""
                         }`}
                       >
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 mb-2">
+                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                             {getPriorityIcon(ticket.priority)}
-                            <Link href={`/tickets/${ticket.id}`} onClick={event => event.stopPropagation()} className="font-mono text-xs font-bold text-primary hover:underline inline-flex items-center gap-1">
-                              {ticket.ticketNumber} <ExternalLink className="h-3 w-3" />
+                            <span className="font-mono text-xs font-bold text-muted-foreground">{ticket.ticketNumber}</span>
+                            <Link
+                              href={`/tickets/${ticket.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={e => e.stopPropagation()}
+                              title="Open Ticket in New Tab"
+                              className="text-muted-foreground hover:text-primary"
+                            >
+                              <ExternalLink className="h-3 w-3" />
                             </Link>
-                            <Badge className={getStatusColor(ticket.status)}>{ticket.status.replace("_", " ")}</Badge>
-                            {ticket.ticketTypeId && <Badge variant="outline">{ticketTypes.find(type => type.id === ticket.ticketTypeId)?.name || "Other"}</Badge>}
+                            <Badge className={`${getStatusColor(ticket.status)} text-[10px] px-2 py-0.5 font-semibold`}>{ticket.status.replace("_", " ")}</Badge>
+                            {ticket.ticketTypeId && <Badge variant="outline" className="text-[10px] px-2 py-0.5">{ticketTypes.find(type => type.id === ticket.ticketTypeId)?.name || "Other"}</Badge>}
                           </div>
-                          <span className="text-xs text-muted-foreground">{new Date(ticket.createdAt).toLocaleDateString()}</span>
+                          <div className="text-[11px] font-mono text-muted-foreground shrink-0 text-right">
+                            <div>Created: {new Date(ticket.createdAt).toLocaleString()}</div>
+                            <div>Updated: {new Date(ticket.updatedAt).toLocaleString()}</div>
+                          </div>
                         </div>
-                        <h3 className="font-medium mb-1 hover:text-primary transition-colors">
-                          <Link href={`/tickets/${ticket.id}`} onClick={event => event.stopPropagation()} className="hover:underline">
-                            {ticket.title}
-                          </Link>
-                        </h3>
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                        <h3 className="font-semibold text-sm mb-1.5 text-foreground leading-snug">{ticket.title}</h3>
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-muted-foreground pt-1 border-t border-slate-100 dark:border-slate-800">
                           {ticket.subject && (
-                            <Link href={subjectHref(ticket.subject)} onClick={event => event.stopPropagation()} className="flex items-center gap-1 font-medium text-primary hover:underline">
-                              <Badge variant="outline" className="text-[10px] h-4 px-1">{ticket.subject.type}</Badge>
-                              {ticket.subject.firstName} {ticket.subject.lastName}
+                            <Link href={subjectHref(ticket.subject)} onClick={event => event.stopPropagation()} className="flex items-center gap-1 font-semibold text-primary hover:underline truncate max-w-[200px]">
+                              <Badge variant="outline" className="text-[9px] h-4 px-1 shrink-0">{ticket.subject.type}</Badge>
+                              <span className="truncate">{ticket.subject.firstName} {ticket.subject.lastName}</span>
                             </Link>
                           )}
-                          {ticket.assignedTo && <span>→ {ticket.assignedTo.name}</span>}
-                          {ticket._count && <span className="flex items-center gap-1"><MessageSquare className="h-3 w-3" />{ticket._count.comments}</span>}
+                          {ticket.createdBy && <span className="truncate">By: {ticket.createdBy.name}</span>}
+                          {ticket.assignedTo && <span className="truncate">→ {ticket.assignedTo.name}</span>}
+                          <Badge variant="outline" className="text-[10px] h-5 px-1.5 gap-1">
+                            <Building className="h-2.5 w-2.5" />
+                            {ticket.branch?.name || "Global / Main"}
+                          </Badge>
+                          {ticket._count && <span className="flex items-center gap-1 ml-auto shrink-0"><MessageSquare className="h-3 w-3" />{ticket._count.comments}</span>}
                         </div>
                       </div>
                     ))}
@@ -1411,9 +1678,11 @@ function TicketsContent() {
                           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleEditOpen(selectedTicket)}>
                             <Edit className="h-4 w-4 text-slate-700" />
                           </Button>
-                          <Button size="icon" variant="ghost" className="text-red-650 h-8 w-8 hover:bg-red-50" onClick={() => handleDelete(selectedTicket.id)}>
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          {canDeleteTicket && (
+                            <Button size="icon" variant="ghost" className="text-red-650 h-8 w-8 hover:bg-red-50" onClick={() => handleDelete(selectedTicket.id)}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
                         </div>
                       </div>
                       {hasPermission("tasks_create") && <Button asChild variant="outline" className="w-full"><Link href={`/tasks?ticketId=${selectedTicket.id}&create=true`}>Schedule as Task</Link></Button>}
@@ -1449,9 +1718,25 @@ function TicketsContent() {
                           </>
                         )}
                         <div className="text-muted-foreground">Assigned To:</div>
-                        <Select value={selectedTicket.assignedTo ? String(selectedTicket.assignedTo.id) : "none"} onValueChange={value => handleReassign(selectedTicket.id, value)}><SelectTrigger className="h-8"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Unassigned</SelectItem>{assignableUsers.map(user => <SelectItem key={user.id} value={String(user.id)}>{user.name || user.email}</SelectItem>)}</SelectContent></Select>
+                        <SearchableSelect
+                          options={[
+                            { value: "none", label: "Unassigned" },
+                            ...assignableUsers.map(user => ({ value: String(user.id), label: user.name || user.email }))
+                          ]}
+                          value={selectedTicket.assignedTo ? String(selectedTicket.assignedTo.id) : "none"}
+                          onValueChange={value => handleReassign(selectedTicket.id, Array.isArray(value) ? value[0] || "none" : value)}
+                          placeholder="Search staff..."
+                          className="w-full"
+                        />
+                        <div className="text-muted-foreground">Created By:</div>
+                        <div>
+                          <span className="font-medium">{selectedTicket.createdBy?.name || "System"}</span>
+                          {selectedTicket.createdBy?.role?.name ? <span className="text-xs text-muted-foreground ml-1">({selectedTicket.createdBy.role.name})</span> : null}
+                        </div>
                         <div className="text-muted-foreground">Created:</div>
                         <div>{new Date(selectedTicket.createdAt).toLocaleString()}</div>
+                        <div className="text-muted-foreground">Updated:</div>
+                        <div>{new Date(selectedTicket.updatedAt).toLocaleString()}</div>
                         <div className="text-muted-foreground">SLA:</div>
                         <div className="text-xs">Response {selectedTicket.responseDueAt ? new Date(selectedTicket.responseDueAt).toLocaleString() : "—"}<br/>Resolve {selectedTicket.resolutionDueAt ? new Date(selectedTicket.resolutionDueAt).toLocaleString() : "—"}<br/>Close {selectedTicket.closeDueAt ? new Date(selectedTicket.closeDueAt).toLocaleString() : "—"}</div>
                       </div>
@@ -1504,6 +1789,52 @@ function TicketsContent() {
             </div>
           </div>
         )}
+      {/* Re-assign Ticket Modal */}
+      <Dialog open={Boolean(reassignTicket)} onOpenChange={(open) => { if (!open && !reassigning) setReassignTicket(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserPlus className="h-4 w-4 text-indigo-600" />
+              Re-assign Ticket {reassignTicket?.ticketNumber}
+            </DialogTitle>
+            <DialogDescription>
+              Search and select a staff member to handle &quot;{reassignTicket?.title}&quot;.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-3 space-y-2">
+            <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Assignee Staff</Label>
+            <SearchableSelect
+              options={[
+                { value: "none", label: "Unassigned" },
+                ...assignableUsers.map(u => ({
+                  value: String(u.id),
+                  label: `${u.name || u.email}${u.role?.name ? ` (${u.role.name})` : ""}`
+                }))
+              ]}
+              value={reassignUserId}
+              onValueChange={(v) => setReassignUserId(Array.isArray(v) ? v[0] || "none" : v)}
+              placeholder="Search staff member..."
+              className="w-full"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReassignTicket(null)} disabled={reassigning}>Cancel</Button>
+            <Button
+              disabled={reassigning || !reassignTicket}
+              onClick={async () => {
+                if (!reassignTicket) return
+                setReassigning(true)
+                await handleReassign(reassignTicket.id, reassignUserId)
+                setReassigning(false)
+                setReassignTicket(null)
+              }}
+            >
+              {reassigning && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Save Re-assignment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       </div>
     </DashboardLayout>
   )

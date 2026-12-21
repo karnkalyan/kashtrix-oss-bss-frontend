@@ -7,7 +7,8 @@ import { InternetPlansSettings } from "@/components/settings/internet-plans-sett
 import { ExtraChargesSettings } from "@/components/settings/billing-cycles-settings"
 import { ServiceAreasSettings } from "@/components/settings/service-areas-settings"
 import { PackageCreationSettings } from "@/components/settings/package-creation-settings"
-import { Building, Globe, MapPin, Calendar, PlusCircle } from "lucide-react"
+import { NotificationEventsSettings } from "@/components/settings/notification-events-settings"
+import { Building, Globe, MapPin, Calendar, PlusCircle, Bell } from "lucide-react"
 import { CardContainer } from "@/components/ui/card-container"
 
 export function SettingsTabs() {
@@ -50,6 +51,13 @@ export function SettingsTabs() {
         >
           <Calendar className="h-4 w-4" />
          Package Addon Charges
+        </TabsTrigger>
+        <TabsTrigger
+          value="notification-events"
+          className="flex items-center gap-2 rounded-none border-b-2 border-transparent px-4 py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent"
+        >
+          <Bell className="h-4 w-4" />
+          SMS & Email Events
         </TabsTrigger>
       </TabsList>
 
@@ -100,6 +108,16 @@ export function SettingsTabs() {
           gradientColor="#10b981"
         >
           <ExtraChargesSettings  />
+        </CardContainer>
+      </TabsContent>
+
+      <TabsContent value="notification-events" className="mt-6">
+        <CardContainer
+          title="SMS & Email Event Settings"
+          description="Configure automated SMS & Email notifications (before expiry, on expiry, on renew, etc.) with deduplication and customer logs"
+          gradientColor="#0ea5e9"
+        >
+          <NotificationEventsSettings />
         </CardContainer>
       </TabsContent>
     </Tabs>

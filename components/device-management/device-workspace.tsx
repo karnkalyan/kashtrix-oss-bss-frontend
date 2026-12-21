@@ -153,7 +153,7 @@ export function DeviceWorkspace({ deviceType: initialDeviceType, deviceId }: { d
                                 <DeviceStatusBadge status={device.status} />
                             </div>
                             <p className="mt-2 text-sm text-muted-foreground">
-                                {deviceTypeLabel} · {device.vendor} {device.model || ""} · {device.firmwareVersion || "firmware unknown"} · {device.host}:{device.managementPort} · {device.communicationMethod}
+                                {deviceTypeLabel} · {device.vendor} {device.model || ""} · {device.firmwareVersion || "firmware unknown"} · {device.host} · {device.communicationMethod}
                             </p>
                             <p className="mt-1 text-xs text-muted-foreground">
                                 Last seen {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : "never"}{device.failureReason ? ` · ${device.failureReason}` : ""}

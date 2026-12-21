@@ -26,7 +26,8 @@ export function SystemSettings() {
     allowDuplicateLeadPhone: "false",
     allowDuplicateLeadEmail: "false",
     autoGenerateRadius: "false",
-    autoGenerateCustomerLogin: "false"
+    autoGenerateCustomerLogin: "false",
+    radiusNasMode: "decentralized"
   })
 
   useEffect(() => {
@@ -179,6 +180,25 @@ export function SystemSettings() {
                 <option value="optional">Not Required (Optional)</option>
                 <option value="branch_only">Branch Compulsory</option>
                 <option value="both">Branch & Sub-Branch Compulsory</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 p-4 border rounded-lg">
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-0.5">
+                <Label className="text-base">RADIUS NAS Architecture</Label>
+                <p className="text-sm text-muted-foreground">
+                  Choose Central NAS (BNG) to omit NAS-IP-Address when provisioning customers in RADIUS, or Decentralized NAS to insert NAS-IP-Address
+                </p>
+              </div>
+              <select
+                value={settings.radiusNasMode || "decentralized"}
+                onChange={e => handleChange("radiusNasMode", e.target.value)}
+                className="h-10 w-64 rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="decentralized">Decentralized NAS (Insert NAS-IP-Address)</option>
+                <option value="centralized">Central NAS / BNG (No NAS-IP-Address)</option>
               </select>
             </div>
           </div>

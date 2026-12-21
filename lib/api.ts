@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 
 type ApiRequestInit = RequestInit & {
   suppressToast?: boolean;
+  timeoutMs?: number;
 };
 
 /**
@@ -39,44 +40,21 @@ export function getWebSocketUrl(): string {
     return "";
   }
 
-  const hostname = window.location.hostname;
-  const isSecure = window.location.protocol === "https:";
-  const protocol = isSecure ? "wss" : "ws";
-
-  const configuredWebSocketUrl = process.env.NEXT_PUBLIC_WEBSOCKET_URL;
-  if (configuredWebSocketUrl) return configuredWebSocketUrl;
-
-  // On HTTPS, browsers must always connect through the reverse proxy on same-origin host
-  if (isSecure) {
-    return `wss://${window.location.host}/ws`;
+  const baseUrl = getDynamicBaseUrl();
+  if (baseUrl.startsWith("/")) {
+    return `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws`;
   }
-
-  const configuredBase = process.env.NEXT_PUBLIC_API_BASE_URL;
-  if (configuredBase && !configuredBase.startsWith("/")) {
-    try {
-      const url = new URL(configuredBase);
-      const configuredForLoopback = url.hostname === "localhost" || url.hostname === "127.0.0.1";
-      const browserIsLoopback = hostname === "localhost" || hostname === "127.0.0.1";
-
-      if (configuredForLoopback && !browserIsLoopback) {
-        url.hostname = hostname;
-      }
-
-      url.protocol = "ws";
-      url.pathname = "/ws";
-      url.search = "";
-      url.hash = "";
-      return url.toString();
-    } catch {}
-  }
-
-  // Local Next.js dev server on port 3000: target backend on port 3200
-  if (window.location.port === "3000") {
+  try {
+    const url = new URL(baseUrl);
+    // Change the protocol to ws or wss
+    url.protocol = url.protocol.replace("http", "ws");
+    // Change the path to /ws
+    url.pathname = "/ws";
+    return url.toString();
+  } catch {
+    const hostname = window.location.hostname;
     return `ws://${hostname}:3200/ws`;
   }
-
-  // Same-origin production proxy (/ws)
-  return `${protocol}://${window.location.host}/ws`;
 }
 
 export function buildApiAssetUrl(assetPath?: string | null): string {
@@ -85,10 +63,13 @@ export function buildApiAssetUrl(assetPath?: string | null): string {
     return assetPath;
   }
 
-  const cleanPath = assetPath.startsWith("/") ? assetPath : `/${assetPath}`;
-  const baseUrl = getDynamicBaseUrl().replace(/\/+$/, "");
-
+  let cleanPath = assetPath.startsWith("/") ? assetPath : `/${assetPath}`;
   if (cleanPath.startsWith("/uploads/")) {
+    cleanPath = `/api${cleanPath}`;
+  }
+
+  const baseUrl = getDynamicBaseUrl().replace(/\/+$/, "");
+  if (baseUrl && !baseUrl.startsWith("/")) {
     return `${baseUrl}${cleanPath}`;
   }
 
@@ -128,15 +109,6 @@ async function parseResponsePayload(res: Response) {
   }
 }
 
-function publicErrorMessage(status: number) {
-  if (status >= 500) return "Server error. Please try again shortly.";
-  if (status === 404) return "The requested resource was not found.";
-  if (status === 403) return "You do not have permission to perform this action.";
-  if (status === 401) return "Your session is no longer valid.";
-  if (status === 429) return "Too many requests. Please wait and try again.";
-  return "The request could not be completed.";
-}
-
 // Global state for token refresh mutex
 let isRefreshing = false;
 let refreshPromise: Promise<boolean> | null = null;
@@ -148,15 +120,15 @@ export async function apiRequest<T = any>(
   options: ApiRequestInit = {}
 ): Promise<T> {
   const suppressToast = options.suppressToast === true;
+  const timeoutMs = options.timeoutMs;
   delete options.suppressToast;
-  const BASE_URL = getDynamicBaseUrl().replace(/\/+$/, "");
-  let cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-  
-  // Prevent duplicate /api/api/... if BASE_URL already has /api and endpoint starts with /api/
-  if (BASE_URL.endsWith("/api") && cleanEndpoint.startsWith("/api/")) {
-    cleanEndpoint = cleanEndpoint.substring(4);
+  delete options.timeoutMs;
+  if (timeoutMs && !options.signal && typeof AbortSignal !== "undefined" && "timeout" in AbortSignal) {
+    options.signal = AbortSignal.timeout(timeoutMs);
   }
-  
+  // Get the URL dynamically for every request
+  const BASE_URL = getDynamicBaseUrl().replace(/\/+$/, "");
+  const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
   const url = `${BASE_URL}${cleanEndpoint}`;
   const method = (options.method || "GET").toUpperCase();
   const canCoalesce = method === "GET" && !options.body;
@@ -193,15 +165,17 @@ export async function apiRequest<T = any>(
   let response: Response;
   try {
     response = await fetch(url, options);
-  } catch {
-    const msg = "Network error. Check your connection and try again.";
+  } catch (err: any) {
+    const msg = err?.name === "TimeoutError"
+      ? "The server took too long to respond. Please try again."
+      : "Server error. Please check your connection and try again.";
     if (isClient() && !suppressToast) toast.error(msg);
     throw new Error(msg);
   }
 
-  // 401 refresh flow
+  // 401/403 auth refresh flow
   const isPublicAuthRequest = ["/auth/login", "/auth/forgot-password", "/auth/reset-password"].some(path => endpoint.includes(path));
-  if (response.status === 401 && !endpoint.includes("/auth/refresh") && !isPublicAuthRequest) {
+  if ((response.status === 401 || (response.status === 403 && !endpoint.includes("/auth/"))) && !endpoint.includes("/auth/refresh") && !isPublicAuthRequest) {
     if (!isRefreshing) {
       isRefreshing = true;
       refreshPromise = fetch(`${BASE_URL}/auth/refresh`, {
@@ -244,27 +218,68 @@ export async function apiRequest<T = any>(
     const payload = await parseResponsePayload(response);
     let payloadStr: string;
 
-    if (payload && typeof payload === "object" && "error" in payload) {
-      payloadStr = String((payload as any).error);
+    if (payload && typeof payload === "object" && ("error" in payload || "message" in payload)) {
+      payloadStr = String((payload as any).error || (payload as any).message);
     } else if (typeof payload === "string") {
-      payloadStr = payload;
+      const trimmed = payload.trim();
+      if (trimmed.startsWith("<!DOCTYPE") || trimmed.startsWith("<html")) {
+        payloadStr = response.status === 404
+          ? "Requested service endpoint was not found. Please ensure the backend service is updated and running."
+          : `Unexpected server response (${response.status}). Please try again.`;
+      } else {
+        payloadStr = trimmed || `${response.status} ${response.statusText}`;
+      }
     } else {
       payloadStr = `${response.status} ${response.statusText}`;
     }
 
-    if (payload && typeof payload === "object" && (payload as any).licenseExpired) {
+    // If licenseExpired or 402 is returned, FIRST attempt session refresh in case it was triggered by missing/expired tenant auth
+    if (response.status === 402 || (payload && typeof payload === "object" && (payload as any).licenseExpired)) {
+      if (!endpoint.includes("/auth/") && !isPublicAuthRequest) {
+        try {
+          const refreshRes = await fetch(`${BASE_URL}/auth/refresh`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+          });
+          if (refreshRes.ok) {
+            // Retrying original request with refreshed session!
+            const retryRes = await fetch(url, options);
+            if (retryRes.ok) {
+              const retryContentType = retryRes.headers.get("content-type") || "";
+              if (retryContentType.includes("application/json")) {
+                return (await retryRes.json()) as T;
+              }
+              return null as unknown as T;
+            }
+          }
+        } catch (e) {
+          // ignore error and proceed to notify license expired
+        }
+      }
+
       notifyLicenseExpired(payload, payloadStr);
-      return null as unknown as T;
+      throw new Error(payloadStr);
     }
 
-    if (response.status === 402) {
-      notifyLicenseExpired(payload, payloadStr);
-      throw new Error("A valid license is required.");
+    if (response.status >= 500 && (!payloadStr || payloadStr === "Internal Server Error")) {
+      payloadStr = "Internal server error. Please try again.";
     }
 
-    const safeMessage = publicErrorMessage(response.status);
-    if (isClient() && !suppressToast) toast.error(safeMessage);
-    throw new Error(safeMessage);
+    if (isClient() && !suppressToast) toast.error(payloadStr);
+    throw new Error(payloadStr);
+  }
+
+  // Notify navbar wallet badge immediately whenever a recharge, payment, or wallet transfer succeeds
+  if (
+    isClient() &&
+    method !== "GET" &&
+    (cleanEndpoint.startsWith("/billing/renew") ||
+      cleanEndpoint.startsWith("/billing/pay") ||
+      cleanEndpoint.startsWith("/billing/create-custom-invoice") ||
+      cleanEndpoint.startsWith("/wallet/"))
+  ) {
+    window.dispatchEvent(new CustomEvent("wallet-balance-updated"));
   }
 
   // Success parsing

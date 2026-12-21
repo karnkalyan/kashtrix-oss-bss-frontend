@@ -45,8 +45,9 @@ export function DatabaseBackupSettings() {
 
   const load = async () => {
     try {
-      const data = await apiRequest<BackupConfig>("/settings/database-backup", { suppressToast: true })
-      setConfig({ ...defaults, ...data })
+      const res = await apiRequest<any>("/settings/database-backup", { suppressToast: true })
+      const data = res && typeof res === "object" && "data" in res ? res.data : res
+      setConfig({ ...defaults, ...(data || {}) })
     } catch (error: any) {
       toast.error(error.message || "Failed to load database backup settings")
     } finally {
@@ -63,7 +64,7 @@ export function DatabaseBackupSettings() {
   const save = async () => {
     setSaving(true)
     try {
-      const data = await apiRequest<BackupConfig>("/settings/database-backup", {
+      const res = await apiRequest<any>("/settings/database-backup", {
         method: "PUT",
         body: JSON.stringify({
           enabled: config.enabled,
@@ -73,7 +74,8 @@ export function DatabaseBackupSettings() {
           retentionDays: config.retentionDays,
         }),
       })
-      setConfig({ ...defaults, ...data })
+      const data = res && typeof res === "object" && "data" in res ? res.data : res
+      setConfig({ ...defaults, ...(data || {}) })
       toast.success("Database backup schedule saved")
     } catch (error: any) {
       toast.error(error.message || "Failed to save database backup settings")

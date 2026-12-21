@@ -125,6 +125,7 @@ export function NetworkAdminShell({ deviceId, sectionPath }: { deviceId: number;
   const [busy, setBusy] = useState(true)
   const [payloadBusy, setPayloadBusy] = useState(false)
   const [payload, setPayload] = useState<any>(null)
+  const [payloadError, setPayloadError] = useState("")
   const [search, setSearch] = useState("")
   const [sidebar, setSidebar] = useState(true)
   const [contextOpen, setContextOpen] = useState(false)
@@ -199,14 +200,20 @@ export function NetworkAdminShell({ deviceId, sectionPath }: { deviceId: number;
     const refresh = async (initial = false) => {
       if (loading) return
       loading = true
-      if (initial) setPayloadBusy(true)
+      if (initial) {
+        setPayloadBusy(true)
+        setPayloadError("")
+      }
       try {
-        const response = await deviceApi.module(device.id, module)
-        if (active) setPayload(response.data)
+        const response = await deviceApi.module(device.id, module, { suppressToast: true })
+        if (active) {
+          setPayload(response.data)
+          setPayloadError("")
+        }
       } catch (caught: any) {
         if (active) {
           if (initial) setPayload(null)
-          toast.error(caught.message)
+          setPayloadError(caught?.message || "Failed to load device capability")
         }
       } finally {
         loading = false
@@ -241,7 +248,7 @@ export function NetworkAdminShell({ deviceId, sectionPath }: { deviceId: number;
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="m-3 mb-0 flex h-16 shrink-0 items-center gap-2 rounded-xl border bg-card/95 px-3 shadow-sm backdrop-blur">
         <Button size="icon" variant="ghost" onClick={() => setSidebar(current => !current)}><Menu className="size-4" /></Button>
-        <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h1 className="truncate text-base font-bold tracking-tight">{device.name}</h1><Badge variant="outline" className="text-[9px]">{device.vendor}</Badge><DeviceStatusBadge status={device.status} /></div><div className="truncate font-mono text-[10px] text-muted-foreground">{device.platform || device.deviceType} · {device.host}:{device.managementPort} · ID {device.id}</div></div>
+        <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h1 className="truncate text-base font-bold tracking-tight">{device.name}</h1><Badge variant="outline" className="text-[9px]">{device.vendor}</Badge><DeviceStatusBadge status={device.status} /></div><div className="truncate font-mono text-[10px] text-muted-foreground">{device.platform || device.deviceType} · {device.host} · ID {device.id}</div></div>
         <Badge variant="outline" className="hidden border-emerald-500/25 bg-emerald-500/10 text-[9px] text-emerald-600 md:inline-flex"><span className="mr-1.5 size-1.5 rounded-full bg-emerald-500"/>{device.preferredProtocol || device.communicationMethod} Primary</Badge>
         <Badge variant="outline" className="hidden border-cyan-500/25 bg-cyan-500/10 text-[9px] text-cyan-600 lg:inline-flex"><span className="mr-1.5 size-1.5 rounded-full bg-cyan-500"/>{session.protocol || device.communicationMethod} Active</Badge>
         <Badge variant="outline" className="hidden border-blue-500/25 bg-blue-500/10 text-[9px] text-blue-600 xl:inline-flex">No pending changes</Badge>
@@ -251,7 +258,7 @@ export function NetworkAdminShell({ deviceId, sectionPath }: { deviceId: number;
         <Button size="icon" variant="ghost" onClick={toggleContext}><PanelRight className="size-4" /></Button>
         <Button variant="outline" size="sm" className="hidden lg:inline-flex" asChild><Link href={`/device-management/${device.deviceType}`}><ArrowLeft className="mr-1 size-3" />Kashtrix Network</Link></Button>
       </header>
-      <main className="min-w-0 flex-1 overflow-auto p-3"><div className="w-full">{selected?.key!=="overview"&&<div className="mb-3 rounded-lg border bg-card px-4 py-3 shadow-sm"><h2 className="text-lg font-semibold capitalize">{selected?.label || "Overview"}</h2><p className="text-xs text-muted-foreground">Live data and controlled operations for this device.</p></div>}<DeviceContent device={device} selected={selected} payload={payload} busy={payloadBusy} session={session} /></div></main>
+      <main className="min-w-0 flex-1 overflow-auto p-3"><div className="w-full">{selected?.key!=="overview"&&<div className="mb-3 rounded-lg border bg-card px-4 py-3 shadow-sm"><h2 className="text-lg font-semibold capitalize">{selected?.label || "Overview"}</h2><p className="text-xs text-muted-foreground">Live data and controlled operations for this device.</p></div>}<DeviceContent device={device} selected={selected} payload={payload} payloadError={payloadError} busy={payloadBusy} session={session} /></div></main>
     </div>
     {contextOpen && <aside className="hidden w-72 shrink-0 overflow-auto border-l bg-background p-3 xl:block"><h3 className="mb-2 text-sm font-semibold">Device context</h3><ContextRow label="Vendor" value={device.vendor} /><ContextRow label="Model" value={device.model || "Not detected"} /><ContextRow label="OS" value={[device.operatingSystem, device.operatingSystemVersion].filter(Boolean).join(" ") || "Not detected"} /><ContextRow label="Management" value={`${device.host}:${device.managementPort}`} /><ContextRow label="Credentials" value={device.credential?.configured ? "Encrypted and configured" : "Not configured"} />{(device.preferredProtocol === "SNMP" || device.fallbackProtocols?.includes("SNMP")) && <ContextRow label="SNMP" value={`${String(device.snmpVersion || "v2c").toUpperCase()} · UDP ${device.snmpPort || 161}`} />}<ContextRow label="SSH profile" value={device.sshProfile || "AUTO"} /><ContextRow label="Last success" value={device.lastSuccessfulConnectionAt ? new Date(device.lastSuccessfulConnectionAt).toLocaleString() : "Never"} /></aside>}
   </div>
@@ -325,7 +332,7 @@ function MenuNode({ item, selected, search, favorite, onSelect, onFavorite }: { 
   return <div><div data-active={selected === item.key} className={`device-nav-item group flex items-center rounded-md ${selected === item.key ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}><button className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs" onClick={() => item.children?.length ? setOpen(current => !current) : onSelect(item)}>{item.children?.length ? (open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />) : <span className="size-3.5 shrink-0" />}<DeviceMenuIcon item={item} /><span className="truncate">{item.label}</span></button><button aria-label={`${favorite ? "Remove" : "Add"} ${item.label} ${favorite ? "from" : "to"} favorites`} className="px-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => onFavorite(item.key)}><Star className={`size-3 ${favorite ? "fill-current" : ""}`} /></button></div>{open && children?.length ? <div className="ml-4 border-l pl-1">{children.map(child => <button key={child.key} data-active={selected === child.key} onClick={() => onSelect(child)} className={`device-nav-item flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] ${selected === child.key ? "bg-primary/15 text-primary" : child.liveSupported ? "hover:bg-muted" : "opacity-45"}`}><DeviceMenuIcon item={child} /><span className="truncate">{child.label}</span></button>)}</div> : null}</div>
 }
 
-function DeviceContent({ device, selected, payload, busy, session }: { device: ManagedDevice; selected?: DeviceMenuItem; payload: any; busy: boolean; session: ReturnType<typeof useDeviceSession> }) {
+function DeviceContent({ device, selected, payload, payloadError, busy, session }: { device: ManagedDevice; selected?: DeviceMenuItem; payload: any; payloadError?: string; busy: boolean; session: ReturnType<typeof useDeviceSession> }) {
   if (!selected) return null
   const streamedPayload = ["interfaces-live-traffic", "traffic"].includes(selected.module || "") ? (session.snapshot as any)?.telemetry : null
   const activePayload = streamedPayload?.view ? streamedPayload : payload
@@ -335,6 +342,7 @@ function DeviceContent({ device, selected, payload, busy, session }: { device: M
   if (selected.module === "connection-diagnostics") return <Diagnostics device={device} />
   if (selected.module === "terminal") return <SecureTerminal device={device} />
   if (busy) return <Empty icon={<Loader2 className="size-8 animate-spin" />} text="Loading verified device data…" />
+  if (payloadError && !activePayload?.view) return <Empty icon={<ShieldAlert className="size-9 text-amber-500" />} text={payloadError} />
   return activePayload?.view ? <DeviceDataWidget payload={activePayload} title={`${selected.label}${streamedPayload?.view ? " (live)" : ""}`} /> : <Empty icon={<Activity className="size-9" />} text="No normalized data is available for this capability." />
 }
 
@@ -357,8 +365,12 @@ function DeviceOperationsOverview({ device, session }: { device: ManagedDevice; 
 
   // Live interfaces from SSH/SNMP snapshot
   const realInterfaces: any[] = snapshot.interfaces?.view?.items || snapshot.interfaces?.items || []
+  const isIfaceUp = (row: any) => {
+    const statusStr = String(row.operState ?? row.linkState ?? row.status ?? row.state ?? row.running ?? "")
+    return /^(up|online|running|true|yes|active)$/i.test(statusStr)
+  }
   const interfaceTotal = Number(interfaceSummary.total ?? realInterfaces.length ?? 0)
-  const interfaceUp = Number(interfaceSummary.up ?? realInterfaces.filter((row: any) => /^(up|online|running|true|yes)$/i.test(String(row.operState ?? row.state ?? row.status ?? row.linkState ?? row.running ?? ""))).length ?? 0)
+  const interfaceUp = Number(interfaceSummary.up ?? realInterfaces.filter(isIfaceUp).length ?? 0)
 
   // Live routes from SSH/SNMP snapshot (e.g. Nokia SR OS 'show router route-table')
   const realRoutes: any[] = snapshot.routing?.view?.items || snapshot.routing?.items || snapshot.routes?.view?.items || snapshot.routes?.items || []
@@ -506,7 +518,7 @@ function DeviceOperationsOverview({ device, session }: { device: ManagedDevice; 
               <div><div className="text-[10px] text-muted-foreground">System Name</div><div className="font-semibold">{device.name}</div></div>
               <div><div className="text-[10px] text-muted-foreground">Vendor / Model</div><div>{device.vendor} {device.model || device.deviceType}</div></div>
               <div><div className="text-[10px] text-muted-foreground">System Version</div><div>{device.operatingSystemVersion || device.firmwareVersion || "Not detected"}</div></div>
-              <div><div className="text-[10px] text-muted-foreground">Management Host</div><div className="font-mono">{device.host}:{device.managementPort}</div></div>
+              <div><div className="text-[10px] text-muted-foreground">Management Host</div><div className="font-mono">{device.host}</div></div>
               <div><div className="text-[10px] text-muted-foreground">System Uptime</div><div className="font-mono">{uptime}</div></div>
             </div>
           </div>
@@ -516,7 +528,7 @@ function DeviceOperationsOverview({ device, session }: { device: ManagedDevice; 
               <div><div className="text-[10px] text-muted-foreground">Platform</div><div>{device.platform || device.deviceType}</div></div>
               <div><div className="text-[10px] text-muted-foreground">Site / Location</div><div>{device.site || device.location || "Not assigned"}</div></div>
               <div><div className="text-[10px] text-muted-foreground">SSH Profile</div><div>{device.sshProfile || "AUTO"}</div></div>
-              <div><div className="text-[10px] text-muted-foreground">SNMP Community</div><div className="font-mono text-[10px]">{device.snmpCommunity || "Configured"}</div></div>
+              <div><div className="text-[10px] text-muted-foreground">SNMP Community</div><div className="font-mono text-[10px]">{(device as any).snmpCommunity || "Configured"}</div></div>
               <div><div className="text-[10px] text-muted-foreground">Temperature Status</div><div className="text-emerald-600 font-medium">{temperature === "Not reported" ? "Normal" : temperature}</div></div>
             </div>
           </div>
@@ -629,10 +641,12 @@ function DeviceOperationsOverview({ device, session }: { device: ManagedDevice; 
             <tbody className="divide-y font-mono text-[11px]">
               {realInterfaces.slice(0, 15).map((row: any, idx: number) => {
                 const name = String(row.portId || row.name || row.interface || row.port || row['.id'] || `port-${idx + 1}`)
-                const statusStr = String(row.operState || row.linkState || row.adminState || row.status || row.state || 'Down')
-                const isUp = /up|online|running|true|yes/i.test(statusStr)
-                const rxBps = row.rxBitsPerSecond || row['rx-bits-per-second'] || row.rxRate
-                const txBps = row.txBitsPerSecond || row['tx-bits-per-second'] || row.txRate
+                const rxBps = row.rxBitsPerSecond ?? row['rx-bits-per-second'] ?? row.rxRate
+                const txBps = row.txBitsPerSecond ?? row['tx-bits-per-second'] ?? row.txRate
+                const rxNum = Number(String(rxBps ?? 0).replaceAll(',', '')) || 0
+                const txNum = Number(String(txBps ?? 0).replaceAll(',', '')) || 0
+                const statusStr = String(row.operState ?? row.linkState ?? row.status ?? row.state ?? row.running ?? '')
+                const isUp = /^(up|online|running|true|yes|active)$/i.test(statusStr)
                 return <tr key={name} className="hover:bg-muted/40 transition-colors">
                   <td className="py-2.5 pr-3 font-medium text-foreground">{name}</td>
                   <td className="px-3 py-2.5">{row.port || row.parentConnector || row.slot || "—"}</td>
@@ -643,10 +657,10 @@ function DeviceOperationsOverview({ device, session }: { device: ManagedDevice; 
                       {isUp ? "Up" : "Down"}
                     </Badge>
                   </td>
-                  <td className="px-3 py-2.5">{row.speed ? String(row.speed) : row.configuredMtu ? `${row.configuredMtu} MTU` : "—"}</td>
+                  <td className="px-3 py-2.5">{row.speed ? String(row.speed) : (row.configuredMtu || row['actual-mtu'] || row.mtu) ? `${row.configuredMtu || row['actual-mtu'] || row.mtu} MTU` : "—"}</td>
                   <td className="px-3 py-2.5 text-blue-600 dark:text-blue-400 font-semibold">{rxBps ? formatNetworkRate(Number(rxBps)) : "0 bps"}</td>
                   <td className="px-3 py-2.5 text-emerald-600 dark:text-emerald-400 font-semibold">{txBps ? formatNetworkRate(Number(txBps)) : "0 bps"}</td>
-                  <td className="pl-3 py-2.5 text-right text-muted-foreground">{row.lastChange || row.uptime || "Live"}</td>
+                  <td className="pl-3 py-2.5 text-right text-muted-foreground">{row.lastChange || row['last-link-up-time'] || row.uptime || "Live"}</td>
                 </tr>
               })}
             </tbody>
@@ -700,7 +714,7 @@ function DeviceOperationsOverview({ device, session }: { device: ManagedDevice; 
             </div>
             <div>
               <div className="text-[10px] text-muted-foreground">Management Host</div>
-              <div className="font-mono font-semibold">{device.host}:{device.managementPort}</div>
+              <div className="font-mono font-semibold">{device.host}</div>
             </div>
             <div>
               <div className="text-[10px] text-muted-foreground">Latency</div>

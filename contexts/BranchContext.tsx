@@ -45,7 +45,6 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
       else localStorage.removeItem("selected-branch-id");
     }
     setSelectedBranchIdState(id);
-    window.dispatchEvent(new CustomEvent("tenant-theme-changed"));
 
     // Notify backend about the branch switch
     if (id) {
@@ -69,11 +68,18 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
       const data = await apiRequest("/branches/my-access");
       setBranches(data || []);
       
-      // Auto-select first branch if none selected
-      if (!selectedBranchId && data && data.length > 0) {
-        setSelectedBranchIdState(data[0].id);
-        if (typeof window !== "undefined") {
-          localStorage.setItem("selected-branch-id", data[0].id.toString());
+      // Auto-select user's primary branch (or first accessible branch) if none selected or if stored branch is not accessible
+      if (data && data.length > 0) {
+        const accessibleIds = new Set(data.map((b: any) => Number(b.id)))
+        const isCurrentAccessible = selectedBranchId ? accessibleIds.has(Number(selectedBranchId)) : false
+        if (!isCurrentAccessible) {
+          const preferredId = (user?.branchId && accessibleIds.has(Number(user.branchId)))
+            ? Number(user.branchId)
+            : Number(data[0].id)
+          setSelectedBranchIdState(preferredId)
+          if (typeof window !== "undefined") {
+            localStorage.setItem("selected-branch-id", preferredId.toString())
+          }
         }
       }
     } catch (err) {

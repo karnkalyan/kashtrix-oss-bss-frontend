@@ -22,9 +22,8 @@ import {
   CircleDollarSign,
   AlertCircle
 } from "lucide-react"
-import axios from "axios"
 import { toast } from "sonner"
-import { getDynamicBaseUrl } from "@/lib/api"
+import { apiRequest } from "@/lib/api"
 
 interface BranchSettingsProps {
   branchId: number
@@ -45,15 +44,18 @@ export function BranchSettings({ branchId, onSuccess }: BranchSettingsProps) {
   })
 
   useEffect(() => {
+    if (!branchId || Number.isNaN(branchId)) {
+      setLoading(false)
+      return
+    }
     fetchBranch()
   }, [branchId])
 
   const fetchBranch = async () => {
+    if (!branchId || Number.isNaN(branchId)) return
     setLoading(true)
     try {
-      const BASE_URL = getDynamicBaseUrl()
-      const res = await axios.get(`${BASE_URL}/branch/${branchId}`)
-      const data = res.data
+      const data = await apiRequest<any>(`/branch/${branchId}`)
       setBranch(data)
       setFormData({
         commissionLimitEnabled: data.commissionLimitEnabled || false,
@@ -71,14 +73,20 @@ export function BranchSettings({ branchId, onSuccess }: BranchSettingsProps) {
   }
 
   const handleSave = async () => {
+    if (!branchId || Number.isNaN(branchId)) {
+      toast.error("Invalid branch ID")
+      return
+    }
     setSaving(true)
     try {
-      const BASE_URL = getDynamicBaseUrl()
-      await axios.patch(`${BASE_URL}/branch/${branchId}`, formData)
+      await apiRequest(`/branch/${branchId}`, {
+        method: "PUT",
+        body: JSON.stringify(formData),
+      })
       toast.success("Branch settings updated successfully")
       if (onSuccess) onSuccess()
-    } catch (err) {
-      toast.error("Failed to update branch settings")
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update branch settings")
     } finally {
       setSaving(false)
     }

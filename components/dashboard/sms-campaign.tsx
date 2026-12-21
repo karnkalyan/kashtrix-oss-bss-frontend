@@ -720,7 +720,7 @@ export function SmsCampaign() {
       const res = await apiRequest<any>("/service/isp?includeInactive=true", { suppressToast: true })
       const list = res.data || res || []
       const providers = list.filter((s: any) => 
-        s.service?.code === "AAKASHSMS" || s.service?.code === "SPARROWSMS"
+        s.service?.code === "AAKASHSMS" || s.service?.code === "SPARROWSMS" || s.service?.code === "KASHTRIX_SMS_GATEWAY"
       )
       setSmsProviders(providers)
       
@@ -767,7 +767,11 @@ export function SmsCampaign() {
     const code = providerCode || selectedProvider
     if (!code) return
     try {
-      const res = await apiRequest<any>(`/service/sms/credit?provider=${code}`)
+      const res = await apiRequest<any>(`/service/sms/credit?provider=${code}`, { suppressToast: true })
+      if (res?.disabled || res?.enabled === false) {
+        setCredit({ available_credit: null, disabled: true, message: res?.message || "Service is not enabled" })
+        return
+      }
       setCredit(res?.data || res)
     } catch (err) {
       console.error("Failed to fetch SMS credit")
@@ -1034,7 +1038,9 @@ export function SmsCampaign() {
             </div>
             <div>
               <p className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Available Credit</p>
-              <p className="text-xl font-bold text-foreground">{credit.available_credit || 0}</p>
+              <p className="text-xl font-bold text-foreground">
+                {credit.disabled ? "Service is not enabled" : (credit.available_credit ?? 0)}
+              </p>
             </div>
           </Card>
         )}
@@ -1792,7 +1798,11 @@ export function SmsCampaign() {
                   </Select>
                   {credit && (
                     <div className="text-sm text-muted-foreground">
-                      Available Credit: <span className="font-bold text-foreground">{credit.available_credit || 0}</span>
+                      {credit.disabled ? (
+                        <span className="text-amber-600 font-medium">Service is not enabled</span>
+                      ) : (
+                        <>Available Credit: <span className="font-bold text-foreground">{credit.available_credit || 0}</span></>
+                      )}
                     </div>
                   )}
                 </div>

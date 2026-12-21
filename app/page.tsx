@@ -3,10 +3,11 @@
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/contexts/AuthContext"
+import { resolveDefaultLandingPath } from "@/lib/default-route"
 
 export default function Home() {
   const router = useRouter()
-  const { user, loading } = useAuth()
+  const { user, loading, hasPermission } = useAuth()
 
   useEffect(() => {
     if (loading) return
@@ -16,16 +17,10 @@ export default function Home() {
       return
     }
 
-    const roleName = user.role?.name?.toLowerCase() || ""
-
-    if (roleName === "customer") {
-      router.replace("/customer/dashboard")
-    } else {
-      // All internal roles (Admin, Manager, Support, Technical, Field)
-      // now go to the shared overview which is role-aware.
-      router.replace("/dashboard/overview")
-    }
-  }, [user, loading, router])
+    const roleName = typeof user.role === "string" ? user.role : (user.role?.name || "")
+    const target = resolveDefaultLandingPath(hasPermission, roleName)
+    router.replace(target)
+  }, [user, loading, router, hasPermission])
 
   return (
     <div className="flex h-screen items-center justify-center">

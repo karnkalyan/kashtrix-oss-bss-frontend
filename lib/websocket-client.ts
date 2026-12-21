@@ -22,6 +22,22 @@ export type WebSocketEvent =
   | "chat.message"
   | "gps.location.updated"
   | "yeastar.service.available"
+  | "ai.workforce.event"
+  | "ai.chat.auto_message"
+  | "sip.state"
+  | "sip.call.incoming"
+  | "sip.call.ended"
+  | "sip.audio.rx"
+  | "sip.ai.status"
+  | "sip.ai.transcript"
+  | "sip.ai.handoff"
+  | "sip.ai.handoff.resolved"
+  | "gemini.live.status"
+  | "gemini.live.audio"
+  | "gemini.live.transcript"
+  | "gemini.live.interrupted"
+  | "gemini.live.turnComplete"
+  | "gemini.live.error"
   | `device:${string}`
   | `network-operations:${string}`;
 

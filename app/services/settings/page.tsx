@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 
-const SMS_PROVIDER_CODES = ["AAKASHSMS", "SPARROWSMS"];
+const SMS_PROVIDER_CODES = ["AAKASHSMS", "SPARROWSMS", "KASHTRIX_SMS_GATEWAY"];
 const VOIP_PROVIDER_CODES = ["YEASTAR", "ASTERISK"];
 const ACCOUNTING_PROVIDER_CODES = ["TSHUL", "NEPURIX"];
 const GROUPED_SERVICE_CODES = [...SMS_PROVIDER_CODES, ...VOIP_PROVIDER_CODES, ...ACCOUNTING_PROVIDER_CODES, "SMS_GATEWAY"];
@@ -49,7 +49,7 @@ const providerGroups: ProviderGroup[] = [
     {
         key: "sms",
         title: "SMS Gateway",
-        description: "Aakash SMS and Sparrow SMS providers. Choose one as the default SMS gateway.",
+        description: "Aakash SMS, Sparrow SMS, and Kashtrix SMS Gateway providers. Choose one as the default SMS gateway.",
         category: "COMMUNICATION",
         codes: SMS_PROVIDER_CODES,
         icon: <Smartphone className="h-5 w-5" />

@@ -7,9 +7,15 @@ import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
-import { CalendarDateInput } from "@/components/ui/calendar-date-input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { apiRequest } from "@/lib/api"
 import { toast } from "react-hot-toast"
 import {
@@ -133,11 +139,24 @@ export default function TasksPage() {
 
   const isFieldStaff = useMemo(() => {
     const roleStr = typeof user?.role === "string" ? user.role : (user?.role?.name || "")
-    return roleStr.toLowerCase().includes("field staff") || roleStr.toLowerCase().includes("field_staff")
-  }, [user])
+    const roleLower = roleStr.toLowerCase()
+    if (isGlobalAdmin || roleLower.includes("branch admin") || roleLower.includes("sub branch admin") || roleLower.includes("manager")) {
+      return false
+    }
+    return (
+      roleLower.includes("field staff") ||
+      roleLower.includes("field_staff") ||
+      roleLower.includes("technical") ||
+      roleLower.includes("technician")
+    )
+  }, [user, isGlobalAdmin])
 
   // View state: dashboard, list, timeline
   const [viewMode, setViewMode] = useState<"dashboard" | "list" | "timeline">("dashboard")
+
+  useEffect(() => {
+    if (isFieldStaff) setViewMode("timeline")
+  }, [isFieldStaff])
 
   // Dashboard Filters
   const [dashboardDateRange, setDashboardDateRange] = useState("7days") // today, 7days, 30days, all
@@ -156,13 +175,6 @@ export default function TasksPage() {
   const [timelineDate, setTimelineDate] = useState<Date>(new Date())
   const [search, setSearch] = useState("")
   const [activeTab, setActiveTab] = useState("all")
-
-  useEffect(() => {
-    if (isFieldStaff) {
-      setViewMode("timeline")
-      setActiveTab("timeline")
-    }
-  }, [isFieldStaff])
 
   // Comments State
   const [newTaskComment, setNewTaskComment] = useState("")
@@ -649,9 +661,24 @@ export default function TasksPage() {
     if (viewMode !== "timeline" && activeTab !== "timeline") return []
     
     // If the user is Field Staff, they can ONLY view their own schedule line
-    const staffList = isFieldStaff 
-      ? [{ id: user?.id || 0, name: user?.name || "Me" }]
-      : (users.length > 0 ? users : [{ id: 0, name: "Unassigned" }])
+    let staffList: { id: number; name: string }[] = []
+    if (isFieldStaff) {
+      staffList = [{ id: user?.id || 0, name: user?.name || "Me" }]
+    } else {
+      const map = new Map<number, { id: number; name: string }>()
+      users.forEach(u => {
+        if (u?.id) map.set(u.id, { id: u.id, name: u.name || `User #${u.id}` })
+      })
+      tasks.forEach(t => {
+        if (t.assignedTo?.id && !map.has(t.assignedTo.id)) {
+          map.set(t.assignedTo.id, { id: t.assignedTo.id, name: t.assignedTo.name || `User #${t.assignedTo.id}` })
+        }
+      })
+      if (tasks.some(t => !t.assignedTo)) {
+        map.set(0, { id: 0, name: "Unassigned" })
+      }
+      staffList = map.size > 0 ? Array.from(map.values()) : [{ id: 0, name: "Unassigned" }]
+    }
     
     return staffList.map(staff => {
       const staffTasks = tasks.filter(t => {
@@ -752,10 +779,10 @@ export default function TasksPage() {
 
   const renderTimelineGrid = () => (
     <div className="h-[calc(100dvh-23rem)] min-h-[480px] overflow-auto border border-slate-100 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/20 mt-4">
-      <table className="w-full border-collapse min-w-[800px] text-left">
+      <table className={`w-full border-collapse text-left ${isFieldStaff ? "min-w-[640px]" : "min-w-[800px]"}`}>
         <thead>
           <tr className="bg-slate-100/50 dark:bg-slate-900 text-xs font-semibold text-muted-foreground border-b border-slate-200 dark:border-slate-800">
-            <th className="p-3 w-48 border-r border-slate-200 dark:border-slate-800 sticky left-0 bg-slate-100 dark:bg-slate-900 z-10">Technician</th>
+            {!isFieldStaff && <th className="p-3 w-48 border-r border-slate-200 dark:border-slate-800 sticky left-0 bg-slate-100 dark:bg-slate-900 z-10">Technician</th>}
             {timelineMode === "daily" ? (
               hoursColumns.map(hour => <th key={hour} className="p-3 text-center border-r border-slate-100 dark:border-slate-850 font-mono text-[10px]">{hour}</th>)
             ) : (
@@ -775,12 +802,12 @@ export default function TasksPage() {
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
           {timelineData.map(({ staff, tasks }) => (
             <tr key={staff.id} className="hover:bg-white dark:hover:bg-slate-900 transition-colors">
-              <td className="p-3 font-semibold border-r border-slate-200 dark:border-slate-850 sticky left-0 bg-slate-50 dark:bg-slate-900 z-10 flex items-center gap-2">
+              {!isFieldStaff && <td className="p-3 font-semibold border-r border-slate-200 dark:border-slate-850 sticky left-0 bg-slate-50 dark:bg-slate-900 z-10 flex items-center gap-2">
                 <Avatar className="h-7 w-7">
                   <AvatarFallback className="text-[10px] font-bold bg-slate-200 text-slate-700">{staff.name?.charAt(0) || 'U'}</AvatarFallback>
                 </Avatar>
-                <span>{isFieldStaff ? "—" : staff.name}</span>
-              </td>
+                <span>{staff.name}</span>
+              </td>}
 
               {timelineMode === "daily" ? (() => {
                 let skipCount = 0;
@@ -914,12 +941,12 @@ export default function TasksPage() {
           <div className="flex items-center gap-3">
             <div className="bg-muted p-1 rounded-lg flex items-center gap-1 shadow-inner">
               <Button 
-                variant={viewMode === "dashboard" ? "default" : "ghost"} 
+                variant={viewMode === "timeline" ? "default" : "ghost"}
                 size="sm" 
-                onClick={() => setViewMode("dashboard")}
+                onClick={() => setViewMode("timeline")}
                 className="gap-1.5 h-8 text-xs font-semibold"
               >
-                <BarChart2 className="h-4 w-4" /> Dashboard
+                <Clock className="h-4 w-4" /> Scheduler
               </Button>
               <Button 
                 variant={viewMode === "list" ? "default" : "ghost"} 
@@ -930,12 +957,12 @@ export default function TasksPage() {
                 <ListIcon className="h-4 w-4" /> Task List
               </Button>
               <Button 
-                variant={viewMode === "timeline" ? "default" : "ghost"} 
+                variant={viewMode === "dashboard" ? "default" : "ghost"}
                 size="sm" 
-                onClick={() => setViewMode("timeline")}
+                onClick={() => setViewMode("dashboard")}
                 className="gap-1.5 h-8 text-xs font-semibold"
               >
-                <Clock className="h-4 w-4" /> Scheduler
+                <BarChart2 className="h-4 w-4" /> Dashboard
               </Button>
             </div>
 
@@ -967,7 +994,7 @@ export default function TasksPage() {
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Date</Label>
-                          <CalendarDateInput value={newStartTime} onChange={setNewStartTime} />
+                          <Input type="date" value={newStartTime} onChange={e => setNewStartTime(e.target.value)} />
                         </div>
                         <div className="space-y-1">
                           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Start Time</Label>
@@ -1064,7 +1091,7 @@ export default function TasksPage() {
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Date</Label>
-                          <CalendarDateInput value={newStartTime} onChange={setNewStartTime} />
+                          <Input type="date" value={newStartTime} onChange={e => setNewStartTime(e.target.value)} />
                         </div>
                         <div className="space-y-1">
                           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Start Time</Label>
@@ -1198,7 +1225,7 @@ export default function TasksPage() {
             </div>
 
             {/* KPI Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
               {[
                 { label: "Total Tasks", val: widgetStats.total, color: "text-slate-800 bg-slate-50 dark:bg-slate-900 dark:text-slate-200" },
                 { label: "Pending", val: widgetStats.pending, color: "text-blue-600 bg-blue-50/50 dark:bg-blue-900/10" },
@@ -1318,11 +1345,7 @@ export default function TasksPage() {
                           : "No customer linked"
                         return (
                           <tr key={t.id} className="border-b border-slate-200 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
-                            <td className="p-4 font-bold text-slate-800 dark:text-slate-200">
-                              <Link href={`/tasks/${t.id}`} className="font-bold text-primary hover:underline inline-flex items-center gap-1">
-                                {t.title} <ExternalLink className="h-3 w-3 opacity-70" />
-                              </Link>
-                            </td>
+                            <td className="p-4 font-bold text-slate-800 dark:text-slate-200">{t.title}</td>
                             <td className="p-4">
                               <div className="font-semibold">{t.startTime ? new Date(t.startTime).toLocaleDateString() : "Flexible"}</div>
                               <div className="text-xs text-muted-foreground">{t.startTime ? new Date(t.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ""}</div>
@@ -1350,77 +1373,47 @@ export default function TasksPage() {
                               <Badge variant="outline" className="text-xs font-semibold">{t.priority}</Badge>
                             </td>
                             <td className="p-4">{getStatusBadge(t.status)}</td>
-                            <td className="p-4 text-right relative">
-                              <div className="inline-block text-left">
-                                <Button 
-                                  variant="ghost" 
-                                  size="icon" 
-                                  className="h-8 w-8"
-                                  onClick={() => setOpenDropdownId(openDropdownId === t.id ? null : t.id)}
-                                >
-                                  <MoreVertical className="h-4 w-4" />
-                                </Button>
-                                {openDropdownId === t.id && (
-                                  <>
-                                    <div className="fixed inset-0 z-40" onClick={() => setOpenDropdownId(null)}></div>
-                                    <div className="absolute right-0 mt-1 w-48 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 py-1 text-left">
-                                      <Link 
-                                        href={`/tasks/${t.id}`}
-                                        onClick={() => setOpenDropdownId(null)}
-                                        className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 font-medium text-blue-600"
-                                      >
-                                        <ExternalLink className="h-3.5 w-3.5" /> View Task Details Page
-                                      </Link>
-                                      <button 
-                                        onClick={() => { fetchTaskDetails(t.id); setViewMode("list"); setOpenDropdownId(null); }} 
-                                        className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 font-medium"
-                                      >
-                                        <ListIcon className="h-3.5 w-3.5 text-muted-foreground" /> Side Details Panel
-                                      </button>
-                                      {!isFieldStaff && (
-                                        <button 
-                                          onClick={() => { handleEditOpen(t); setOpenDropdownId(null); }} 
-                                          className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 font-medium"
-                                        >
-                                          <Edit className="h-3.5 w-3.5 text-primary" /> Edit Task
-                                        </button>
-                                      )}
-                                      {["PENDING", "ACCEPTED"].includes(t.status) && (
-                                        <button 
-                                          onClick={() => { handleStatusUpdate(t.id, "IN_PROGRESS"); setOpenDropdownId(null); }} 
-                                          className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-blue-600 font-semibold flex items-center gap-1.5"
-                                        >
-                                          <Activity className="h-3.5 w-3.5" /> Start Job (GPS)
-                                        </button>
-                                      )}
-                                      {t.status === "IN_PROGRESS" && (
-                                        <button 
-                                          onClick={() => { handleStatusUpdate(t.id, "COMPLETED"); setOpenDropdownId(null); }} 
-                                          className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-green-600 font-semibold flex items-center gap-1.5"
-                                        >
-                                          <CheckCircle2 className="h-3.5 w-3.5" /> Complete (GPS)
-                                        </button>
-                                      )}
-                                      {!isRestrictedCloseRole && !["COMPLETED", "CANCELLED"].includes(t.status) && (
-                                        <button 
-                                          onClick={() => { handleStatusUpdate(t.id, "COMPLETED"); setOpenDropdownId(null); }} 
-                                          className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 font-semibold flex items-center gap-1.5"
-                                        >
-                                          <CheckCircle2 className="h-3.5 w-3.5" /> Close Task
-                                        </button>
-                                      )}
-                                      {t.status !== "CANCELLED" && t.status !== "COMPLETED" && (
-                                        <button 
-                                          onClick={() => { handleStatusUpdate(t.id, "CANCELLED"); setOpenDropdownId(null); }} 
-                                          className="w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-red-600 font-semibold flex items-center gap-1.5 border-t"
-                                        >
-                                          <XCircle className="h-3.5 w-3.5" /> Cancel Job
-                                        </button>
-                                      )}
-                                    </div>
-                                  </>
-                                )}
-                              </div>
+                            <td className="p-4 text-right">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8">
+                                    <MoreVertical className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-48">
+                                  <DropdownMenuItem onClick={() => { fetchTaskDetails(t.id); setViewMode("list"); }}>
+                                    <ListIcon className="mr-2 h-3.5 w-3.5 text-muted-foreground" /> View Details
+                                  </DropdownMenuItem>
+                                  {!isFieldStaff && (
+                                    <DropdownMenuItem onClick={() => handleEditOpen(t)}>
+                                      <Edit className="mr-2 h-3.5 w-3.5 text-primary" /> Edit Task
+                                    </DropdownMenuItem>
+                                  )}
+                                  {["PENDING", "ACCEPTED"].includes(t.status) && (
+                                    <DropdownMenuItem className="text-blue-600 font-semibold" onClick={() => handleStatusUpdate(t.id, "IN_PROGRESS")}>
+                                      <Activity className="mr-2 h-3.5 w-3.5" /> Start Job (GPS)
+                                    </DropdownMenuItem>
+                                  )}
+                                  {t.status === "IN_PROGRESS" && (
+                                    <DropdownMenuItem className="text-green-600 font-semibold" onClick={() => handleStatusUpdate(t.id, "COMPLETED")}>
+                                      <CheckCircle2 className="mr-2 h-3.5 w-3.5" /> Complete (GPS)
+                                    </DropdownMenuItem>
+                                  )}
+                                  {!isRestrictedCloseRole && !["COMPLETED", "CANCELLED"].includes(t.status) && (
+                                    <DropdownMenuItem className="font-semibold" onClick={() => handleStatusUpdate(t.id, "COMPLETED")}>
+                                      <CheckCircle2 className="mr-2 h-3.5 w-3.5" /> Close Task
+                                    </DropdownMenuItem>
+                                  )}
+                                  {t.status !== "CANCELLED" && t.status !== "COMPLETED" && (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem className="text-red-600 font-semibold" onClick={() => handleStatusUpdate(t.id, "CANCELLED")}>
+                                        <XCircle className="mr-2 h-3.5 w-3.5" /> Cancel Job
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </td>
                           </tr>
                         )
@@ -1438,7 +1431,7 @@ export default function TasksPage() {
         )}
 
         {viewMode === "timeline" && (
-          <CardContainer title="Operations Scheduler" description="Timeline of jobs scheduled per technician">
+          <CardContainer title={isFieldStaff ? "My Schedule" : "Operations Scheduler"} description={isFieldStaff ? "Timeline of your assigned jobs" : "Timeline of jobs scheduled per technician"}>
             <div className="flex flex-col sm:flex-row justify-between items-center gap-4 border-b pb-4">
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={() => navigateTimeline(-1)}><ChevronLeft className="h-4 w-4" /></Button>
@@ -1516,7 +1509,7 @@ export default function TasksPage() {
             </div>
 
             {activeTab === "timeline" ? (
-              <CardContainer title="Operations Scheduler" description="Timeline of jobs scheduled per technician">
+              <CardContainer title={isFieldStaff ? "My Schedule" : "Operations Scheduler"} description={isFieldStaff ? "Timeline of your assigned jobs" : "Timeline of jobs scheduled per technician"}>
                 <div className="flex flex-col sm:flex-row justify-between items-center gap-4 border-b pb-4">
                   <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" onClick={() => navigateTimeline(-1)}><ChevronLeft className="h-4 w-4" /></Button>
@@ -1559,19 +1552,13 @@ export default function TasksPage() {
                     >
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
-                          <Link href={`/tasks/${task.id}`} onClick={e => e.stopPropagation()} className="font-mono text-xs text-primary font-bold hover:underline flex items-center gap-1">
-                            Task #{task.id} <ExternalLink className="h-3 w-3" />
-                          </Link>
+                          <span className="font-mono text-xs text-muted-foreground">Task #{task.id}</span>
                           {getStatusBadge(task.status)}
                           <Badge variant="outline" className="text-[10px]">{task.priority}</Badge>
                         </div>
                         <span className="text-xs text-muted-foreground">{task.startTime ? new Date(task.startTime).toLocaleDateString() : ""}</span>
                       </div>
-                      <h3 className="font-semibold text-slate-800 dark:text-slate-200 hover:text-primary transition-colors">
-                        <Link href={`/tasks/${task.id}`} onClick={e => e.stopPropagation()} className="hover:underline flex items-center gap-1.5">
-                          {task.title}
-                        </Link>
-                      </h3>
+                      <h3 className="font-semibold text-slate-800 dark:text-slate-200">{task.title}</h3>
                       <div className="flex items-center gap-3 text-xs text-muted-foreground mt-2">
                         <span className="font-medium text-slate-700 dark:text-slate-300">Technician: {isFieldStaff ? "—" : (task.assignedTo?.name || "Unassigned")}</span>
                         {task.customer?.customerUniqueId && <span>• Customer: {task.customer.customerUniqueId}</span>}

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useCallback, useRef } from "react"
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CardContainer } from "@/components/ui/card-container"
@@ -8,10 +8,16 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { CustomerInvoices } from "@/components/customers/customer-invoices"
+import { CustomerSmsLogsTab } from "@/components/customers/customer-sms-logs-tab"
 import { CustomerTickets } from "@/components/customers/customer-tickets"
+import { CustomerOLTFinder } from "@/components/customers/customer-olt-finder"
 import { Progress } from "@/components/ui/progress"
-import toast from "react-hot-toast"
+import { toast } from "react-hot-toast"
+import { CreateCustomInvoiceModal } from "@/components/finance/create-custom-invoice-modal"
+import { NepalPayQrModal, useNepalPayEnabled } from "@/components/payments/nepalpay-qr-modal"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { allocateLineDiscountsUI } from "@/lib/discount-calc"
+import { useUsernameAvailability, getUsernameStatusClassName } from "@/hooks/use-username-availability"
 import {
   User,
   Mail,
@@ -37,6 +43,7 @@ import {
   Award,
   Users,
   FileCheck,
+  XCircle,
   Link,
   Globe,
   HardDrive,
@@ -66,9 +73,12 @@ import {
   Upload,
   ExternalLink,
   ImageIcon,
-  History
+  History,
+  StickyNote,
+  Pin
 } from "lucide-react"
 import { apiRequest, buildApiAssetUrl, getDynamicBaseUrl } from "@/lib/api"
+import { makeVoipCall } from "@/lib/voip"
 import { ServicesAPI } from "@/lib/api/service"
 import { useAuth } from "@/contexts/AuthContext"
 import { Switch } from "@/components/ui/switch"
@@ -84,6 +94,7 @@ import { TR069DeviceNeighbors } from "@/components/tr069/device-neighbors"
 import { RealtimeUsageChart } from "@/components/customers/realtime-charts"
 import { CustomerBillingManagement } from "@/components/customers/customer-billing-management"
 import { NetTVDeviceOrderDialog, NetTVDialog } from "@/components/customers/add-customer-form"
+import { InvoiceItemSelector } from "@/components/finance/invoice-item-selector"
 
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -326,6 +337,7 @@ interface Customer {
     email: string
   } | null
   inventoryItems?: any[]
+  dropWireMeters?: number | null
   existingISP?: {
     id: number
     name: string
@@ -333,6 +345,10 @@ interface Customer {
   documents: Array<{
     id: number
     documentType: string
+    documentTag?: string | null
+    verificationStatus?: string | null
+    rejectionReason?: string | null
+    verifiedAt?: string | null
     fileName: string
     filePath?: string
     mimeType: string
@@ -393,10 +409,17 @@ interface Customer {
     isActive: boolean
     isRenewalOrder?: boolean
     isTrialOrder?: boolean
+    isCancelled?: boolean
+    cancelNote?: string | null
+    invoiceId?: string | null
+    paymentId?: string | null
+    approvedForOnlinePayment?: boolean
     packageItems?: Array<{
       id: number
       name?: string
       referenceId?: string | null
+      qty?: number
+      unitPrice?: number
       amount?: number | null
       isTaxable: boolean
       isTscApplicable: boolean
@@ -443,6 +466,10 @@ interface Customer {
   street?: string
   district?: string
   state?: string
+  address?: string | null
+  fullAddress?: string | null
+  rxPower?: number | null
+  txPower?: number | null
   devices: Array<{
     id: number
     deviceType: string
@@ -451,6 +478,8 @@ interface Customer {
     serialNumber: string
     macAddress: string
     ponSerial: string
+    inventoryItemId?: number | null
+    quantity?: number | null
     provisioningStatus: string
     notes: string | null
     createdAt: string
@@ -635,8 +664,8 @@ function aggregateSessions(sessions: RadiusSession[], by: AggregateBy): any[] {
     if (!grouped[key]) {
       grouped[key] = { download: 0, upload: 0, count: 0 }
     }
-    grouped[key].download += s.acctoutputoctets / (1024 * 1024) // MB
-    grouped[key].upload += s.acctinputoctets / (1024 * 1024)
+    grouped[key].download += Number(s.acctoutputoctets || 0) / (1024 * 1024) // MB
+    grouped[key].upload += Number(s.acctinputoctets || 0) / (1024 * 1024)
     grouped[key].count += 1
   })
 
@@ -663,7 +692,7 @@ function DataUsageHistory({ usernames }: DataUsageHistoryProps) {
   const [liveUpdate, setLiveUpdate] = useState(false)
   const [intervalSec, setIntervalSec] = useState<number>(60)
   const [aggregateBy, setAggregateBy] = useState<AggregateBy>("daily")
-  const [selectedMonth, setSelectedMonth] = useState<string>("")
+  const [selectedMonth, setSelectedMonth] = useState<string>("all")
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
@@ -677,19 +706,10 @@ function DataUsageHistory({ usernames }: DataUsageHistoryProps) {
     setLoading(true)
     try {
       const response = await apiRequest<{ success: boolean; data: RadiusSession[] }>(
-        `/services/radius/act/${username}`
+        `/services/radius/act/${encodeURIComponent(username)}`
       )
-      if (response.success && response.data) {
+      if (response.success && Array.isArray(response.data)) {
         setSessions(response.data)
-        if (response.data.length > 0) {
-          const dates = response.data
-            .map(s => s.acctstarttime ? new Date(s.acctstarttime).toISOString().slice(0, 7) : "")
-            .filter(Boolean)
-          if (dates.length > 0) {
-            const latest = dates.sort().pop() || ""
-            setSelectedMonth(latest)
-          }
-        }
       } else {
         toast.error("Failed to fetch usage data")
       }
@@ -735,7 +755,7 @@ function DataUsageHistory({ usernames }: DataUsageHistoryProps) {
   }, [sessions])
 
   const filteredSessions = React.useMemo(() => {
-    if (!selectedMonth) return sessions
+    if (!selectedMonth || selectedMonth === "all") return sessions
     return sessions.filter(s => {
       if (!s.acctstarttime) return false
       const month = new Date(s.acctstarttime).toISOString().slice(0, 7)
@@ -743,31 +763,53 @@ function DataUsageHistory({ usernames }: DataUsageHistoryProps) {
     })
   }, [sessions, selectedMonth])
 
+  const usageTotals = React.useMemo(() => {
+    let totalDlBytes = 0
+    let totalUlBytes = 0
+    filteredSessions.forEach(s => {
+      totalDlBytes += Number(s.acctoutputoctets || 0)
+      totalUlBytes += Number(s.acctinputoctets || 0)
+    })
+    const dlGb = totalDlBytes / (1024 * 1024 * 1024)
+    const ulGb = totalUlBytes / (1024 * 1024 * 1024)
+    return {
+      sessions: filteredSessions.length,
+      downloadGB: dlGb,
+      uploadGB: ulGb,
+      totalGB: dlGb + ulGb,
+    }
+  }, [filteredSessions])
+
   // Group by date and convert to GB (ascending order)
   const groupedByDate = React.useMemo(() => {
-    const groups: { [date: string]: { totalDownload: number; totalUpload: number; sessions: RadiusSession[] } } = {}
+    const groups: { [date: string]: { sortMs: number; totalDownload: number; totalUpload: number; sessions: RadiusSession[] } } = {}
     filteredSessions.forEach(session => {
       if (!session.acctstarttime) return
-      const date = new Date(session.acctstarttime).toLocaleDateString()
+      const dObj = new Date(session.acctstarttime)
+      const date = dObj.toISOString().slice(0, 10)
       if (!groups[date]) {
-        groups[date] = { totalDownload: 0, totalUpload: 0, sessions: [] }
+        groups[date] = { sortMs: dObj.getTime(), totalDownload: 0, totalUpload: 0, sessions: [] }
       }
-      groups[date].totalDownload += session.acctoutputoctets
-      groups[date].totalUpload += session.acctinputoctets
+      groups[date].totalDownload += Number(session.acctoutputoctets || 0)
+      groups[date].totalUpload += Number(session.acctinputoctets || 0)
       groups[date].sessions.push(session)
     })
     return Object.entries(groups)
-      .map(([date, data]) => ({
-        date,
-        totalDownloadGB: data.totalDownload / (1024 * 1024 * 1024),
-        totalUploadGB: data.totalUpload / (1024 * 1024 * 1024),
-        sessionCount: data.sessions.length,
-        sampleIP: data.sessions[0]?.framedipaddress || "N/A",
-        sampleNAS: data.sessions[0]?.nasipaddress || "N/A",
-        sampleMAC: data.sessions[0]?.callingstationid || "N/A",
-        sampleCause: data.sessions[0]?.acctterminatecause || "N/A",
-      }))
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()) // ascending
+      .map(([date, data]) => {
+        const latestInDay = data.sessions[0]
+        const isOnline = latestInDay && (!latestInDay.acctstoptime || latestInDay.acctstoptime === "0000-00-00 00:00:00")
+        return {
+          date,
+          totalDownloadGB: data.totalDownload / (1024 * 1024 * 1024),
+          totalUploadGB: data.totalUpload / (1024 * 1024 * 1024),
+          sessionCount: data.sessions.length,
+          sampleIP: latestInDay?.framedipaddress || "N/A",
+          sampleNAS: latestInDay?.nasipaddress || "N/A",
+          sampleMAC: latestInDay?.callingstationid || "N/A",
+          sampleCause: isOnline ? "Active (Online)" : (latestInDay?.acctterminatecause || "Closed"),
+        }
+      })
+      .sort((a, b) => b.date.localeCompare(a.date))
   }, [filteredSessions])
 
   const chartData = aggregateSessions(filteredSessions, aggregateBy)
@@ -909,10 +951,11 @@ function DataUsageHistory({ usernames }: DataUsageHistoryProps) {
           <div className="flex items-center gap-2">
             <Label htmlFor="month" className="text-sm">Month:</Label>
             <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-              <SelectTrigger className="w-32">
-                <SelectValue placeholder="Select month" />
+              <SelectTrigger className="w-36">
+                <SelectValue placeholder="All Months" />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="all">All Months</SelectItem>
                 {availableMonths.map((month) => (
                   <SelectItem key={month} value={month}>
                     {month}
@@ -923,6 +966,27 @@ function DataUsageHistory({ usernames }: DataUsageHistoryProps) {
           </div>
         )}
       </div>
+
+      {!loading && filteredSessions.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="rounded-lg border bg-background/80 p-3">
+            <div className="text-xs text-muted-foreground">Total Sessions</div>
+            <div className="text-lg font-bold">{usageTotals.sessions}</div>
+          </div>
+          <div className="rounded-lg border bg-background/80 p-3">
+            <div className="text-xs text-muted-foreground">Total Download</div>
+            <div className="text-lg font-bold text-blue-600 dark:text-blue-400">{usageTotals.downloadGB.toFixed(3)} GB</div>
+          </div>
+          <div className="rounded-lg border bg-background/80 p-3">
+            <div className="text-xs text-muted-foreground">Total Upload</div>
+            <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{usageTotals.uploadGB.toFixed(3)} GB</div>
+          </div>
+          <div className="rounded-lg border bg-background/80 p-3">
+            <div className="text-xs text-muted-foreground">Total Usage</div>
+            <div className="text-lg font-bold">{usageTotals.totalGB.toFixed(3)} GB</div>
+          </div>
+        </div>
+      )}
 
       {/* Chart */}
       {!loading && chartData.length > 0 && (
@@ -984,6 +1048,7 @@ interface DeviceDialogProps {
   onOpenChange: (open: boolean) => void
   device?: CustomerDevice
   onSave: (device: CustomerDevice) => void
+  customerBranchId?: number | null
 }
 
 function formatMacAddress(value: string): string {
@@ -1003,8 +1068,93 @@ function normalizeIdentifier(value?: string | null): string {
   return (value || "").replace(/[^a-fA-F0-9]/g, "").toLowerCase()
 }
 
-function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps) {
-  const { user } = useAuth()
+function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: DeviceDialogProps) {
+  const { user, hasPermission } = useAuth()
+  const currentRoleLower = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase()
+  const isAdminUser = ["administrator", "admin", "isp_admin", "super_admin", "global admin", "global_admin"].includes(currentRoleLower)
+  const canEnableDiscount =
+    isAdminUser ||
+    hasPermission("finance_enable_discount_in_invoice") ||
+    hasPermission("finance_discount_up_to_50") ||
+    hasPermission("finance_discount_up_to_60") ||
+    hasPermission("finance_discount_up_to_70") ||
+    hasPermission("finance_discount_up_to_80") ||
+    hasPermission("finance_discount_up_to_90") ||
+    hasPermission("finance_discount_100_no_invoice")
+  const canRemoveInvoiceRows = isAdminUser || !hasPermission("finance_disable_remove_invoice_rows")
+  const canAdjustInvoice = isAdminUser || hasPermission("finance_adjust_amount") || hasPermission("billing_update")
+  const canFullSettleFirstInvoice = isAdminUser || hasPermission("finance_first_invoice_full_settlement") || hasPermission("finance_discount_100_no_invoice")
+  const canPayInvoice = isAdminUser || hasPermission("finance_change_credit_to_paid") || hasPermission("billing_update")
+  const canApproveGateway = isAdminUser || hasPermission("finance_approve_for_gateway") || hasPermission("billing_update")
+  const canReadServices = isAdminUser || hasPermission("services_read")
+
+  // Customer Profile Action Button permissions
+  const canEditProfile = isAdminUser || hasPermission("customer_edit_profile")
+  const canProvisionServices = isAdminUser || hasPermission("customer_provision_services")
+  const canRenewPackage = isAdminUser || (hasPermission("sub_renew") && !hasPermission("sub_disable_renew") && !hasPermission("sub_readonly"))
+  const canCreateInvoice = isAdminUser || (hasPermission("customer_create_invoice") && !hasPermission("sub_readonly"))
+  const canSyncAcs = isAdminUser || hasPermission("customer_sync_acs")
+  const canChangeRadiusUsername = isAdminUser || hasPermission("customer_change_username")
+  const canChangeRadiusPassword = isAdminUser || hasPermission("customer_change_radius_password")
+  const canChangePackage = isAdminUser || hasPermission("sub_quick_package_change")
+  const canMacReset = isAdminUser || hasPermission("customer_mac_reset")
+  const canReprovisionRadius = isAdminUser || hasPermission("customer_reprovision_radius")
+  const canSyncRadiusExpiry = isAdminUser || hasPermission("customer_sync_radius_expiry")
+  const [syncingRadiusExpiry, setSyncingRadiusExpiry] = useState(false)
+  const canReprovisionNettv = isAdminUser || hasPermission("customer_reprovision_nettv")
+  const canOpenNettv = isAdminUser || hasPermission("customer_open_nettv")
+  const canReprovisionAccount = isAdminUser || hasPermission("customer_reprovision_account")
+  const canDisconnectSession = isAdminUser || hasPermission("customer_disconnect_session")
+  const canDeleteCustomer = isAdminUser || hasPermission("customer_delete")
+  const canEditLead = isAdminUser || hasPermission("customer_edit_lead")
+  const canEditCustomerDetails =
+    canEditProfile ||
+    isAdminUser ||
+    hasPermission("customer_update") ||
+    hasPermission("customer_change_branch")
+
+  // Customer Profile Tab permissions
+  const canSeeTabOverview = isAdminUser || hasPermission("tab_customer_overview")
+  const canSeeTabBilling = isAdminUser || hasPermission("tab_customer_billing")
+  const canSeeTabDevices = isAdminUser || hasPermission("tab_customer_devices")
+  const canSeeTabUsage = isAdminUser || hasPermission("tab_customer_usage")
+  const canSeeTabRealtime = isAdminUser || hasPermission("tab_customer_realtime")
+  const canSeeTabDocuments = isAdminUser || hasPermission("tab_customer_documents")
+  const canSeeTabRadius = isAdminUser || hasPermission("tab_customer_radius")
+  const canSeeTabNettv = isAdminUser || hasPermission("tab_customer_nettv")
+  const canSeeTabSupport = isAdminUser || hasPermission("tab_customer_support")
+  const canSeeTabNotes = isAdminUser || hasPermission("tab_customer_notes")
+  const canSeeTabAudit = isAdminUser || hasPermission("tab_customer_audit")
+  const canSeeTabSmsLogs = isAdminUser || hasPermission("tab_customer_sms_logs")
+  const [enabledIspServices, setEnabledIspServices] = useState<Set<string> | null>(null)
+  const hasAccountingService = Boolean(
+    enabledIspServices &&
+    (enabledIspServices.has("NEPURIX") || enabledIspServices.has("TSHUL") || enabledIspServices.has("KHATA"))
+  )
+  const canSeeTabAccounting = hasAccountingService && (isAdminUser || canSeeTabBilling)
+  const [accountingProfile, setAccountingProfile] = useState<any>(null)
+  const [accountingLoading, setAccountingLoading] = useState(false)
+  const [accountingSyncing, setAccountingSyncing] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    apiRequest<any>("/services/isp", { suppressToast: true })
+      .then((res) => {
+        if (!alive) return
+        const rawList = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []
+        const activeCodes = new Set<string>()
+        for (const item of rawList) {
+          const isActive = item?.isActive !== false && item?.isDeleted !== true
+          const code = String(item?.service?.code || item?.code || "").toUpperCase()
+          if (isActive && code) activeCodes.add(code)
+        }
+        setEnabledIspServices(activeCodes)
+      })
+      .catch(() => {
+        if (alive) setEnabledIspServices(new Set())
+      })
+    return () => { alive = false }
+  }, [])
   const [formData, setFormData] = useState<CustomerDevice & { ponSerial?: string }>({
     deviceType: "ONT",
     brand: "",
@@ -1043,45 +1193,83 @@ function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps)
     }
   }, [device, open])
 
-  // Fetch branch stock
+  // Fetch branch / provisioning stock (Admin & Global Support see branch/stock devices; regular users see only their assigned devices including Drop Wire)
   useEffect(() => {
     if (open && user?.id) {
       setLoadingInventory(true)
-      apiRequest<any[]>(`/inventory?type=${encodeURIComponent(formData.deviceType)}&status=ASSIGNED_TO_USER&userId=${user.id}`)
-        .then(data => {
-          const available = (data || []).filter((item: any) =>
-            item.status === "ASSIGNED_TO_USER" && Number(item.userId) === Number(user.id) && !item.customerId
-          )
-          setInventoryItems(available)
+      const selectedBranch =
+        customerBranchId
+          ? String(customerBranchId)
+          : (typeof window !== "undefined" ? localStorage.getItem("selected-branch-id") : null)
+      const branchQuery =
+        selectedBranch && selectedBranch !== "all"
+          ? `&branchId=${encodeURIComponent(selectedBranch)}`
+          : ""
+      const query = `/inventory?type=${encodeURIComponent(formData.deviceType)}&forProvisioning=true${branchQuery}`
+      const isDropWireType = formData.deviceType === "DROPWIRE"
+      Promise.all([
+        apiRequest<any[]>(query).catch(() => []),
+        isDropWireType ? apiRequest<any[]>("/extra-charges", { suppressToast: true }).catch(() => []) : Promise.resolve([])
+      ])
+        .then(([data, extraCharges]) => {
+          const available = (Array.isArray(data) ? data : []).filter((item: any) => !item.customerId)
+          if (!isDropWireType) {
+            setInventoryItems(available)
+            return
+          }
+          const existingNames = new Set(available.map((it: any) => String(it?.name || "").trim().toLowerCase()))
+          const catalogDropWires = (Array.isArray(extraCharges) ? extraCharges : [])
+            .filter((c: any) => {
+              const t = String(c?.itemType || "").toUpperCase()
+              const n = String(c?.name || "").trim()
+              return n && (t === "DROP_WIRE" || /drop\s*wire/i.test(n)) && !existingNames.has(n.toLowerCase())
+            })
+            .map((c: any) => ({
+              id: `catalog-${c.id}`,
+              _isCatalogOnly: true,
+              name: String(c.name).trim(),
+              type: "DROPWIRE",
+              itemGroup: c.inventoryItemGroup || "Drop Wire",
+              itemCode: c.code || c.referenceId || "",
+              serialNumber: null,
+            }))
+          setInventoryItems([...catalogDropWires, ...available])
         })
         .catch(console.error)
         .finally(() => setLoadingInventory(false))
     }
-  }, [open, user?.id, formData.deviceType])
+  }, [open, user?.id, formData.deviceType, customerBranchId])
 
   const handleChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
   const handleInventorySelect = (value: string | string[]) => {
-    const serialNumber = Array.isArray(value) ? value[0] : value
-    const selectedIdentifier = normalizeIdentifier(serialNumber)
+    const selectedVal = Array.isArray(value) ? value[0] : value
+    const selectedIdentifier = normalizeIdentifier(selectedVal)
     const item = inventoryItems.find(i =>
-      i.serialNumber === serialNumber ||
+      String(i.id) === String(selectedVal) ||
+      i.serialNumber === selectedVal ||
       normalizeIdentifier(i.serialNumber) === selectedIdentifier ||
       normalizeIdentifier(i.ponSerialNumber) === selectedIdentifier ||
       normalizeIdentifier(i.macAddress) === selectedIdentifier
     )
     if (item) {
+      const isDw = formData.deviceType === "DROPWIRE" || item.type === "DROPWIRE"
+      const parsedMetersMatch = isDw ? String(item.name || "").match(/(\d+(?:\.\d+)?)\s*(?:m|mtr|meter|meters)\b/i) : null
+      const parsedMeters = parsedMetersMatch ? Math.max(1, Math.round(parseFloat(parsedMetersMatch[1]))) : null
+      const numericInvId = item._isCatalogOnly ? undefined : (Number.isFinite(Number(item.id)) ? Number(item.id) : undefined)
       setFormData(prev => ({
         ...prev,
-        serialNumber: item.serialNumber,
+        serialNumber: item.serialNumber || (isDw ? (item.itemCode || `DW-${item.id}`) : prev.serialNumber),
         macAddress: item.macAddress || prev.macAddress,
         ponSerial: item.ponSerialNumber || item.serialNumber || prev.ponSerial,
         ponVendorIdIncluded: item.ponVendorIdIncluded !== false,
-        brand: item.name || prev.brand,
-        model: item.model || item.type || prev.model,
-        inventoryItemId: item.id,
+        brand: isDw ? (item.itemGroup || "Drop Wire") : (item.name || prev.brand),
+        model: isDw ? (item.name || "Drop Wire") : (item.model || item.type || prev.model),
+        inventoryItemId: numericInvId,
+        accountingItemName: item.name || (prev as any).accountingItemName,
+        ...(isDw && parsedMeters ? { quantity: parsedMeters } : {}),
       }))
     }
   }
@@ -1093,7 +1281,13 @@ function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps)
   }
 
   const handleSubmit = () => {
-    if (!formData.brand || !formData.model || !formData.serialNumber) {
+    const isDw = formData.deviceType === "DROPWIRE"
+    if (isDw) {
+      if (!formData.inventoryItemId && !formData.model) {
+        toast.error("Please select a Drop Wire item from stock")
+        return
+      }
+    } else if (!formData.brand || !formData.model || !formData.serialNumber) {
       toast.error("Please fill all required fields")
       return
     }
@@ -1103,7 +1297,7 @@ function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] sm:max-w-md">
+      <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{device ? "Edit Device" : "Add Provisioned Device"}</DialogTitle>
           <DialogDescription>
@@ -1118,6 +1312,7 @@ function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps)
                 { value: "ONT", label: "ONT (Optical Network Terminal)" },
                 { value: "Router", label: "Router" },
                 { value: "STB", label: "Set-Top Box" },
+                { value: "DROPWIRE", label: "Drop Wire" },
               ]}
               value={formData.deviceType}
               onValueChange={(value) => handleChange("deviceType", Array.isArray(value) ? value[0] : value)}
@@ -1129,16 +1324,33 @@ function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps)
             <Label>Select Available Stock *</Label>
             <SearchableSelect
               options={inventoryItems.map(i => ({
-                value: i.serialNumber,
-                label: `${i.name} (${i.serialNumber})`
+                value: i.serialNumber || String(i.id),
+                label: i.serialNumber
+                  ? `${i.name} (${i.serialNumber})`
+                  : `${i.name}${i.itemCode ? ` (${i.itemCode})` : ""}${i.itemGroup ? ` - ${i.itemGroup}` : ""}`
               }))}
-              value={formData.serialNumber}
+              value={formData.serialNumber || (formData.inventoryItemId ? String(formData.inventoryItemId) : "")}
               onValueChange={handleInventorySelect}
               placeholder={loadingInventory ? "Loading inventory..." : "Select from branch stock"}
               disabled={loadingInventory}
             />
             <p className="text-[10px] text-muted-foreground">Only showing devices assigned to your user from your active branch.</p>
           </div>
+
+          {formData.deviceType === "DROPWIRE" && (
+            <div className="space-y-2">
+              <Label htmlFor="dwQuantity">Drop Wire Length / Quantity (Meters / Units)</Label>
+              <Input
+                id="dwQuantity"
+                type="number"
+                min="1"
+                step="1"
+                value={(formData as any).quantity ?? 1}
+                onChange={(e) => setFormData(prev => ({ ...prev, quantity: Math.max(1, Number(e.target.value) || 1) }))}
+                placeholder="e.g. 25"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -1299,7 +1511,7 @@ function EditAssignedDeviceDialog({ open, onOpenChange, device, customerId, onSa
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] sm:max-w-md">
+      <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Assigned Device</DialogTitle>
           <DialogDescription>Modify device details and status.</DialogDescription>
@@ -1381,16 +1593,193 @@ function EditAssignedDeviceDialog({ open, onOpenChange, device, customerId, onSa
 // ========== Main Component ==========
 interface CustomerProfileProps {
   customerId?: string
+  defaultTab?: string
 }
 
-export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileProps = {}) {
-  const { user } = useAuth()
+export function CustomerProfile({ customerId: customerIdProp, defaultTab }: CustomerProfileProps = {}) {
+  const { user, hasPermission } = useAuth()
+  const currentRoleLower = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase()
+  const isAdminUser = ["administrator", "admin", "isp_admin", "super_admin", "global admin", "global_admin"].includes(currentRoleLower)
+  const canEnableDiscount =
+    isAdminUser ||
+    hasPermission("finance_enable_discount_in_invoice") ||
+    hasPermission("finance_discount_up_to_50") ||
+    hasPermission("finance_discount_up_to_60") ||
+    hasPermission("finance_discount_up_to_70") ||
+    hasPermission("finance_discount_up_to_80") ||
+    hasPermission("finance_discount_up_to_90") ||
+    hasPermission("finance_discount_100_no_invoice")
+  const canRemoveInvoiceRows = isAdminUser || !hasPermission("finance_disable_remove_invoice_rows")
+  const canAdjustInvoice = isAdminUser || hasPermission("finance_adjust_amount") || hasPermission("billing_update")
+  const canFullSettleFirstInvoice = isAdminUser || hasPermission("finance_first_invoice_full_settlement") || hasPermission("finance_discount_100_no_invoice")
+  const canPayInvoice = isAdminUser || hasPermission("finance_change_credit_to_paid") || hasPermission("billing_update")
+  const canApproveGateway = isAdminUser || hasPermission("finance_approve_for_gateway") || hasPermission("billing_update")
+  const canCancelInvoice = isAdminUser || hasPermission("finance_cancel_invoice") || hasPermission("sub_revert_cancel_invoice")
+  const canAdjustOrderDates = isAdminUser || hasPermission("sub_adjust_order_dates")
+  const canReadServices = isAdminUser || hasPermission("services_read")
+
+  // Customer Profile Action Button permissions
+  const canEditProfile = isAdminUser || hasPermission("customer_edit_profile")
+  const canProvisionServices = isAdminUser || hasPermission("customer_provision_services")
+  const canRenewPackage = isAdminUser || (hasPermission("sub_renew") && !hasPermission("sub_disable_renew") && !hasPermission("sub_readonly"))
+  const canCreateInvoice = isAdminUser || (hasPermission("customer_create_invoice") && !hasPermission("sub_readonly"))
+  const canSyncAcs = isAdminUser || hasPermission("customer_sync_acs")
+  const canChangeRadiusUsername = isAdminUser || hasPermission("customer_change_username")
+  const canChangeRadiusPassword = isAdminUser || hasPermission("customer_change_radius_password")
+  const canChangePackage = isAdminUser || hasPermission("sub_quick_package_change")
+  const canMacReset = isAdminUser || hasPermission("customer_mac_reset")
+  const canReprovisionRadius = isAdminUser || hasPermission("customer_reprovision_radius")
+  const canSyncRadiusExpiry = isAdminUser || hasPermission("customer_sync_radius_expiry")
+  const [syncingRadiusExpiry, setSyncingRadiusExpiry] = useState(false)
+  const canReprovisionNettv = isAdminUser || hasPermission("customer_reprovision_nettv")
+  const canOpenNettv = isAdminUser || hasPermission("customer_open_nettv")
+  const canReprovisionAccount = isAdminUser || hasPermission("customer_reprovision_account")
+  const canDisconnectSession = isAdminUser || hasPermission("customer_disconnect_session")
+  const canDeleteCustomer = isAdminUser || hasPermission("customer_delete")
+  const canEditLead = isAdminUser || hasPermission("customer_edit_lead")
+  const canEditCustomerDetails =
+    canEditProfile ||
+    isAdminUser ||
+    hasPermission("customer_update") ||
+    hasPermission("customer_change_branch")
+
+  // Customer Profile Tab permissions
+  const canSeeTabOverview = isAdminUser || hasPermission("tab_customer_overview")
+  const canSeeTabBilling = isAdminUser || hasPermission("tab_customer_billing")
+  const canSeeTabDevices = isAdminUser || hasPermission("tab_customer_devices")
+  const canSeeTabUsage = isAdminUser || hasPermission("tab_customer_usage")
+  const canSeeTabRealtime = isAdminUser || hasPermission("tab_customer_realtime")
+  const canSeeTabDocuments = isAdminUser || hasPermission("tab_customer_documents")
+  const canSeeTabRadius = isAdminUser || hasPermission("tab_customer_radius")
+  const canSeeTabNettv = isAdminUser || hasPermission("tab_customer_nettv")
+  const canSeeTabSupport = isAdminUser || hasPermission("tab_customer_support")
+  const canSeeTabNotes = isAdminUser || hasPermission("tab_customer_notes")
+  const canSeeTabAudit = isAdminUser || hasPermission("tab_customer_audit")
+  const canSeeTabSmsLogs = isAdminUser || hasPermission("tab_customer_sms_logs")
+  const [enabledIspServices, setEnabledIspServices] = useState<Set<string> | null>(null)
+  const hasAccountingService = Boolean(
+    enabledIspServices &&
+    (enabledIspServices.has("NEPURIX") || enabledIspServices.has("TSHUL") || enabledIspServices.has("KHATA"))
+  )
+  const canSeeTabAccounting = hasAccountingService && (isAdminUser || canSeeTabBilling)
+  const [accountingProfile, setAccountingProfile] = useState<any>(null)
+  const [accountingLoading, setAccountingLoading] = useState(false)
+  const [accountingSyncing, setAccountingSyncing] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    apiRequest<any>("/services/isp", { suppressToast: true })
+      .then((res) => {
+        if (!alive) return
+        const rawList = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []
+        const activeCodes = new Set<string>()
+        for (const item of rawList) {
+          const isActive = item?.isActive !== false && item?.isDeleted !== true
+          const code = String(item?.service?.code || item?.code || "").toUpperCase()
+          if (isActive && code) activeCodes.add(code)
+        }
+        setEnabledIspServices(activeCodes)
+      })
+      .catch(() => {
+        if (alive) setEnabledIspServices(new Set())
+      })
+    return () => { alive = false }
+  }, [])
   const roleName = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase()
   const isFieldStaff = roleName.includes("field staff") || roleName.includes("field_staff")
-  const [activeTab, setActiveTab] = useState("overview")
+  const [activeTab, setActiveTab] = useState(defaultTab || "overview")
+  const [oltFinderOpen, setOltFinderOpen] = useState(false)
+  const [macVendorInfo, setMacVendorInfo] = useState<{ mac: string; vendor: string } | null>(null)
+  const [lookingUpMacVendor, setLookingUpMacVendor] = useState(false)
   const [customer, setCustomer] = useState<Customer | null>(null)
+
+  const handleLookupMacVendor = async () => {
+    const mac = String(customer?.macAddress || customer?.devices?.[0]?.macAddress || "").trim()
+    if (!mac) {
+      toast.error("No MAC address found on this customer")
+      return
+    }
+    setLookingUpMacVendor(true)
+    try {
+      const res = await apiRequest<{ success: boolean; data?: { mac: string; vendor: string } }>(
+        `/service/mac-vendor/${encodeURIComponent(mac)}`,
+        { suppressToast: true }
+      )
+      if (res?.data?.vendor) {
+        setMacVendorInfo({ mac: res.data.mac, vendor: res.data.vendor })
+        toast.success(`MAC Vendor (${res.data.mac}): ${res.data.vendor}`)
+      } else {
+        toast.error("Could not identify MAC vendor")
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "MAC vendor lookup failed")
+    } finally {
+      setLookingUpMacVendor(false)
+    }
+  }
+
+  const fetchAccountingProfile = async (targetId?: number) => {
+    const cid = targetId || customer?.id
+    if (!cid) return
+    setAccountingLoading(true)
+    try {
+      const res = await apiRequest<any>(`/accounting/customer/${cid}/profile`, { suppressToast: true })
+      setAccountingProfile(res || null)
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to fetch accounting customer details")
+    } finally {
+      setAccountingLoading(false)
+    }
+  }
+
+  const handleSyncAccountingProfile = async () => {
+    if (!customer?.id) return
+    setAccountingSyncing(true)
+    try {
+      const accId = accountingProfile?.accountingCustomer?.Id ?? accountingProfile?.accountingCustomer?.id
+      const accUsername = accountingProfile?.accountingCustomer?.Username ?? accountingProfile?.accountingCustomer?.UserName ?? accountingProfile?.accountingCustomer?.username
+      const res = await apiRequest<any>(`/accounting/customer/${customer.id}/sync`, {
+        method: "POST",
+        body: JSON.stringify(accId ? { accountingCustomerId: String(accId), ...(accUsername ? { accountingUsername: String(accUsername) } : {}) } : {}),
+      })
+      toast.success(`Synced to Accounting: ${res?.name || ""} (${res?.username || ""})`)
+      await fetchAccountingProfile(customer.id)
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to sync customer to accounting")
+    } finally {
+      setAccountingSyncing(false)
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === "accounting" && customer?.id && hasAccountingService && !accountingProfile && !accountingLoading) {
+      fetchAccountingProfile(customer.id)
+    }
+  }, [activeTab, customer?.id, hasAccountingService])
+  const maxAllowedDiscountPct = useMemo(() => {
+    let roleCap = 0
+    if (isAdminUser) roleCap = 100
+    else if (hasPermission("finance_discount_100_no_invoice")) roleCap = 100
+    else if (hasPermission("finance_discount_up_to_90")) roleCap = 90
+    else if (hasPermission("finance_discount_up_to_80")) roleCap = 80
+    else if (hasPermission("finance_discount_up_to_70")) roleCap = 70
+    else if (hasPermission("finance_discount_up_to_60")) roleCap = 60
+    else if (hasPermission("finance_discount_up_to_50")) roleCap = 50
+    else if (hasPermission("finance_enable_discount_in_invoice")) roleCap = 50
+
+    const subBranchObj = (customer as any)?.subBranch
+    const branchObj = (customer as any)?.branch
+    const pctLimitBranch =
+      (subBranchObj?.commissionLimitEnabled ? subBranchObj : null) ||
+      (branchObj?.commissionLimitEnabled ? branchObj : null) ||
+      (subBranchObj?.parent?.commissionLimitEnabled ? subBranchObj.parent : null)
+    if (pctLimitBranch && String(pctLimitBranch.commissionType || "PERCENTAGE").toUpperCase() === "PERCENTAGE") {
+      return Math.max(0, Number(pctLimitBranch.commissionValue || 0))
+    }
+    return roleCap
+  }, [isAdminUser, hasPermission, customer])
   const [billingTscPercentage, setBillingTscPercentage] = useState(10)
-  
+
   const [auditLogs, setAuditLogs] = useState<any[]>([])
   const [loadingAudit, setLoadingAudit] = useState(false)
 
@@ -1426,7 +1815,110 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
   const [renewPlanId, setRenewPlanId] = useState("")
   const [renewPackageId, setRenewPackageId] = useState("")
   const [renewReceipt, setRenewReceipt] = useState("")
+  const [renewInvoiceType, setRenewInvoiceType] = useState<"cash" | "credit">("cash")
   const [renewPaymentMethodId, setRenewPaymentMethodId] = useState("")
+  const [nepalPayRenewOpen, setNepalPayRenewOpen] = useState(false)
+  const [nepalPayOrderOpen, setNepalPayOrderOpen] = useState(false)
+  const nepalPayEnabled = useNepalPayEnabled()
+  const [payOrderTarget, setPayOrderTarget] = useState<any | null>(null)
+  const [adjustOrderTarget, setAdjustOrderTarget] = useState<any | null>(null)
+  const [adjustItemName, setAdjustItemName] = useState("")
+  const [adjustItemPrice, setAdjustItemPrice] = useState("")
+  const [adjustItemRef, setAdjustItemRef] = useState<string | null>(null)
+  const [adjustDiscountType, setAdjustDiscountType] = useState<"flat" | "percent">("flat")
+  const [adjustDiscountValue, setAdjustDiscountValue] = useState("")
+  const [adjustDiscountLabel, setAdjustDiscountLabel] = useState("")
+  const [adjustSubmitting, setAdjustSubmitting] = useState(false)
+  const [editingAdjustItemId, setEditingAdjustItemId] = useState<number | null>(null)
+  const [editingAdjustItemName, setEditingAdjustItemName] = useState("")
+  const [editingAdjustItemPrice, setEditingAdjustItemPrice] = useState("")
+  const [fullSettleOrderTarget, setFullSettleOrderTarget] = useState<any | null>(null)
+  const [fullSettleReason, setFullSettleReason] = useState("")
+  const [fullSettleSubmitting, setFullSettleSubmitting] = useState(false)
+  const [approvingOrderId, setApprovingOrderId] = useState<number | null>(null)
+  const [recalculatingOrderId, setRecalculatingOrderId] = useState<number | null>(null)
+  const [syncingBillingOrderId, setSyncingBillingOrderId] = useState<number | null>(null)
+  const [editingDropWire, setEditingDropWire] = useState(false)
+  const [dropWireInput, setDropWireInput] = useState("")
+  const [savingDropWire, setSavingDropWire] = useState(false)
+  const [cancelOrderTarget, setCancelOrderTarget] = useState<any | null>(null)
+  const [cancelReason, setCancelReason] = useState("")
+  const [cancelReleaseInvoiceNo, setCancelReleaseInvoiceNo] = useState(true)
+  const [cancelSubmitting, setCancelSubmitting] = useState(false)
+  const [cancelPreview, setCancelPreview] = useState<any | null>(null)
+  const [cancelDeductionAmount, setCancelDeductionAmount] = useState<string>("0")
+  const [cancelAdjustNextDates, setCancelAdjustNextDates] = useState(true)
+  const [cancelNextStartDate, setCancelNextStartDate] = useState("")
+  const [cancelNextEndDate, setCancelNextEndDate] = useState("")
+  const [adjustDatesOrderTarget, setAdjustDatesOrderTarget] = useState<any | null>(null)
+  const [adjustStartDate, setAdjustStartDate] = useState("")
+  const [adjustEndDate, setAdjustEndDate] = useState("")
+  const [adjustSyncSub, setAdjustSyncSub] = useState(true)
+  const [adjustDatesSaving, setAdjustDatesSaving] = useState(false)
+
+  // Sticky Notes state
+  const [customerNotes, setCustomerNotes] = useState<any[]>([])
+  const [notesLoading, setNotesLoading] = useState(false)
+  const [noteTitle, setNoteTitle] = useState("")
+  const [noteContent, setNoteContent] = useState("")
+  const [noteColor, setNoteColor] = useState<"yellow" | "amber" | "blue" | "green" | "pink" | "purple">("yellow")
+  const [notePinned, setNotePinned] = useState(false)
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null)
+  const [savingNote, setSavingNote] = useState(false)
+
+  const toNepalDateInput = (val: any): string => {
+    if (!val) return ""
+    const d = new Date(val)
+    if (Number.isNaN(d.getTime())) return ""
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kathmandu",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(d)
+    } catch {
+      return d.toISOString().slice(0, 10)
+    }
+  }
+
+  useEffect(() => {
+    if (!cancelOrderTarget?.id) {
+      setCancelPreview(null)
+      setCancelDeductionAmount("0")
+      setCancelAdjustNextDates(true)
+      setCancelNextStartDate("")
+      setCancelNextEndDate("")
+      return
+    }
+    let alive = true
+    apiRequest<any>(`/billing/orders/${cancelOrderTarget.id}/cancel-preview`)
+      .then((res) => {
+        if (!alive) return
+        setCancelPreview(res)
+        setCancelDeductionAmount(String(res?.suggestedDeduction ?? 0))
+        if (res?.nextActiveOrder) {
+          setCancelAdjustNextDates(true)
+          setCancelNextStartDate(toNepalDateInput(res.nextActiveOrder.suggestedStart || res.nextActiveOrder.currentPackageStart))
+          setCancelNextEndDate(toNepalDateInput(res.nextActiveOrder.suggestedEnd || res.nextActiveOrder.currentPackageEnd))
+        } else {
+          setCancelNextStartDate("")
+          setCancelNextEndDate("")
+        }
+      })
+      .catch(() => {
+        if (!alive) return
+        setCancelPreview(null)
+        setCancelDeductionAmount("0")
+        setCancelNextStartDate("")
+        setCancelNextEndDate("")
+      })
+    return () => { alive = false }
+  }, [cancelOrderTarget?.id])
+  const [payOrderMethodId, setPayOrderMethodId] = useState("")
+  const [payOrderReceipt, setPayOrderReceipt] = useState("")
+  const [payOrderLoading, setPayOrderLoading] = useState(false)
+  const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false)
   const [renewFiscalYearId, setRenewFiscalYearId] = useState("")
   const [renewPaymentMethods, setRenewPaymentMethods] = useState<any[]>([])
   const [renewDiscountType, setRenewDiscountType] = useState<"percentage" | "flat">("flat")
@@ -1497,11 +1989,37 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
   const [identityIdNumber, setIdentityIdNumber] = useState("")
   const [identityPanNumber, setIdentityPanNumber] = useState("")
   const [identitySaving, setIdentitySaving] = useState(false)
+  const [editCustomerOpen, setEditCustomerOpen] = useState(false)
+  const [editCustomerSaving, setEditCustomerSaving] = useState(false)
+  const [profileBranchesList, setProfileBranchesList] = useState<Array<{ id: number; name: string; code?: string; parentId?: number | null }>>([])
+  const [editCustomerForm, setEditCustomerForm] = useState({
+    firstName: "",
+    middleName: "",
+    lastName: "",
+    email: "",
+    phoneNumber: "",
+    secondaryPhone: "",
+    address: "",
+    street: "",
+    city: "",
+    district: "",
+    state: "",
+    zipCode: "",
+    idNumber: "",
+    panNumber: "",
+    branchId: "",
+    subBranchId: "",
+  })
 
   useEffect(() => {
     apiRequest<any>("/services/isp", { suppressToast: true }).then((response) => {
       const services = Array.isArray(response) ? response : (response?.data || [])
-      const selected = services.find((item: any) => ["TSHUL", "NEPURIX"].includes(item?.service?.code) && item.isActive && item.isEnabled)
+      const selected = services.find((item: any) => {
+        const category = String(item?.service?.category || "").toUpperCase()
+        const code = String(item?.service?.code || "").toUpperCase()
+        const isAccounting = ["BILLING", "ACCOUNTING"].includes(category) || ["TSHUL", "NEPURIX"].includes(code)
+        return isAccounting && item.isActive && item.isEnabled
+      })
       if (!selected) return
       const code = selected.service.code
       setAccountingProvision({
@@ -1512,9 +2030,14 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
     }).catch(() => undefined)
   }, [])
   const [documentUploadOpen, setDocumentUploadOpen] = useState(false)
-  const [documentType, setDocumentType] = useState("idProof")
+  const [documentType, setDocumentType] = useState("Citizenship")
+  const [customDocumentTag, setCustomDocumentTag] = useState("")
+  const [replaceDocumentId, setReplaceDocumentId] = useState<number | null>(null)
   const [documentFile, setDocumentFile] = useState<File | null>(null)
   const [documentUploading, setDocumentUploading] = useState(false)
+  const [verifyingDocId, setVerifyingDocId] = useState<number | null>(null)
+  const [rejectDialogDoc, setRejectDialogDoc] = useState<any | null>(null)
+  const [rejectReason, setRejectReason] = useState("")
 
   // ========== Radius Login Details ==========
   const [radiusAuthLogs, setRadiusAuthLogs] = useState<any[]>([])
@@ -1536,6 +2059,11 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
   const [radiusPasswordUser, setRadiusPasswordUser] = useState<{ id: number; username: string } | null>(null)
   const [newRadiusPassword, setNewRadiusPassword] = useState("")
   const [radiusPasswordSubmitting, setRadiusPasswordSubmitting] = useState(false)
+  const {
+    statuses: usernameStatuses,
+    checkUsername: checkUsernameAvailability,
+    clearStatus: clearUsernameStatus,
+  } = useUsernameAvailability()
 
   const getFallbackPortalEmail = useCallback((cust: Customer | null) => {
     if (!cust) return ""
@@ -1814,15 +2342,15 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       console.warn("Cannot delete ONT: customer has no associated OLT")
       return false
     }
-    
+
     try {
       console.log(`[OLT_DELETE] Fetching ONT details for serial ${serialNumber} from OLT ${oltId}`)
       const serialCandidates = [...new Set([
-        serialNumber, 
+        serialNumber,
         convertToPonHex(serialNumber),
         normalizeIdentifier(serialNumber),
       ].filter(Boolean))]
-      
+
       let res: any = null
       for (const candidate of serialCandidates) {
         try {
@@ -2045,6 +2573,16 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
     }
   }, [hwProvisionDetails, matchedDeviceForOnt, selectedDiscoveredOnt, findUltimateOltForSplitter, getSplitterPath, splitters, olts, customer, getOntSerialForRegistration])
 
+  const normalizeAutofindOltPort = useCallback((rawInterface: any): string => {
+    const str = String(rawInterface || "").trim()
+    if (!str) return ""
+    const threePart = str.match(/(\d+\/\d+\/\d+)/)
+    if (threePart) return threePart[1]
+    const twoPart = str.match(/(?:GPON|EPON)?\s*(\d+\/\d+)/i)
+    if (twoPart) return `0/${twoPart[1]}`
+    return ""
+  }, [])
+
   const handleSelectDiscoveredOnt = useCallback((ontId: string, customOntList?: any[]) => {
     const list = customOntList || discoveredOnts
     const ont = list.find(o => o.ont_id_details === ontId)
@@ -2053,6 +2591,13 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
     if (!ont) {
       setMatchedDeviceForOnt(null)
       return
+    }
+
+    if (!hwProvisionDetails.useSplitter) {
+      const resolvedPort = normalizeAutofindOltPort(ont.interface || ont.fsp)
+      if (resolvedPort && resolvedPort !== hwProvisionDetails.oltPort) {
+        setHwProvisionDetails(prev => ({ ...prev, oltPort: resolvedPort }))
+      }
     }
 
     const availableDevices = hwDevices.length > 0 ? hwDevices : (customer?.devices || [])
@@ -2155,13 +2700,13 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
     // No match found
     setMatchedDeviceForOnt(null)
     toast.error("No matching device found for selected ONT")
-  }, [hwDevices, customer, hwProvisionDetails.splitterId, splitters, findUltimateOltForSplitter, discoveredOnts, convertToPonHex, hardwareDialogMode, toast])
+  }, [hwDevices, customer, hwProvisionDetails.splitterId, hwProvisionDetails.useSplitter, hwProvisionDetails.oltPort, splitters, findUltimateOltForSplitter, discoveredOnts, convertToPonHex, hardwareDialogMode, normalizeAutofindOltPort, toast])
 
   const handleAutoFindOnt = useCallback(async () => {
     const selectedSplitter = hwProvisionDetails.splitterId ? splitters.find(s => s.id.toString() === hwProvisionDetails.splitterId.toString()) : null
     const ultimateOlt = hwProvisionDetails.splitterId ? findUltimateOltForSplitter(hwProvisionDetails.splitterId) : null
-    const targetOltId = hwProvisionDetails.useSplitter 
-      ? (ultimateOlt?.id?.toString() || hwProvisionDetails.oltId) 
+    const targetOltId = hwProvisionDetails.useSplitter
+      ? (ultimateOlt?.id?.toString() || hwProvisionDetails.oltId)
       : hwProvisionDetails.oltId
 
     if (!targetOltId) {
@@ -2169,40 +2714,24 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       return
     }
 
-    let frame: number, slot: number, port: number
+    let autofindParams: number[] = []
 
-    if (hwProvisionDetails.useSplitter) {
-      if (!hwProvisionDetails.splitterId) {
-        toast.error("Please select a splitter first")
-        return
-      }
-
+    if (hwProvisionDetails.useSplitter && hwProvisionDetails.splitterId) {
       const path = getSplitterPath(hwProvisionDetails.splitterId)
       const boardPortStr = resolveSplitterBoardPort(path)
-
-      if (!boardPortStr) {
-        toast.error("Unable to determine board port from splitter hierarchy. Please ensure the root splitter is connected to an OLT service board.")
-        return
+      if (boardPortStr) {
+        const parts = boardPortStr.split('/').map(Number)
+        if (parts.length === 3 && !parts.some(isNaN)) {
+          autofindParams = parts
+        }
       }
-
-      const parts = boardPortStr.split('/').map(Number)
-      if (parts.length !== 3 || parts.some(isNaN)) {
-        toast.error(`Invalid board port format from splitter: ${boardPortStr}. Expected frame/slot/port.`)
-        return
-      }
-      [frame, slot, port] = parts
-    } else {
-      // Direct OLT mode
-      if (!hwProvisionDetails.oltPort) {
-        toast.error("Please enter the OLT port (frame/slot/port) for direct connection")
-        return
-      }
+    } else if (hwProvisionDetails.oltPort && hwProvisionDetails.oltPort.trim()) {
       const parts = hwProvisionDetails.oltPort.split('/').map(Number)
       if (parts.length !== 3 || parts.some(isNaN)) {
         toast.error("OLT port must be in format frame/slot/port (e.g., 0/0/1)")
         return
       }
-      [frame, slot, port] = parts
+      autofindParams = parts
     }
 
     setIsAutoFinding(true)
@@ -2216,7 +2745,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         method: "POST",
         body: JSON.stringify({
           action: "autofind",
-          params: [frame, slot, port],
+          params: autofindParams,
         }),
         headers: { "Content-Type": "application/json" },
       })
@@ -2224,7 +2753,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       if (response?.success && response.data) {
         setDiscoveredOnts(response.data)
         if (response.data.length === 0) {
-          setAutoFindError("No unconfigured ONTs found on this PON port.")
+          setAutoFindError("No unconfigured ONTs found on this OLT/port.")
         } else if (response.data.length === 1) {
           // If only 1 discovered ONT, automatically match/select it
           handleSelectDiscoveredOnt(response.data[0].ont_id_details, response.data)
@@ -2435,16 +2964,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
     }
 
     try {
-      await apiRequest(`/yeaster/calls/make`, {
-        method: "POST",
-        body: JSON.stringify({
-          extension,
-          caller: extension,
-          callee: phoneNumber,
-          number: phoneNumber,
-          autoanswer: "yes",
-        })
-      })
+      await makeVoipCall({ extension, number: phoneNumber })
       toast.success(`Calling ${phoneNumber}`)
     } catch (error: any) {
       const message = String(error?.message || "")
@@ -2455,12 +2975,15 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
   }
 
   const fetchVoipStatus = useCallback(async () => {
-    const [yeastar, asterisk] = await Promise.all([
-      apiRequest<any>("/services/isp/status/YEASTAR", { suppressToast: true }).catch(() => null),
-      apiRequest<any>("/services/isp/status/ASTERISK", { suppressToast: true }).catch(() => null),
-    ])
-    const statuses = [yeastar?.data, asterisk?.data]
-    setVoipEnabled(statuses.some((status) => status?.enabled === true && status?.configured === true))
+    const voipStatus = await apiRequest<any>("/voip/status", { suppressToast: true }).catch(() => null)
+    const statusData = voipStatus?.data || voipStatus
+    setVoipEnabled(Boolean(
+      voipStatus?.enabled === true ||
+      voipStatus?.connected === true ||
+      statusData?.enabled === true ||
+      statusData?.configured === true ||
+      statusData?.connected === true
+    ))
   }, [])
 
   useEffect(() => {
@@ -2515,6 +3038,92 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
   const params = useParams()
   const router = useRouter()
   const customerId = customerIdProp || (params.id as string)
+
+  const fetchCustomerNotes = useCallback(async () => {
+    if (!customerId) return
+    setNotesLoading(true)
+    try {
+      const res = await apiRequest<any>(`/customer/${customerId}/notes`, { suppressToast: true })
+      setCustomerNotes(Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []))
+    } catch {
+      setCustomerNotes([])
+    } finally {
+      setNotesLoading(false)
+    }
+  }, [customerId])
+
+  useEffect(() => {
+    fetchCustomerNotes()
+  }, [fetchCustomerNotes])
+
+  const handleSaveCustomerNote = async () => {
+    if (!noteContent.trim() || !customerId) return
+    try {
+      setSavingNote(true)
+      if (editingNoteId) {
+        await apiRequest(`/customer/${customerId}/notes/${editingNoteId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            title: noteTitle.trim() || null,
+            content: noteContent.trim(),
+            color: noteColor,
+            isPinned: notePinned,
+          }),
+        })
+        toast.success("Sticky note updated")
+      } else {
+        await apiRequest(`/customer/${customerId}/notes`, {
+          method: "POST",
+          body: JSON.stringify({
+            title: noteTitle.trim() || null,
+            content: noteContent.trim(),
+            color: noteColor,
+            isPinned: notePinned,
+          }),
+        })
+        toast.success("Sticky note added")
+      }
+      setNoteTitle("")
+      setNoteContent("")
+      setNoteColor("yellow")
+      setNotePinned(false)
+      setEditingNoteId(null)
+      await fetchCustomerNotes()
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save sticky note")
+    } finally {
+      setSavingNote(false)
+    }
+  }
+
+  const handleToggleCustomerNotePin = async (note: any) => {
+    try {
+      await apiRequest(`/customer/${customerId}/notes/${note.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ isPinned: !note.isPinned }),
+      })
+      await fetchCustomerNotes()
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update pin")
+    }
+  }
+
+  const handleDeleteCustomerNote = async (noteId: number) => {
+    try {
+      await apiRequest(`/customer/${customerId}/notes/${noteId}`, { method: "DELETE" })
+      toast.success("Sticky note removed")
+      if (editingNoteId === noteId) {
+        setEditingNoteId(null)
+        setNoteTitle("")
+        setNoteContent("")
+        setNoteColor("yellow")
+        setNotePinned(false)
+      }
+      await fetchCustomerNotes()
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete sticky note")
+    }
+  }
 
   const [networkSettings, setNetworkSettings] = useState({
     dnd: false,
@@ -2619,7 +3228,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         body: JSON.stringify({ username, macAddress: normalizedMac, bind })
       })
       toast.success(response?.message || `MAC bound to ${username}`)
-      await fetchRadiusAuthLogs()
+      await Promise.all([fetchRadiusAuthLogs(), fetchCustomerData()])
     } catch (error: any) {
       toast.error(error?.message || `Failed to ${bind ? "bind" : "unbind"} MAC in RADIUS`)
     } finally {
@@ -2718,13 +3327,21 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       toast.error("Please enter a portal username or email address");
       return;
     }
+    if (usernameStatuses.portal?.checking) {
+      toast.error("Checking portal username availability, please wait");
+      return;
+    }
+    if (usernameStatuses.portal?.available === false) {
+      toast.error(usernameStatuses.portal.message || "Username already exists");
+      return;
+    }
     setPortalPasswordSubmitting(true);
     try {
       await apiRequest(`/customer/${customerId}/portal-password`, {
         method: "PUT",
-        body: JSON.stringify({ 
-          email: newPortalEmail.trim(), 
-          newPassword: newPortalPassword.trim() || undefined 
+        body: JSON.stringify({
+          email: newPortalEmail.trim(),
+          newPassword: newPortalPassword.trim() || undefined
         })
       });
       toast.success(isEditing ? "Portal credentials updated successfully" : "Portal account created successfully");
@@ -2757,8 +3374,8 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         body: JSON.stringify({ newPassword: newRadiusPassword })
       })
       toast.success(response?.data?.radiusUpdated === false
-          ? "Local password updated. Radius update failed or is unavailable."
-          : "Radius / PPPoE password updated successfully")
+        ? "Local password updated. Radius update failed or is unavailable."
+        : "Radius / PPPoE password updated successfully")
       setRadiusPasswordOpen(false)
       setRadiusPasswordUser(null)
       setNewRadiusPassword("")
@@ -2802,7 +3419,10 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
   }
 
   useEffect(() => {
-    if (activeTab === "radius" && customerId) {
+    if (!customerId) return
+    if (activeTab === "overview") {
+      fetchActiveSessions()
+    } else if (activeTab === "radius") {
       fetchRadiusAuthLogs()
       fetchActiveSessions()
     }
@@ -2816,10 +3436,21 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
           setPackages(data)
           if (data.length > 0 && customer) {
             const current = data.find(pkg => String(pkg.id) === String(customer.subscribedPkgId))
+            const rawUpgradePlanIds = (current as any)?.packagePlanDetails?.upgradePlanIds
+            const upgradePlanIds: number[] = Array.isArray(rawUpgradePlanIds)
+              ? rawUpgradePlanIds.map(Number).filter((id: number) => id > 0 && id !== current?.planId)
+              : []
+            const upgradedCandidates = customer.isRechargeable && upgradePlanIds.length > 0
+              ? data.filter(pkg => upgradePlanIds.includes(Number(pkg.planId)))
+              : []
+            const durNorm = String(current?.packageDuration || "").trim().toLowerCase()
+            const renewTarget = upgradedCandidates.length > 0
+              ? (upgradedCandidates.find(pkg => String(pkg.packageDuration || "").trim().toLowerCase() === durNorm) || upgradedCandidates[0])
+              : current
             setSelectedPackage(current ? String(current.id) : "")
             setSelectedPlanName(current?.packagePlanDetails?.planName || "")
-            setRenewPlanId(current ? String(current.planId) : "")
-            setRenewPackageId(current ? String(current.id) : "")
+            setRenewPlanId(renewTarget ? String(renewTarget.planId) : "")
+            setRenewPackageId(renewTarget ? String(renewTarget.id) : "")
           }
         }
       } catch (error) {
@@ -2831,6 +3462,24 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
 
   useEffect(() => {
     if (!renewPackageOpen) return
+    if (!canChangePackage && packages.length > 0 && customer) {
+      const current = packages.find(pkg => String(pkg.id) === String(customer.subscribedPkgId))
+      const rawUpgradePlanIds = (current as any)?.packagePlanDetails?.upgradePlanIds
+      const upgradePlanIds: number[] = Array.isArray(rawUpgradePlanIds)
+        ? rawUpgradePlanIds.map(Number).filter((id: number) => id > 0 && id !== current?.planId)
+        : []
+      const upgradedCandidates = customer.isRechargeable && upgradePlanIds.length > 0
+        ? packages.filter(pkg => upgradePlanIds.includes(Number(pkg.planId)))
+        : []
+      const durNorm = String(current?.packageDuration || "").trim().toLowerCase()
+      const renewTarget = upgradedCandidates.length > 0
+        ? (upgradedCandidates.find(pkg => String(pkg.packageDuration || "").trim().toLowerCase() === durNorm) || upgradedCandidates[0])
+        : current
+      if (renewTarget) {
+        setRenewPlanId(String(renewTarget.planId))
+        setRenewPackageId(String(renewTarget.id))
+      }
+    }
     Promise.all([
       apiRequest<any[]>("/billing/fiscal-years"),
       apiRequest<any[]>("/billing/payment-methods?enabled=true")
@@ -2845,76 +3494,86 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
   }, [renewPackageOpen])
 
   useEffect(() => {
-    if (customer?.customerUniqueId) {
-      const fetchTshul = async () => {
-        setLoadingTshul(true)
-        try {
-          const res = await apiRequest(`/services/tshul/customers/${customer.customerUniqueId}`)
-          if (res.configured === false) {
-            setTshulDetails(null)
-            setTshulMessage(res.message || "TSHUL service is not configured.")
-          } else if (res.success) {
-            setTshulDetails(res.data)
-            setTshulMessage("")
-          }
-        } catch (error: any) {
-          setTshulDetails(null)
-          setTshulMessage(error.message || "TSHUL service is not configured.")
-        } finally {
-          setLoadingTshul(false)
-        }
-      }
-      fetchTshul()
+    if (!customer?.customerUniqueId || enabledIspServices === null) return
+    if (!enabledIspServices.has("TSHUL") || !canReadServices) {
+      setTshulDetails(null)
+      setTshulMessage(!enabledIspServices.has("TSHUL") ? "TSHUL service is not enabled." : "Insufficient permission to view TSHUL details.")
+      setLoadingTshul(false)
+      return
     }
-  }, [customer?.customerUniqueId])
+    const fetchTshul = async () => {
+      setLoadingTshul(true)
+      try {
+        const res = await apiRequest(`/services/tshul/customers/${customer.customerUniqueId}`, { suppressToast: true })
+        if (res.configured === false) {
+          setTshulDetails(null)
+          setTshulMessage(res.message || "TSHUL service is not configured.")
+        } else if (res.success) {
+          setTshulDetails(res.data)
+          setTshulMessage("")
+        }
+      } catch (error: any) {
+        setTshulDetails(null)
+        setTshulMessage(error.message || "TSHUL service is not configured.")
+      } finally {
+        setLoadingTshul(false)
+      }
+    }
+    fetchTshul()
+  }, [customer?.customerUniqueId, enabledIspServices, canReadServices])
 
   useEffect(() => {
-    if (customer) {
-      const linkedUsername = getLinkedNettvUsername(customer)
-      const nettvIsProvisioned = Boolean(customer.subscribedApps?.some((app) => {
-        const serviceCode = String(app.service?.code || "").toUpperCase()
-        const serviceName = String(app.service?.name || "").toUpperCase()
-        return serviceCode === "NETTV" || serviceName.includes("NETTV")
-      }))
-
-      if (!nettvIsProvisioned) {
-        setNettvDetails(null)
-        setNettvMessage("NetTV is not provisioned for this customer.")
-        setLoadingNettv(false)
-        return
-      }
-      if (!linkedUsername) {
-        setNettvDetails(null)
-        setNettvMessage("NetTV is marked provisioned but no subscriber username is linked. Reprovision NetTV to link it.")
-        setLoadingNettv(false)
-        return
-      }
-
-      const fetchNettv = async () => {
-        setLoadingNettv(true)
-        try {
-          const res = await apiRequest(`/services/nettv/subscribers/${encodeURIComponent(linkedUsername)}`)
-          if (res.configured === false) {
-            setNettvDetails(null)
-            setNettvMessage(res.message || "NetTV service is not configured.")
-          } else if (res.success) {
-            setNettvDetails(res.data)
-            setNettvMessage("")
-            const ordersResponse = await ServicesAPI.getNetTVOrders(1, 100, linkedUsername).catch(() => null)
-            setNettvOrders(unwrapCustomerNettvList(ordersResponse?.data))
-          }
-        } catch (error: any) {
-          setNettvDetails(null)
-          setNettvMessage(error.message || "NetTV service is not configured.")
-        } finally {
-          setLoadingNettv(false)
-        }
-      }
-      fetchNettv()
+    if (!customer || enabledIspServices === null) return
+    if (!enabledIspServices.has("NETTV") || !canReadServices) {
+      setNettvDetails(null)
+      setNettvMessage(!enabledIspServices.has("NETTV") ? "NetTV service is not enabled." : "Insufficient permission to view NetTV details.")
+      setLoadingNettv(false)
+      return
     }
-  }, [customer])
+    const linkedUsername = getLinkedNettvUsername(customer)
+    const nettvIsProvisioned = Boolean(customer.subscribedApps?.some((app) => {
+      const serviceCode = String(app.service?.code || "").toUpperCase()
+      const serviceName = String(app.service?.name || "").toUpperCase()
+      return serviceCode === "NETTV" || serviceName.includes("NETTV")
+    }))
 
-    const toggleSetting = (setting: keyof typeof networkSettings) => {
+    if (!nettvIsProvisioned) {
+      setNettvDetails(null)
+      setNettvMessage("NetTV is not provisioned for this customer.")
+      setLoadingNettv(false)
+      return
+    }
+    if (!linkedUsername) {
+      setNettvDetails(null)
+      setNettvMessage("NetTV is marked provisioned but no subscriber username is linked. Reprovision NetTV to link it.")
+      setLoadingNettv(false)
+      return
+    }
+
+    const fetchNettv = async () => {
+      setLoadingNettv(true)
+      try {
+        const res = await apiRequest(`/services/nettv/subscribers/${encodeURIComponent(linkedUsername)}`, { suppressToast: true })
+        if (res.configured === false) {
+          setNettvDetails(null)
+          setNettvMessage(res.message || "NetTV service is not configured.")
+        } else if (res.success) {
+          setNettvDetails(res.data)
+          setNettvMessage("")
+          const ordersResponse = await ServicesAPI.getNetTVOrders(1, 100, linkedUsername).catch(() => null)
+          setNettvOrders(unwrapCustomerNettvList(ordersResponse?.data))
+        }
+      } catch (error: any) {
+        setNettvDetails(null)
+        setNettvMessage(error.message || "NetTV service is not configured.")
+      } finally {
+        setLoadingNettv(false)
+      }
+    }
+    fetchNettv()
+  }, [customer, enabledIspServices, canReadServices])
+
+  const toggleSetting = (setting: keyof typeof networkSettings) => {
     setNetworkSettings((prev) => ({ ...prev, [setting]: !prev[setting] }))
     toast.success(`${setting} has been ${!networkSettings[setting] ? "enabled" : "disabled"}.`)
   }
@@ -2949,6 +3608,14 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
   const handleChangeUsername = async () => {
     if (!newUsername.trim() || !selectedConnectionUser) {
       toast.error("Please fill all required fields")
+      return
+    }
+    if (usernameStatuses.changeUsername?.checking) {
+      toast.error("Checking username availability, please wait")
+      return
+    }
+    if (usernameStatuses.changeUsername?.available === false) {
+      toast.error(usernameStatuses.changeUsername.message || "Username already exists")
       return
     }
 
@@ -3052,32 +3719,77 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
     const pkg = packages.find(item => String(item.id) === renewPackageId && String(item.planId) === renewPlanId)
     if (!pkg) return toast.error("Select a plan and period")
     if (!renewFiscalYearId) return toast.error("No active fiscal year is available")
-    if (!renewPaymentMethodId) return toast.error("Select a payment method")
+
+    if (!canChangePackage && customer) {
+      const current = packages.find(item => String(item.id) === String(customer.subscribedPkgId)) || customer.subscribedPkg
+      const currentPlanId = Number((current as any)?.planId || 0)
+      const rawUpgradePlanIds = (current as any)?.packagePlanDetails?.upgradePlanIds
+      const allowedUpgradeIds: number[] = customer.isRechargeable && Array.isArray(rawUpgradePlanIds)
+        ? rawUpgradePlanIds.map(Number).filter((id: number) => id > 0)
+        : []
+      if (currentPlanId > 0 && Number(pkg.planId) !== currentPlanId && !allowedUpgradeIds.includes(Number(pkg.planId))) {
+        return toast.error("Your role does not have permission to change internet plans during renewal.")
+      }
+    }
+
+    const baseAmount = customer?.isFree ? 0 : customer?.isRechargeable
+      ? (pkg.renewAmountWithTax ?? pkg.price)
+      : (pkg.initialTotalWithTax ?? pkg.price)
+
+    const parsedDiscount = parseFloat(renewDiscountValue)
+    let discountAmount = 0
+    if (!customer?.isFree && !isNaN(parsedDiscount) && parsedDiscount > 0) {
+      if (renewDiscountType === "percentage") {
+        discountAmount = Math.round((baseAmount * Math.min(100, parsedDiscount)) / 100 * 100) / 100
+      } else {
+        discountAmount = Math.min(baseAmount, Math.round(parsedDiscount * 100) / 100)
+      }
+    }
+
+    if (!customer?.isFree && discountAmount > 0 && baseAmount > 0) {
+      const effectivePct = Math.round((discountAmount / baseAmount) * 10000) / 100
+      if (effectivePct > maxAllowedDiscountPct) {
+        return toast.error(
+          maxAllowedDiscountPct <= 0
+            ? "Your role does not have permission to apply discounts."
+            : `Discount of ${effectivePct}% exceeds your allowed limit (${Math.floor(maxAllowedDiscountPct)}%).`
+        )
+      }
+    }
+
+    const finalAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100)
+    const isZeroCharge = Boolean(customer?.isFree) || (baseAmount > 0 && finalAmount === 0)
+    const isBranchInvoiceRequired = (() => {
+      const nodes = [
+        (customer as any)?.subBranch,
+        (customer as any)?.subBranch?.parent,
+        (customer as any)?.subBranch?.parent?.parent,
+        (customer as any)?.branch,
+        (customer as any)?.branch?.parent,
+        (customer as any)?.branch?.parent?.parent,
+      ].filter(Boolean)
+      if (nodes.length === 0) return false
+      return nodes.some((n: any) => n.invoiceNumberRequired !== false || n.receiptRequired === true)
+    })()
+
+    if (renewInvoiceType === "cash" && !isZeroCharge && !renewPaymentMethodId) {
+      return toast.error("Select a payment method")
+    }
+    if (renewInvoiceType === "cash" && !isZeroCharge && isBranchInvoiceRequired && !renewReceipt.trim()) {
+      return toast.error("Receipt / Invoice number is required for this branch")
+    }
     try {
       setRenewLoading(true)
-      const baseAmount = customer?.isFree ? 0 : customer?.isRechargeable
-        ? (pkg.renewAmountWithTax ?? pkg.price)
-        : (pkg.initialTotalWithTax ?? pkg.price)
-
-      const parsedDiscount = parseFloat(renewDiscountValue)
-      let discountAmount = 0
-      if (!customer?.isFree && !isNaN(parsedDiscount) && parsedDiscount > 0) {
-        if (renewDiscountType === "percentage") {
-          discountAmount = Math.round((baseAmount * Math.min(100, parsedDiscount)) / 100 * 100) / 100
-        } else {
-          discountAmount = Math.min(baseAmount, Math.round(parsedDiscount * 100) / 100)
-        }
-      }
-      const finalAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100)
 
       await apiRequest("/billing/renew", {
         method: 'POST',
         body: JSON.stringify({
           customerId: Number(customerId),
           packageId: pkg.id,
-          invoiceId: renewReceipt.trim(),
+          invoiceType: renewInvoiceType,
+          invoiceId: renewInvoiceType === "cash" && !isZeroCharge ? renewReceipt.trim() : "",
           fiscalYearId: Number(renewFiscalYearId),
-          paymentMethodId: Number(renewPaymentMethodId),
+          paymentMethodId: renewInvoiceType === "cash" && !isZeroCharge ? Number(renewPaymentMethodId) : undefined,
           amount: finalAmount,
           discountType: renewDiscountType,
           discountValue: parsedDiscount > 0 ? parsedDiscount : 0,
@@ -3153,19 +3865,124 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
     }
   }
 
+  const openEditCustomerDialog = async () => {
+    if (!customer) return
+    const orgId = String(
+      (customer as any).subBranch?.parent?.id ||
+      (customer as any).subBranch?.parentId ||
+      (customer as any).branch?.parent?.id ||
+      (customer as any).branch?.parentId ||
+      customer.branchId ||
+      ""
+    )
+    const subId = String(
+      customer.subBranchId ||
+      ((customer as any).branch?.parentId ? customer.branchId : "") ||
+      ""
+    )
+    setEditCustomerForm({
+      firstName: customer.firstName || "",
+      middleName: customer.middleName || "",
+      lastName: customer.lastName || "",
+      email: customer.email || "",
+      phoneNumber: customer.phoneNumber || "",
+      secondaryPhone: customer.secondaryPhone || "",
+      address: customer.fullAddress || customer.address || "",
+      street: customer.street || "",
+      city: (customer as any).city || "",
+      district: customer.district || "",
+      state: customer.state || "",
+      zipCode: (customer as any).zipCode || "",
+      idNumber: customer.idNumber || "",
+      panNumber: customer.panNo || "",
+      branchId: orgId,
+      subBranchId: subId,
+    })
+    setEditCustomerOpen(true)
+    if (profileBranchesList.length === 0) {
+      try {
+        const res = await apiRequest<any>("/branch", { suppressToast: true })
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : [])
+        setProfileBranchesList(list)
+      } catch {
+        toast.error("Failed to load organizations and branches")
+      }
+    }
+  }
+
+  const handleEditCustomerSave = async () => {
+    if (!customer) return
+    if (editCustomerForm.panNumber.trim() && !/^\d{9}$/.test(editCustomerForm.panNumber.trim())) {
+      toast.error("PAN number must contain exactly 9 digits")
+      return
+    }
+    try {
+      setEditCustomerSaving(true)
+      await apiRequest(`/customer/${customerId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: editCustomerForm.firstName.trim(),
+          middleName: editCustomerForm.middleName.trim(),
+          lastName: editCustomerForm.lastName.trim(),
+          email: editCustomerForm.email.trim(),
+          phoneNumber: editCustomerForm.phoneNumber.trim(),
+          secondaryPhone: editCustomerForm.secondaryPhone.trim(),
+          address: editCustomerForm.address.trim() || undefined,
+          street: editCustomerForm.street.trim(),
+          city: editCustomerForm.city.trim(),
+          district: editCustomerForm.district.trim(),
+          state: editCustomerForm.state.trim(),
+          zipCode: editCustomerForm.zipCode.trim(),
+          idNumber: editCustomerForm.idNumber.trim() || undefined,
+          panNumber: editCustomerForm.panNumber.trim(),
+          branchId: editCustomerForm.branchId ? Number(editCustomerForm.branchId) : null,
+          subBranchId: editCustomerForm.subBranchId ? Number(editCustomerForm.subBranchId) : null,
+        }),
+      })
+      toast.success("Customer details updated successfully")
+      setEditCustomerOpen(false)
+      await fetchCustomerData()
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to update customer details")
+    } finally {
+      setEditCustomerSaving(false)
+    }
+  }
+
   const handleDocumentUpload = async () => {
     if (!documentFile) {
       toast.error("Select a document to upload")
       return
     }
+    const isCustom = documentType === "custom"
+    const resolvedTag = isCustom ? customDocumentTag.trim() : documentType
+    if (!resolvedTag) {
+      toast.error("Please enter a document tag name")
+      return
+    }
+    const standardFields = new Set(["idProof", "addressProof", "photo"])
+    const fieldName = standardFields.has(documentType) ? documentType : "otherDocuments"
+    const tagLabels: Record<string, string> = {
+      idProof: "ID Proof",
+      addressProof: "Address Proof",
+      photo: "Customer Photo",
+    }
     try {
       setDocumentUploading(true)
       const formData = new FormData()
-      formData.append(documentType, documentFile)
+      formData.append(fieldName, documentFile)
+      formData.append("documentTag", tagLabels[documentType] || resolvedTag)
+      formData.append("documentType", documentType)
+      if (replaceDocumentId) {
+        formData.append("replaceDocumentId", String(replaceDocumentId))
+      }
       await apiRequest(`/customer/${customerId}/documents`, { method: "POST", body: formData })
-      toast.success("Document uploaded successfully")
+      toast.success(replaceDocumentId ? "Document re-uploaded successfully" : "Document uploaded successfully")
       setDocumentUploadOpen(false)
       setDocumentFile(null)
+      setReplaceDocumentId(null)
+      setCustomDocumentTag("")
       await fetchCustomerData()
     } catch (error: any) {
       toast.error(error.message || "Failed to upload document")
@@ -3174,9 +3991,56 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
     }
   }
 
+  const isAdminOrGlobalDocVerifier = useMemo(() => {
+    const rawRole = typeof user?.role === "string" ? user.role : (user?.role?.name || "")
+    const clean = String(rawRole || "").trim().toLowerCase()
+    return [
+      "administrator",
+      "admin",
+      "super admin",
+      "superadmin",
+      "super_admin",
+      "isp_admin",
+      "isp admin",
+      "system admin",
+      "system administrator",
+      "global admin",
+      "global_admin",
+      "global support",
+      "global_support",
+      "global manager",
+    ].includes(clean) || clean.startsWith("global ") || clean.startsWith("global_")
+  }, [user])
+
+  const handleVerifyDocument = async (docId: number, status: "APPROVED" | "REJECTED", reason?: string) => {
+    try {
+      setVerifyingDocId(docId)
+      await apiRequest(`/customer/${customerId}/documents/${docId}/verify`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, rejectionReason: reason }),
+      })
+      toast.success(`Document ${status === "APPROVED" ? "approved" : "rejected"}`)
+      setRejectDialogDoc(null)
+      setRejectReason("")
+      await fetchCustomerData()
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to update verification status")
+    } finally {
+      setVerifyingDocId(null)
+    }
+  }
+
   const handleReprovisionRadiusSubmit = async () => {
-    if (!reprovisionPkgId || !reprovisionUsername || !reprovisionPassword) {
+    if (!reprovisionPkgId || !reprovisionUsername.trim() || !reprovisionPassword) {
       toast.error("Package, username, and password are required")
+      return
+    }
+    if (usernameStatuses.reprovision?.checking) {
+      toast.error("Checking username availability, please wait")
+      return
+    }
+    if (usernameStatuses.reprovision?.available === false) {
+      toast.error(usernameStatuses.reprovision.message || "Username already exists")
       return
     }
     try {
@@ -3185,7 +4049,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         method: "POST",
         body: JSON.stringify({
           subscribedPkgId: Number(reprovisionPkgId),
-          username: reprovisionUsername,
+          username: reprovisionUsername.trim(),
           password: reprovisionPassword
         })
       })
@@ -3335,7 +4199,8 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
 
   const getMatchingInventoryItem = (device: any) => {
     if (!customer?.inventoryItems) return null
-    return customer.inventoryItems.find((item: any) => 
+    return customer.inventoryItems.find((item: any) =>
+      (device.inventoryItemId && Number(item.id) === Number(device.inventoryItemId)) ||
       (device.serialNumber && item.serialNumber === device.serialNumber) ||
       (device.macAddress && item.macAddress === device.macAddress)
     ) || null
@@ -3378,7 +4243,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       setDeleteDeviceOpen(false)
     }
   }
-  
+
   const formatDate = (dateString: string) => {
     const date = new Date(dateString)
     return date.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -3542,7 +4407,19 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         <div className="flex flex-col items-center gap-2">
           <AlertCircle className="h-8 w-8 text-destructive" />
           <p className="text-sm text-muted-foreground">{error || "Customer not found"}</p>
-          <Button variant="outline" size="sm" onClick={() => router.push('/customers')} className="mt-2">Back to Customers</Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const saved = typeof window !== "undefined" ? sessionStorage.getItem("customers_return_url") : null
+              if (saved) router.push(saved)
+              else if (typeof window !== "undefined" && window.history.length > 1) router.back()
+              else router.push("/customers/all")
+            }}
+            className="mt-2"
+          >
+            Back to Customers
+          </Button>
         </div>
       </div>
     )
@@ -3582,23 +4459,73 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
     )
   }
 
-  const invoiceAmount = customer.orders.reduce((sum, order) => sum + order.totalAmount, 0)
-  const totalPaid = customer.orders.filter(order => order.isPaid).reduce((sum, order) => sum + order.totalAmount, 0)
+  const activeOrders = customer.orders.filter(order => !(order.isCancelled || !order.isActive || String(order.paymentId || "").toUpperCase() === "CANCELLED"))
+  const invoiceAmount = activeOrders.reduce((sum, order) => sum + order.totalAmount, 0)
+  const totalPaid = activeOrders.filter(order => order.isPaid).reduce((sum, order) => sum + order.totalAmount, 0)
   const dueAmount = invoiceAmount - totalPaid
-  const latestOrder = customer.orders.length > 0
-    ? [...customer.orders].sort((a, b) => new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime())[0]
+  const latestOrder = activeOrders.length > 0
+    ? [...activeOrders].sort((a, b) => new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime())[0]
     : null
-  const billingPackageItems = latestOrder?.packageItems?.length
-    ? latestOrder.packageItems.map((item) => ({
+  const isTaxDetailLine = (name?: string | null) => {
+    const cleaned = String(name || "").trim().toLowerCase()
+    return cleaned === "taxes & vat" || cleaned === "tax & vat" || cleaned === "vat" || cleaned === "tax" || cleaned === "taxes" || /^taxes\s*&\s*vat/i.test(cleaned)
+  }
+  const isCancelAuditLine = (item: any) => {
+    return String(item?.referenceId || "").trim().toUpperCase() === "CANCELLED" || /^cancelled:/i.test(String(item?.itemName || "").trim())
+  }
+  const latestOrderNonTaxItems = (latestOrder?.items || []).filter((item) => !isTaxDetailLine(item.itemName) && !isCancelAuditLine(item))
+  const latestConfiguredRefs = new Set((latestOrder?.packageItems || []).filter(i => i.referenceId).map(i => String(i.referenceId).trim().toUpperCase()))
+  const isLatestOrderLegacySummary =
+    latestOrderNonTaxItems.length === 1 &&
+    Boolean(latestOrder?.packageItems?.length) &&
+    !(latestOrderNonTaxItems[0].referenceId && latestConfiguredRefs.has(String(latestOrderNonTaxItems[0].referenceId).trim().toUpperCase())) &&
+    (
+      (latestOrder?.packagePrice?.referenceId && String(latestOrderNonTaxItems[0].referenceId || "").trim().toUpperCase() === String(latestOrder.packagePrice.referenceId).trim().toUpperCase()) ||
+      (latestOrder?.packagePrice?.packageName && String(latestOrderNonTaxItems[0].itemName || "").trim().toLowerCase() === String(latestOrder.packagePrice.packageName).trim().toLowerCase())
+    )
+  const nonRecurringRefs = new Set(
+    customer.isRechargeable
+      ? (latestOrder?.packageItems || [])
+        .filter((i: any) => i?.isRenewal === false && i?.referenceId)
+        .map((i: any) => String(i.referenceId).trim().toUpperCase())
+      : []
+  )
+  const nonRecurringNames = new Set(
+    customer.isRechargeable
+      ? (latestOrder?.packageItems || [])
+        .filter((i: any) => i?.isRenewal === false && i?.name)
+        .map((i: any) => String(i.name).trim().toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim())
+      : []
+  )
+  const isNonRecurringChargeRow = (item: { itemName?: string | null; name?: string | null; referenceId?: string | null }) => {
+    if (!customer.isRechargeable) return false
+    const refKey = item.referenceId ? String(item.referenceId).trim().toUpperCase() : ""
+    const rawName = String(item.itemName ?? item.name ?? "").trim().toLowerCase()
+    const baseName = rawName.replace(/\s*\([^)]*\)\s*$/, "").trim()
+    return (
+      (refKey && nonRecurringRefs.has(refKey)) ||
+      (baseName && nonRecurringNames.has(baseName))
+    )
+  }
+  const filteredBillingOrderItems = customer.isRechargeable
+    ? latestOrderNonTaxItems.filter((item) => !isNonRecurringChargeRow(item))
+    : latestOrderNonTaxItems
+  const filteredPackageItems = customer.isRechargeable
+    ? (latestOrder?.packageItems || []).filter((item: any) => item?.isRenewal !== false)
+    : (latestOrder?.packageItems || [])
+  const billingPackageItems = filteredBillingOrderItems.length > 0 && !isLatestOrderLegacySummary
+    ? filteredBillingOrderItems.map((item) => ({
+      name: item.itemName,
+      referenceId: item.referenceId || "N/A",
+      amount: Number(item.itemPrice || 0),
+    }))
+    : filteredPackageItems.length
+      ? filteredPackageItems.map((item) => ({
         name: item.name || "Package item",
         referenceId: item.referenceId || "N/A",
-        amount: Number(latestOrder.totalAmount) === 0 ? 0 : Number(item.amount || 0),
+        amount: Number(latestOrder?.totalAmount || 0) === 0 ? 0 : Number(item.amount || 0),
       }))
-    : (latestOrder?.items || []).map((item) => ({
-        name: item.itemName,
-        referenceId: item.referenceId || "N/A",
-        amount: Number(item.itemPrice || 0),
-      }))
+      : []
   const latestSubscription = customer.customerSubscriptions.length > 0 ? customer.customerSubscriptions[0] : null
 
   const getDaysUntilExpiry = () => {
@@ -3657,7 +4584,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       />
 
       <Dialog open={provisionServicesOpen} onOpenChange={setProvisionServicesOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-lg">
+        <DialogContent className="w-[95vw] sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Activate / Provision Services</DialogTitle>
             <DialogDescription>
@@ -3694,7 +4621,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       </Dialog>
 
       <Dialog open={identityOpen} onOpenChange={setIdentityOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-md">
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Update Customer ID and PAN</DialogTitle>
             <DialogDescription>Identity is required for customer activation; PAN is required for Account Billing.</DialogDescription>
@@ -3710,19 +4637,199 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         </DialogContent>
       </Dialog>
 
-      <Dialog open={documentUploadOpen} onOpenChange={setDocumentUploadOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-md">
-          <DialogHeader><DialogTitle>Upload Customer Document</DialogTitle><DialogDescription>Upload an image, PDF, Word document, or other supported customer record.</DialogDescription></DialogHeader>
+      <Dialog open={editCustomerOpen} onOpenChange={setEditCustomerOpen}>
+        <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Customer Details</DialogTitle>
+            <DialogDescription>Update customer contact details, address, identity, and organization/branch assignment.</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-3">
+            <div className="space-y-1.5">
+              <Label>Organization</Label>
+              <Select
+                value={editCustomerForm.branchId || "none"}
+                onValueChange={(value) =>
+                  setEditCustomerForm((prev) => ({
+                    ...prev,
+                    branchId: value === "none" ? "" : value,
+                    subBranchId: "",
+                  }))
+                }
+              >
+                <SelectTrigger><SelectValue placeholder="Select organization" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Unassigned</SelectItem>
+                  {profileBranchesList
+                    .filter((b) => !b.parentId)
+                    .map((org) => (
+                      <SelectItem key={String(org.id)} value={String(org.id)}>
+                        {org.name}{org.code ? ` (${org.code})` : ""}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Branch / Sub-branch</Label>
+              <Select
+                value={editCustomerForm.subBranchId || "none"}
+                onValueChange={(value) =>
+                  setEditCustomerForm((prev) => ({
+                    ...prev,
+                    subBranchId: value === "none" ? "" : value,
+                  }))
+                }
+              >
+                <SelectTrigger><SelectValue placeholder="Select branch (optional)" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None / Direct under Organization</SelectItem>
+                  {profileBranchesList
+                    .filter((b) => Boolean(b.parentId) && (!editCustomerForm.branchId || String(b.parentId) === editCustomerForm.branchId))
+                    .map((br) => (
+                      <SelectItem key={String(br.id)} value={String(br.id)}>
+                        {br.name}{br.code ? ` (${br.code})` : ""}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>First Name</Label>
+              <Input value={editCustomerForm.firstName} onChange={(e) => setEditCustomerForm((p) => ({ ...p, firstName: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Middle Name</Label>
+              <Input value={editCustomerForm.middleName} onChange={(e) => setEditCustomerForm((p) => ({ ...p, middleName: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Last Name</Label>
+              <Input value={editCustomerForm.lastName} onChange={(e) => setEditCustomerForm((p) => ({ ...p, lastName: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Email</Label>
+              <Input value={editCustomerForm.email} onChange={(e) => setEditCustomerForm((p) => ({ ...p, email: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Phone Number</Label>
+              <Input value={editCustomerForm.phoneNumber} onChange={(e) => setEditCustomerForm((p) => ({ ...p, phoneNumber: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Secondary Phone</Label>
+              <Input value={editCustomerForm.secondaryPhone} onChange={(e) => setEditCustomerForm((p) => ({ ...p, secondaryPhone: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Full Address</Label>
+              <Input value={editCustomerForm.address} onChange={(e) => setEditCustomerForm((p) => ({ ...p, address: e.target.value }))} placeholder="House no, Tole, Street, City" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Street / Tole</Label>
+              <Input value={editCustomerForm.street} onChange={(e) => setEditCustomerForm((p) => ({ ...p, street: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>City / Municipality</Label>
+              <Input value={editCustomerForm.city} onChange={(e) => setEditCustomerForm((p) => ({ ...p, city: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>District</Label>
+              <Input value={editCustomerForm.district} onChange={(e) => setEditCustomerForm((p) => ({ ...p, district: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>State / Province</Label>
+              <Input value={editCustomerForm.state} onChange={(e) => setEditCustomerForm((p) => ({ ...p, state: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>ID Number</Label>
+              <Input value={editCustomerForm.idNumber} onChange={(e) => setEditCustomerForm((p) => ({ ...p, idNumber: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>PAN Number</Label>
+              <Input inputMode="numeric" maxLength={9} value={editCustomerForm.panNumber} onChange={(e) => setEditCustomerForm((p) => ({ ...p, panNumber: e.target.value.replace(/\D/g, "") }))} placeholder="9-digit PAN" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setEditCustomerOpen(false)}>Cancel</Button>
+            <Button type="button" onClick={handleEditCustomerSave} disabled={editCustomerSaving}>
+              {editCustomerSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={documentUploadOpen} onOpenChange={(open) => { setDocumentUploadOpen(open); if (!open) { setReplaceDocumentId(null); setDocumentFile(null) } }}>
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{replaceDocumentId ? "Re-upload Customer Document" : "Upload Customer Document"}</DialogTitle>
+            <DialogDescription>Tag and upload an image, PDF, Word document, or other supported customer record.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-4 py-3">
-            <div className="space-y-2"><Label>Document Type</Label><Select value={documentType} onValueChange={setDocumentType}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="idProof">ID Proof</SelectItem><SelectItem value="addressProof">Address Proof</SelectItem><SelectItem value="photo">Customer Photo</SelectItem><SelectItem value="otherDocuments">Other Document</SelectItem></SelectContent></Select></div>
+            <div className="space-y-2">
+              <Label>Document Tag / Type</Label>
+              <Select value={documentType} onValueChange={setDocumentType}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Citizenship">Citizenship</SelectItem>
+                  <SelectItem value="NID">NID (National ID)</SelectItem>
+                  <SelectItem value="Voter Card">Voter Card</SelectItem>
+                  <SelectItem value="Passport">Passport</SelectItem>
+                  <SelectItem value="PAN Card">PAN Card</SelectItem>
+                  <SelectItem value="Driving License">Driving License</SelectItem>
+                  <SelectItem value="idProof">ID Proof</SelectItem>
+                  <SelectItem value="addressProof">Address Proof</SelectItem>
+                  <SelectItem value="photo">Customer Photo</SelectItem>
+                  <SelectItem value="custom">Custom Tag...</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {documentType === "custom" && (
+              <div className="space-y-2">
+                <Label htmlFor="custom-doc-tag">Custom Tag Name *</Label>
+                <Input
+                  id="custom-doc-tag"
+                  placeholder="e.g. House Rent Agreement, Company Reg..."
+                  value={customDocumentTag}
+                  onChange={(e) => setCustomDocumentTag(e.target.value)}
+                />
+              </div>
+            )}
             <div className="space-y-2"><Label htmlFor="customer-document">File *</Label><Input id="customer-document" type="file" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx" onChange={(e) => setDocumentFile(e.target.files?.[0] || null)} /></div>
           </div>
-          <DialogFooter><Button type="button" variant="outline" onClick={() => setDocumentUploadOpen(false)}>Cancel</Button><Button type="button" onClick={handleDocumentUpload} disabled={documentUploading}>{documentUploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Upload</Button></DialogFooter>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => setDocumentUploadOpen(false)}>Cancel</Button><Button type="button" onClick={handleDocumentUpload} disabled={documentUploading}>{documentUploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{replaceDocumentId ? "Re-upload" : "Upload"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!rejectDialogDoc} onOpenChange={(open) => { if (!open) { setRejectDialogDoc(null); setRejectReason("") } }}>
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Reject Document</DialogTitle>
+            <DialogDescription>Provide a reason so staff/customer knows what to re-upload for "{rejectDialogDoc?.documentTag || rejectDialogDoc?.documentType}".</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="doc-reject-reason">Rejection Reason *</Label>
+            <Input
+              id="doc-reject-reason"
+              placeholder="e.g. Image blurry, back side missing..."
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setRejectDialogDoc(null)}>Cancel</Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={!rejectReason.trim() || verifyingDocId === rejectDialogDoc?.id}
+              onClick={() => rejectDialogDoc && handleVerifyDocument(rejectDialogDoc.id, "REJECTED", rejectReason.trim())}
+            >
+              {verifyingDocId === rejectDialogDoc?.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Reject Document
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={reprovisionRadiusOpen} onOpenChange={setReprovisionRadiusOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-md">
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Reprovision Radius User</DialogTitle>
             <DialogDescription>Choose a package, username, and password to provision to the Radius server.</DialogDescription>
@@ -3748,9 +4855,30 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
               <Input
                 id="reprovisionUsername"
                 value={reprovisionUsername}
-                onChange={(e) => setReprovisionUsername(e.target.value)}
+                onFocus={(e) =>
+                  checkUsernameAvailability("reprovision", e.target.value, {
+                    type: "radius",
+                    excludeCustomerId: customerId,
+                    emptyMessage: "Enter username to check availability",
+                    immediate: true,
+                  })
+                }
+                onChange={(e) => {
+                  const val = e.target.value
+                  setReprovisionUsername(val)
+                  checkUsernameAvailability("reprovision", val, {
+                    type: "radius",
+                    excludeCustomerId: customerId,
+                    emptyMessage: "Enter username to check availability",
+                  })
+                }}
                 placeholder="Username"
               />
+              {usernameStatuses.reprovision?.message && (
+                <span className={`block text-xs mt-1 ${getUsernameStatusClassName(usernameStatuses.reprovision)}`}>
+                  {usernameStatuses.reprovision.message}
+                </span>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="reprovisionPassword">Radius Password *</Label>
@@ -3765,7 +4893,15 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
           </div>
           <DialogFooter>
             <Button variant="outline" type="button" onClick={() => setReprovisionRadiusOpen(false)}>Cancel</Button>
-            <Button type="button" onClick={handleReprovisionRadiusSubmit} disabled={serviceActionLoading === "radius"}>
+            <Button
+              type="button"
+              onClick={handleReprovisionRadiusSubmit}
+              disabled={
+                serviceActionLoading === "radius" ||
+                usernameStatuses.reprovision?.checking ||
+                usernameStatuses.reprovision?.available === false
+              }
+            >
               {serviceActionLoading === "radius" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Reprovision & Push
             </Button>
@@ -3773,8 +4909,14 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         </DialogContent>
       </Dialog>
 
-      <Dialog open={changeUsernameOpen} onOpenChange={setChangeUsernameOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-md">
+      <Dialog
+        open={changeUsernameOpen}
+        onOpenChange={(open) => {
+          setChangeUsernameOpen(open)
+          if (!open) clearUsernameStatus("changeUsername")
+        }}
+      >
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Change Radius Username</DialogTitle>
             <DialogDescription>Update the connection username in both this system and Radius.</DialogDescription>
@@ -3782,7 +4924,20 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="connection-user">Connection User</Label>
-              <Select value={selectedConnectionUser} onValueChange={setSelectedConnectionUser}>
+              <Select
+                value={selectedConnectionUser}
+                onValueChange={(val) => {
+                  setSelectedConnectionUser(val)
+                  if (newUsername.trim()) {
+                    checkUsernameAvailability("changeUsername", newUsername, {
+                      type: "radius",
+                      excludeCustomerId: customerId,
+                      excludeConnectionUserId: val,
+                      immediate: true,
+                    })
+                  }
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Select connection user" />
                 </SelectTrigger>
@@ -3795,12 +4950,47 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
             </div>
             <div className="space-y-2">
               <Label htmlFor="new-username">New Username</Label>
-              <Input id="new-username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} placeholder="Enter new username" />
+              <Input
+                id="new-username"
+                value={newUsername}
+                onFocus={(e) =>
+                  checkUsernameAvailability("changeUsername", e.target.value, {
+                    type: "radius",
+                    excludeCustomerId: customerId,
+                    excludeConnectionUserId: selectedConnectionUser,
+                    emptyMessage: "Enter username to check availability",
+                    immediate: true,
+                  })
+                }
+                onChange={(e) => {
+                  const val = e.target.value
+                  setNewUsername(val)
+                  checkUsernameAvailability("changeUsername", val, {
+                    type: "radius",
+                    excludeCustomerId: customerId,
+                    excludeConnectionUserId: selectedConnectionUser,
+                    emptyMessage: "Enter username to check availability",
+                  })
+                }}
+                placeholder="Enter new username"
+              />
+              {usernameStatuses.changeUsername?.message && (
+                <span className={`block text-xs mt-1 ${getUsernameStatusClassName(usernameStatuses.changeUsername)}`}>
+                  {usernameStatuses.changeUsername.message}
+                </span>
+              )}
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setChangeUsernameOpen(false)}>Cancel</Button>
-            <Button onClick={handleChangeUsername} disabled={actionLoading}>
+            <Button
+              onClick={handleChangeUsername}
+              disabled={
+                actionLoading ||
+                usernameStatuses.changeUsername?.checking ||
+                usernameStatuses.changeUsername?.available === false
+              }
+            >
               {actionLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Update Radius Username
             </Button>
@@ -3809,7 +4999,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       </Dialog>
 
       <Dialog open={changePackageOpen} onOpenChange={setChangePackageOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-md">
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Change Package</DialogTitle>
             <DialogDescription>Select a new package for this customer.</DialogDescription>
@@ -3834,7 +5024,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
               <Select value={selectedPackage} onValueChange={setSelectedPackage} disabled={!selectedPlanName}>
                 <SelectTrigger><SelectValue placeholder="Select duration" /></SelectTrigger>
                 <SelectContent>
-                  {packages.filter(pkg => pkg.packagePlanDetails?.planName === selectedPlanName).map(pkg => <SelectItem key={pkg.id} value={String(pkg.id)}>{pkg.packageDuration} · {formatPrice(pkg.price)}</SelectItem>)}
+                  {packages.filter(pkg => pkg.packagePlanDetails?.planName === selectedPlanName).map(pkg => <SelectItem key={pkg.id} value={String(pkg.id)}>{pkg.packageDuration}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -3855,7 +5045,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       </Dialog>
 
       <Dialog open={resetMacOpen} onOpenChange={setResetMacOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-md">
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Reset MAC Address</DialogTitle>
             <DialogDescription>Update the MAC address for this customer's device.</DialogDescription>
@@ -3882,91 +5072,195 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       </Dialog>
 
       <Dialog open={renewPackageOpen} onOpenChange={setRenewPackageOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-2xl">
+        <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Renew {customer?.customerUniqueId}</DialogTitle>
             <DialogDescription>
               Choose a package and period for this customer.
             </DialogDescription>
           </DialogHeader>
+          {(() => {
+            const current = packages.find(pkg => String(pkg.id) === String(customer?.subscribedPkgId))
+            const rawUpgradePlanIds = (current as any)?.packagePlanDetails?.upgradePlanIds
+            const upgradePlanIds: number[] = Array.isArray(rawUpgradePlanIds)
+              ? rawUpgradePlanIds.map(Number).filter((id: number) => id > 0 && id !== current?.planId)
+              : []
+            const upgradedPlans = customer?.isRechargeable && upgradePlanIds.length > 0
+              ? packages.filter(pkg => upgradePlanIds.includes(Number(pkg.planId)))
+              : []
+            const upgradedPlanNames = Array.from(new Set(upgradedPlans.map(p => p.packagePlanDetails?.planName || p.packageName).filter(Boolean)))
+            if (upgradedPlanNames.length === 0) return null
+            return (
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200">
+                <span className="font-semibold">Plan Upgrade on Next Recharge:</span>{" "}
+                {current?.packagePlanDetails?.planName || current?.packageName} → {upgradedPlanNames.join(", ")}
+              </div>
+            )
+          })()}
           <div className="grid gap-4 py-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Package</Label>
-              <Select value={renewPlanId} onValueChange={value => { setRenewPlanId(value); setRenewPackageId("") }}>
+              <Select
+                value={renewPlanId}
+                onValueChange={value => {
+                  if (!canChangePackage) return
+                  setRenewPlanId(value)
+                  setRenewPackageId("")
+                }}
+                disabled={!canChangePackage}
+              >
                 <SelectTrigger><SelectValue placeholder="Select package" /></SelectTrigger>
                 <SelectContent>
-                  {packages.filter((pkg, index, list) => list.findIndex(item => item.planId === pkg.planId) === index).map(pkg => (
-                    <SelectItem key={pkg.planId} value={String(pkg.planId)}>{pkg.packagePlanDetails?.planName || pkg.packageName}</SelectItem>
-                  ))}
+                  {packages
+                    .filter(pkg => pkg.isActive !== false && pkg.packagePlanDetails?.isActive !== false && (pkg.packagePlanDetails as any)?.allowRenew !== false)
+                    .filter(pkg => canChangePackage || !renewPlanId || String(pkg.planId) === renewPlanId)
+                    .filter((pkg, index, list) => list.findIndex(item => item.planId === pkg.planId) === index)
+                    .map(pkg => (
+                      <SelectItem key={pkg.planId} value={String(pkg.planId)}>{pkg.packagePlanDetails?.planName || pkg.packageName}</SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
+              {!canChangePackage && (
+                <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                  Plan change is disabled for your role.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label>Period</Label>
               <Select value={renewPackageId} onValueChange={setRenewPackageId} disabled={!renewPlanId}>
                 <SelectTrigger><SelectValue placeholder="Select period" /></SelectTrigger>
                 <SelectContent>
-                  {packages.filter(pkg => String(pkg.planId) === renewPlanId).map(pkg => (
-                    <SelectItem key={pkg.id} value={String(pkg.id)}>{pkg.packageDuration || "1 Month"}</SelectItem>
-                  ))}
+                  {packages
+                    .filter(pkg => pkg.isActive !== false && pkg.packagePlanDetails?.isActive !== false && (pkg.packagePlanDetails as any)?.allowRenew !== false)
+                    .filter(pkg => String(pkg.planId) === renewPlanId)
+                    .map(pkg => (
+                      <SelectItem key={pkg.id} value={String(pkg.id)}>{pkg.packageDuration || "1 Month"}</SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <Label>Payment Mode</Label>
-              <Select value={renewPaymentMethodId} onValueChange={setRenewPaymentMethodId}>
-                <SelectTrigger><SelectValue placeholder="Select payment mode" /></SelectTrigger>
-                <SelectContent>{renewPaymentMethods.map(method => <SelectItem key={method.id} value={String(method.id)}>{method.name}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="renew-receipt">Receipt Number</Label>
-              <Input id="renew-receipt" value={renewReceipt} onChange={event => setRenewReceipt(event.target.value)} placeholder="Enter receipt number" />
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="renew-discount">Discount</Label>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={renewDiscountType === "flat" ? "default" : "outline"}
-                    className="h-6 px-2 text-xs"
-                    onClick={() => setRenewDiscountType("flat")}
-                  >
-                    Flat (NPR)
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={renewDiscountType === "percentage" ? "default" : "outline"}
-                    className="h-6 px-2 text-xs"
-                    onClick={() => setRenewDiscountType("percentage")}
-                  >
-                    %
-                  </Button>
-                </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label>Invoice Type</Label>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={renewInvoiceType === "cash" ? "default" : "outline"}
+                  onClick={() => setRenewInvoiceType("cash")}
+                >
+                  Cash
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={renewInvoiceType === "credit" ? "default" : "outline"}
+                  onClick={() => setRenewInvoiceType("credit")}
+                >
+                  Credit
+                </Button>
               </div>
-              <Input
-                id="renew-discount"
-                type="number"
-                min="0"
-                max={renewDiscountType === "percentage" ? "100" : undefined}
-                step={renewDiscountType === "percentage" ? "0.1" : "1"}
-                value={renewDiscountValue}
-                onChange={event => setRenewDiscountValue(event.target.value)}
-                placeholder={renewDiscountType === "percentage" ? "e.g. 10 (for 10%)" : "e.g. 500"}
-              />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="renew-discount-reason">Discount Reason (Optional)</Label>
-              <Input
-                id="renew-discount-reason"
-                value={renewDiscountReason}
-                onChange={event => setRenewDiscountReason(event.target.value)}
-                placeholder="e.g. Special offer / Loyal customer"
-              />
-            </div>
+            {renewInvoiceType === "cash" && (() => {
+              const pkg = packages.find(item => String(item.id) === renewPackageId)
+              const base = customer?.isFree ? 0 : customer?.isRechargeable
+                ? (pkg?.renewAmountWithTax ?? pkg?.price ?? 0)
+                : (pkg?.initialTotalWithTax ?? pkg?.price ?? 0)
+              const parsed = parseFloat(renewDiscountValue)
+              let disc = 0
+              if (!customer?.isFree && !isNaN(parsed) && parsed > 0) {
+                disc = renewDiscountType === "percentage"
+                  ? Math.round((base * Math.min(100, parsed)) / 100 * 100) / 100
+                  : Math.min(base, Math.round(parsed * 100) / 100)
+              }
+              const net = Math.max(0, Math.round((base - disc) * 100) / 100)
+              const isFullDiscountOrFree = Boolean(customer?.isFree) || (base > 0 && net === 0)
+
+              if (isFullDiscountOrFree) {
+                return (
+                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+                    100% discount / NPR 0 applied — Invoice / Receipt number is not required.
+                  </div>
+                )
+              }
+              return (
+                <>
+                  <div className="space-y-2">
+                    <Label>Payment Mode</Label>
+                    <Select value={renewPaymentMethodId} onValueChange={setRenewPaymentMethodId}>
+                      <SelectTrigger><SelectValue placeholder="Select payment mode" /></SelectTrigger>
+                      <SelectContent>{renewPaymentMethods.map(method => <SelectItem key={method.id} value={String(method.id)}>{method.name}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="renew-receipt">
+                      Receipt / Invoice Number{(() => {
+                        const nodes = [
+                          (customer as any)?.subBranch,
+                          (customer as any)?.subBranch?.parent,
+                          (customer as any)?.subBranch?.parent?.parent,
+                          (customer as any)?.branch,
+                          (customer as any)?.branch?.parent,
+                          (customer as any)?.branch?.parent?.parent,
+                        ].filter(Boolean)
+                        return nodes.some((n: any) => n.invoiceNumberRequired !== false || n.receiptRequired === true) ? " *" : ""
+                      })()}
+                    </Label>
+                    <Input id="renew-receipt" value={renewReceipt} onChange={event => setRenewReceipt(event.target.value)} placeholder="Enter receipt / invoice number" />
+                  </div>
+                </>
+              )
+            })()}
+            {canEnableDiscount && (
+              <>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="renew-discount">
+                      Discount {maxAllowedDiscountPct > 0 ? `(Up to ${Math.floor(maxAllowedDiscountPct)}%)` : ""}
+                    </Label>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={renewDiscountType === "flat" ? "default" : "outline"}
+                        className="h-6 px-2 text-xs"
+                        onClick={() => setRenewDiscountType("flat")}
+                      >
+                        Flat (NPR)
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={renewDiscountType === "percentage" ? "default" : "outline"}
+                        className="h-6 px-2 text-xs"
+                        onClick={() => setRenewDiscountType("percentage")}
+                      >
+                        %
+                      </Button>
+                    </div>
+                  </div>
+                  <Input
+                    id="renew-discount"
+                    type="number"
+                    min="0"
+                    max={renewDiscountType === "percentage" ? String(Math.floor(maxAllowedDiscountPct)) : undefined}
+                    step={renewDiscountType === "percentage" ? "0.1" : "1"}
+                    value={renewDiscountValue}
+                    onChange={event => setRenewDiscountValue(event.target.value)}
+                    placeholder={renewDiscountType === "percentage" ? "e.g. 10 (for 10%)" : "e.g. 500"}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="renew-discount-reason">Discount Reason (Optional)</Label>
+                  <Input
+                    id="renew-discount-reason"
+                    value={renewDiscountReason}
+                    onChange={event => setRenewDiscountReason(event.target.value)}
+                    placeholder="e.g. Special offer / Loyal customer"
+                  />
+                </div>
+              </>
+            )}
             <div className="rounded-lg border bg-muted/40 p-3">
               <div className="text-sm text-muted-foreground">Total Price</div>
               {(() => {
@@ -4017,8 +5311,19 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
               </div>
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setRenewPackageOpen(false)}>Cancel</Button>
+            {nepalPayEnabled && (
+              <Button
+                type="button"
+                variant="outline"
+                className="border-red-600/50 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                disabled={!renewPackageId}
+                onClick={() => setNepalPayRenewOpen(true)}
+              >
+                Pay with NEPALPAY QR
+              </Button>
+            )}
             <Button onClick={handleRenewPackage} disabled={renewLoading || !renewPackageId}>
               {renewLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Renew Package
@@ -4026,6 +5331,904 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <NepalPayQrModal
+        open={nepalPayRenewOpen}
+        onOpenChange={setNepalPayRenewOpen}
+        customerId={customerId}
+        packageId={renewPackageId}
+        allowManualConfirm
+        description={(() => {
+          const pkg = packages.find(item => String(item.id) === renewPackageId)
+          return pkg ? `${pkg.packagePlanDetails?.planName || pkg.packageName || "Package"} (${pkg.packageDuration || ""})` : undefined
+        })()}
+        onSuccess={async () => {
+          setRenewPackageOpen(false)
+          const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+          if (updatedCustomer) setCustomer(updatedCustomer)
+        }}
+      />
+
+      <Dialog open={Boolean(payOrderTarget)} onOpenChange={(open) => { if (!open) setPayOrderTarget(null) }}>
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Pay Invoice #{payOrderTarget?.invoiceId || payOrderTarget?.id}</DialogTitle>
+            <DialogDescription>
+              Amount due: NPR {Number(payOrderTarget?.totalAmount || 0).toLocaleString()}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label>Payment Mode</Label>
+              <Select value={payOrderMethodId} onValueChange={setPayOrderMethodId}>
+                <SelectTrigger><SelectValue placeholder="Select payment mode" /></SelectTrigger>
+                <SelectContent>
+                  {renewPaymentMethods.map(m => (
+                    <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>
+                Invoice / Receipt Number{(() => {
+                  const nodes = [
+                    (customer as any)?.subBranch,
+                    (customer as any)?.subBranch?.parent,
+                    (customer as any)?.subBranch?.parent?.parent,
+                    (customer as any)?.branch,
+                    (customer as any)?.branch?.parent,
+                    (customer as any)?.branch?.parent?.parent,
+                  ].filter(Boolean)
+                  const reqInv = nodes.some((n: any) => n.invoiceNumberRequired !== false || n.receiptRequired === true)
+                  return reqInv && Number(payOrderTarget?.totalAmount || 0) > 0 ? " *" : " (Optional)"
+                })()}
+              </Label>
+              <Input
+                value={payOrderReceipt}
+                onChange={(e) => setPayOrderReceipt(e.target.value)}
+                placeholder="Enter invoice / receipt number"
+              />
+            </div>
+          </div>
+          <DialogFooter className="flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setPayOrderTarget(null)}>Cancel</Button>
+            {nepalPayEnabled && (
+              <Button
+                type="button"
+                variant="outline"
+                className="border-red-600/50 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                disabled={!payOrderTarget}
+                onClick={() => setNepalPayOrderOpen(true)}
+              >
+                Pay with NEPALPAY QR
+              </Button>
+            )}
+            <Button
+              disabled={payOrderLoading || !payOrderMethodId}
+              onClick={async () => {
+                if (!payOrderTarget) return
+                const nodes = [
+                  (customer as any)?.subBranch,
+                  (customer as any)?.subBranch?.parent,
+                  (customer as any)?.subBranch?.parent?.parent,
+                  (customer as any)?.branch,
+                  (customer as any)?.branch?.parent,
+                  (customer as any)?.branch?.parent?.parent,
+                ].filter(Boolean)
+                const reqInv = nodes.some((n: any) => n.invoiceNumberRequired !== false || n.receiptRequired === true)
+                if (reqInv && !customer?.isFree && Number(payOrderTarget?.totalAmount || 0) > 0 && !payOrderReceipt.trim()) {
+                  toast.error("Invoice / Receipt number is required for this branch")
+                  return
+                }
+                try {
+                  setPayOrderLoading(true)
+                  await apiRequest(`/billing/pay-order/${payOrderTarget.id}`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                      paymentMethodId: Number(payOrderMethodId),
+                      invoiceId: payOrderReceipt.trim() || undefined,
+                      fiscalYearId: renewFiscalYearId ? Number(renewFiscalYearId) : undefined,
+                      amount: Number(payOrderTarget.totalAmount || 0)
+                    })
+                  })
+                  toast.success("Invoice marked as paid")
+                  setPayOrderTarget(null)
+                  const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                  if (updatedCustomer) setCustomer(updatedCustomer)
+                } catch (err: any) {
+                  toast.error(err?.message || "Failed to pay invoice")
+                } finally {
+                  setPayOrderLoading(false)
+                }
+              }}
+            >
+              {payOrderLoading ? "Processing..." : "Confirm Payment"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <NepalPayQrModal
+        open={nepalPayOrderOpen}
+        onOpenChange={setNepalPayOrderOpen}
+        customerId={customerId}
+        orderId={payOrderTarget?.id}
+        amount={Number(payOrderTarget?.totalAmount || 0)}
+        allowManualConfirm
+        description={payOrderTarget ? `Invoice #${payOrderTarget.invoiceId || payOrderTarget.id}` : undefined}
+        onSuccess={async () => {
+          setPayOrderTarget(null)
+          const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+          if (updatedCustomer) setCustomer(updatedCustomer)
+        }}
+      />
+
+      {/* Adjust Invoice Items & Discount Modal */}
+      <Dialog
+        open={Boolean(adjustOrderTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAdjustOrderTarget(null)
+            setAdjustItemName("")
+            setAdjustItemPrice("")
+            setAdjustDiscountValue("")
+            setAdjustDiscountLabel("")
+            setEditingAdjustItemId(null)
+            setEditingAdjustItemName("")
+            setEditingAdjustItemPrice("")
+          }
+        }}
+      >
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Adjust / Discount Invoice #{adjustOrderTarget?.invoiceId || adjustOrderTarget?.id}
+            </DialogTitle>
+            <DialogDescription>
+              Edit item names &amp; amounts, add custom charges, apply a flat or percentage discount, or remove items. Taxes &amp; VAT recalculate automatically.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <h4 className="text-sm font-semibold mb-2">Current Items & Adjustments</h4>
+              {adjustOrderTarget?.items && adjustOrderTarget.items.length > 0 ? (
+                <div className="border rounded-lg divide-y max-h-64 overflow-y-auto">
+                  {adjustOrderTarget.items.map((item: any) => {
+                    const isDiscount = Number(item.itemPrice) < 0
+                    const isEditing = editingAdjustItemId === item.id
+                    return (
+                      <div key={item.id} className="flex justify-between items-center gap-2 p-2.5 text-sm">
+                        <div className="min-w-0 flex-1 pr-2">
+                          {!isEditing && <div className="font-medium truncate">{item.itemName}</div>}
+                          {isEditing ? (
+                            <div className="space-y-1.5 mt-0.5">
+                              <InvoiceItemSelector
+                                branchId={customer?.subBranchId || customer?.branchId || null}
+                                disabled={adjustSubmitting}
+                                onSelectItem={({ itemName, itemPrice }) => {
+                                  setEditingAdjustItemName(itemName)
+                                  if (itemPrice && (!editingAdjustItemPrice || Number(editingAdjustItemPrice) === 0)) {
+                                    setEditingAdjustItemPrice(itemPrice)
+                                  }
+                                }}
+                              />
+                              <Input
+                                type="text"
+                                value={editingAdjustItemName}
+                                onChange={(e) => setEditingAdjustItemName(e.target.value)}
+                                placeholder="Item name"
+                                className="h-7 w-full text-xs"
+                                disabled={adjustSubmitting}
+                                autoFocus
+                              />
+                              <div className="flex items-center gap-1.5">
+                                <Input
+                                  type="number"
+                                  step="0.01"
+                                  value={editingAdjustItemPrice}
+                                  onChange={(e) => setEditingAdjustItemPrice(e.target.value)}
+                                  placeholder="Amount"
+                                  className="h-7 w-28 text-xs"
+                                  disabled={adjustSubmitting}
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs"
+                                  disabled={adjustSubmitting}
+                                  onClick={async () => {
+                                    const nextPrice = parseFloat(editingAdjustItemPrice)
+                                    const nextName = editingAdjustItemName.trim()
+                                    if (!nextName) {
+                                      toast.error("Please enter an item name")
+                                      return
+                                    }
+                                    if (isNaN(nextPrice)) {
+                                      toast.error("Please enter a valid amount")
+                                      return
+                                    }
+                                    try {
+                                      setAdjustSubmitting(true)
+                                      const res = await apiRequest<any>("/billing/adjustments/update", {
+                                        method: "POST",
+                                        body: JSON.stringify({
+                                          detailId: item.id,
+                                          itemName: nextName,
+                                          itemPrice: nextPrice,
+                                        }),
+                                      })
+                                      toast.success("Item updated & taxes recalculated")
+                                      setAdjustOrderTarget((prev: any) => prev ? { ...prev, totalAmount: res.totalAmount, items: res.items } : null)
+                                      setEditingAdjustItemId(null)
+                                      setEditingAdjustItemName("")
+                                      setEditingAdjustItemPrice("")
+                                      const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                                      if (updatedCustomer) setCustomer(updatedCustomer)
+                                    } catch (err: any) {
+                                      toast.error(err?.message || "Failed to update item")
+                                    } finally {
+                                      setAdjustSubmitting(false)
+                                    }
+                                  }}
+                                >
+                                  Save
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs"
+                                  disabled={adjustSubmitting}
+                                  onClick={() => {
+                                    setEditingAdjustItemId(null)
+                                    setEditingAdjustItemName("")
+                                    setEditingAdjustItemPrice("")
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className={`text-xs ${isDiscount ? "text-amber-600 font-semibold" : "text-muted-foreground"}`}>
+                              {isDiscount ? `- NPR ${Math.abs(Number(item.itemPrice)).toLocaleString()}` : `NPR ${Number(item.itemPrice).toLocaleString()}`}
+                            </div>
+                          )}
+                        </div>
+                        {!isEditing && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            {canAdjustInvoice && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={adjustSubmitting}
+                                className="text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/30 h-7 px-2 text-xs"
+                                onClick={() => {
+                                  setEditingAdjustItemId(item.id)
+                                  setEditingAdjustItemName(String(item.itemName ?? ""))
+                                  setEditingAdjustItemPrice(String(item.itemPrice ?? 0))
+                                }}
+                              >
+                                <Pencil className="h-3.5 w-3.5 mr-1" />
+                                Edit
+                              </Button>
+                            )}
+                            {canRemoveInvoiceRows && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={adjustSubmitting}
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30 h-7 px-2 text-xs"
+                                onClick={async () => {
+                                  try {
+                                    setAdjustSubmitting(true)
+                                    const res = await apiRequest<any>("/billing/adjustments/remove", {
+                                      method: "POST",
+                                      body: JSON.stringify({ detailId: item.id }),
+                                    })
+                                    toast.success("Item removed & taxes recalculated")
+                                    setAdjustOrderTarget((prev: any) => prev ? { ...prev, totalAmount: res.totalAmount, items: res.items } : null)
+                                    const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                                    if (updatedCustomer) setCustomer(updatedCustomer)
+                                  } catch (err: any) {
+                                    toast.error(err?.message || "Failed to remove item")
+                                  } finally {
+                                    setAdjustSubmitting(false)
+                                  }
+                                }}
+                              >
+                                Remove
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground italic p-3 border rounded-lg text-center">No OrderDetail items on this invoice yet.</p>
+              )}
+            </div>
+
+            <div className="border-t pt-3 space-y-3">
+              <h4 className="text-sm font-semibold">Add Custom Item / Charge</h4>
+              <InvoiceItemSelector
+                branchId={customer?.subBranchId || customer?.branchId || null}
+                disabled={adjustSubmitting}
+                onSelectItem={({ itemName, itemPrice, referenceId }) => {
+                  setAdjustItemName(itemName)
+                  if (itemPrice) setAdjustItemPrice(itemPrice)
+                  setAdjustItemRef(referenceId ?? null)
+                }}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Item Name</Label>
+                  <Input
+                    placeholder="e.g. Router Charge, Drop Wire"
+                    value={adjustItemName}
+                    onChange={(e) => { setAdjustItemName(e.target.value); setAdjustItemRef(null) }}
+                    disabled={adjustSubmitting}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Amount (NPR)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    placeholder="e.g. 500"
+                    value={adjustItemPrice}
+                    onChange={(e) => setAdjustItemPrice(e.target.value)}
+                    disabled={adjustSubmitting}
+                  />
+                </div>
+              </div>
+              <Button
+                type="button"
+                className="w-full"
+                disabled={adjustSubmitting || !adjustItemName.trim() || !adjustItemPrice.trim()}
+                onClick={async () => {
+                  const priceNum = Math.abs(parseFloat(adjustItemPrice))
+                  if (isNaN(priceNum) || priceNum <= 0) {
+                    toast.error("Please enter a valid positive charge amount")
+                    return
+                  }
+                  try {
+                    setAdjustSubmitting(true)
+                    const res = await apiRequest<any>("/billing/adjustments/add", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        orderId: adjustOrderTarget.id,
+                        itemName: adjustItemName.trim(),
+                        itemPrice: priceNum,
+                        ...(adjustItemRef ? { referenceId: adjustItemRef } : {}),
+                      }),
+                    })
+                    toast.success("Item added")
+                    setAdjustOrderTarget((prev: any) => prev ? { ...prev, totalAmount: res.totalAmount, items: res.items } : null)
+                    setAdjustItemName("")
+                    setAdjustItemPrice("")
+                    setAdjustItemRef(null)
+                    const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                    if (updatedCustomer) setCustomer(updatedCustomer)
+                  } catch (err: any) {
+                    toast.error(err?.message || "Failed to add item")
+                  } finally {
+                    setAdjustSubmitting(false)
+                  }
+                }}
+              >
+                {adjustSubmitting ? "Saving..." : "Add Item"}
+              </Button>
+            </div>
+
+            {canEnableDiscount && (
+              <div className="border-t pt-3 space-y-3">
+                <h4 className="text-sm font-semibold">Apply Discount</h4>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Discount Type</Label>
+                    <Select value={adjustDiscountType} onValueChange={(v: "flat" | "percent") => setAdjustDiscountType(v)}>
+                      <SelectTrigger className="h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="flat">Flat (NPR)</SelectItem>
+                        <SelectItem value="percent">Percentage (%)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">{adjustDiscountType === "percent" ? "Percent (%)" : "Amount (NPR)"}</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      placeholder={adjustDiscountType === "percent" ? "e.g. 10" : "e.g. 500"}
+                      value={adjustDiscountValue}
+                      onChange={(e) => setAdjustDiscountValue(e.target.value)}
+                      disabled={adjustSubmitting}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Reason (Optional)</Label>
+                    <Input
+                      placeholder="e.g. Promo Discount"
+                      value={adjustDiscountLabel}
+                      onChange={(e) => setAdjustDiscountLabel(e.target.value)}
+                      disabled={adjustSubmitting}
+                    />
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full"
+                  disabled={adjustSubmitting || !adjustDiscountValue.trim()}
+                  onClick={async () => {
+                    const val = parseFloat(adjustDiscountValue)
+                    if (isNaN(val) || val <= 0) {
+                      toast.error("Please enter a positive discount value")
+                      return
+                    }
+                    const currentTotal = Number(adjustOrderTarget?.totalAmount || 0)
+                    const discountAmount = adjustDiscountType === "percent"
+                      ? Math.round(((currentTotal * Math.min(val, 100)) / 100) * 100) / 100
+                      : val
+                    if (discountAmount <= 0) {
+                      toast.error("Discount amount must be greater than 0")
+                      return
+                    }
+                    const label = adjustDiscountLabel.trim() || (adjustDiscountType === "percent" ? `Discount (${val}%)` : "Discount")
+                    try {
+                      setAdjustSubmitting(true)
+                      const res = await apiRequest<any>("/billing/adjustments/add", {
+                        method: "POST",
+                        body: JSON.stringify({
+                          orderId: adjustOrderTarget.id,
+                          itemName: label,
+                          itemPrice: -Math.abs(discountAmount),
+                        }),
+                      })
+                      toast.success("Discount applied")
+                      setAdjustOrderTarget((prev: any) => prev ? { ...prev, totalAmount: res.totalAmount, items: res.items } : null)
+                      setAdjustDiscountValue("")
+                      setAdjustDiscountLabel("")
+                      const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                      if (updatedCustomer) setCustomer(updatedCustomer)
+                    } catch (err: any) {
+                      toast.error(err?.message || "Failed to apply discount")
+                    } finally {
+                      setAdjustSubmitting(false)
+                    }
+                  }}
+                >
+                  {adjustSubmitting ? "Applying..." : "Apply Discount"}
+                </Button>
+              </div>
+            )}
+
+            <div className="border-t pt-3 flex justify-between items-center text-sm font-semibold">
+              <span>Updated Total:</span>
+              <span className="text-primary font-bold">NPR {Number(adjustOrderTarget?.totalAmount || 0).toLocaleString()}</span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAdjustOrderTarget(null)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 100% First-Invoice Settlement Modal (Set All Items to 0, Mandatory Note, No Accounting Sync) */}
+      <Dialog
+        open={Boolean(fullSettleOrderTarget)}
+        onOpenChange={(open) => {
+          if (!open && !fullSettleSubmitting) {
+            setFullSettleOrderTarget(null)
+            setFullSettleReason("")
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-purple-700 dark:text-purple-400">
+              100% Settlement (Set All to 0) — Invoice #{fullSettleOrderTarget?.invoiceId || fullSettleOrderTarget?.id}
+            </DialogTitle>
+            <DialogDescription>
+              This will set all items and total amount on this first invoice to <strong>NPR 0</strong>, mark it as paid &amp; activate the customer&apos;s subscription, and <strong>will NOT send this invoice to Accounting</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="rounded-md border border-purple-200 dark:border-purple-900 bg-purple-50/60 dark:bg-purple-950/30 p-3 text-xs space-y-1">
+              <div>Current Invoice Total: <strong>NPR {Number(fullSettleOrderTarget?.totalAmount || 0).toLocaleString()}</strong></div>
+              <div>Items to be zeroed: <strong>{(fullSettleOrderTarget?.items || []).length}</strong></div>
+              <div className="text-purple-700 dark:text-purple-300">Accounting Sync: <strong>Disabled (Will NOT be sent to Nepurix / Tshul)</strong></div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fullSettleReason" className="text-xs font-semibold">
+                Reason / Note <span className="text-red-500">*</span>
+              </Label>
+              <Textarea
+                id="fullSettleReason"
+                rows={3}
+                placeholder="Explain why 100% settlement is being applied (e.g. Activate request from Accounts, complimentary installation, etc.)..."
+                value={fullSettleReason}
+                onChange={(e) => setFullSettleReason(e.target.value)}
+                disabled={fullSettleSubmitting}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={fullSettleSubmitting}
+              onClick={() => {
+                setFullSettleOrderTarget(null)
+                setFullSettleReason("")
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-purple-600 hover:bg-purple-700 text-white"
+              disabled={fullSettleSubmitting || fullSettleReason.trim().length < 3}
+              onClick={async () => {
+                if (fullSettleReason.trim().length < 3) {
+                  toast.error("Please enter a reason/note (at least 3 characters)")
+                  return
+                }
+                try {
+                  setFullSettleSubmitting(true)
+                  const res = await apiRequest<any>(`/billing/orders/${fullSettleOrderTarget.id}/full-settlement`, {
+                    method: "POST",
+                    body: JSON.stringify({ reason: fullSettleReason.trim() }),
+                  })
+                  toast.success(res?.message || "First invoice settled to NPR 0 (Not sent to Accounting)")
+                  setFullSettleOrderTarget(null)
+                  setFullSettleReason("")
+                  const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                  if (updatedCustomer) setCustomer(updatedCustomer)
+                } catch (err: any) {
+                  toast.error(err?.message || "Failed to settle invoice")
+                } finally {
+                  setFullSettleSubmitting(false)
+                }
+              }}
+            >
+              {fullSettleSubmitting ? "Settling..." : "Confirm 100% Settlement (Set 0)"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel Invoice Confirmation Modal */}
+      <Dialog
+        open={Boolean(cancelOrderTarget)}
+        onOpenChange={(open) => {
+          if (!open && !cancelSubmitting) {
+            setCancelOrderTarget(null)
+            setCancelReason("")
+            setCancelReleaseInvoiceNo(true)
+          }
+        }}
+      >
+        <DialogContent className="w-[95vw] max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-600">
+              <AlertTriangle className="h-5 w-5" />
+              Cancel Invoice #{cancelOrderTarget?.invoiceId || cancelOrderTarget?.id}
+            </DialogTitle>
+            <DialogDescription>
+              Confirm cancelling this invoice. This will mark the invoice cancelled and automatically reverse the customer&apos;s subscription expiry date back to the previous expiry date.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm space-y-1">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Order #:</span>
+                <span className="font-mono font-medium">{cancelOrderTarget?.id}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Used Invoice Number:</span>
+                <span className="font-mono font-semibold">
+                  {cancelOrderTarget?.invoiceId ? `#${cancelOrderTarget.invoiceId}` : "Not assigned"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Amount:</span>
+                <span className="font-mono font-semibold">{formatPrice(cancelOrderTarget?.totalAmount || 0)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Status:</span>
+                <span className="font-medium">{cancelOrderTarget?.isPaid ? "Paid" : "Credit / Unpaid"}</span>
+              </div>
+            </div>
+
+            <div className={`rounded-lg border p-3 space-y-1.5 ${cancelOrderTarget?.invoiceId ? "border-amber-300 bg-amber-50/70 dark:bg-amber-950/20" : "border-border bg-muted/30"}`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <Label htmlFor="profile-cancel-release-inv" className="text-sm font-semibold cursor-pointer">
+                    Free Invoice Number for Reuse
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    {cancelOrderTarget?.invoiceId
+                      ? (cancelReleaseInvoiceNo
+                        ? `ON: Invoice #${cancelOrderTarget.invoiceId} will be freed so the branch can reuse it on the next recharge.`
+                        : `OFF: Invoice #${cancelOrderTarget.invoiceId} will stay voided/locked and cannot be reused in this fiscal year.`)
+                      : "No branch invoice number was assigned to this credit/unpaid order."}
+                  </p>
+                </div>
+                <Switch
+                  id="profile-cancel-release-inv"
+                  checked={Boolean(cancelOrderTarget?.invoiceId) && cancelReleaseInvoiceNo}
+                  disabled={!cancelOrderTarget?.invoiceId || cancelSubmitting}
+                  onCheckedChange={(checked) => setCancelReleaseInvoiceNo(Boolean(checked))}
+                />
+              </div>
+            </div>
+
+            {cancelPreview && (() => {
+              const orig = Number(cancelPreview.originalDeducted || 0)
+              const orderTotal = Number(cancelPreview.orderTotal || cancelOrderTarget?.totalAmount || 0)
+              const maxDed = orig > 0 ? orig : orderTotal
+              const ded = Math.min(maxDed, Math.max(0, Number(cancelDeductionAmount || 0) || 0))
+              const refAmt = Math.max(0, Math.round((maxDed - ded) * 100) / 100)
+              return (
+                <div className="rounded-lg border border-blue-200 bg-blue-50/60 dark:border-blue-800/50 dark:bg-blue-950/20 p-3 space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
+                      {orig > 0 ? `Wallet Deducted (${cancelPreview.entityType || "BRANCH"}):` : "Invoice Amount:"}
+                    </span>
+                    <span className="font-mono font-semibold">{formatPrice(maxDed)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Used Duration (Auto):</span>
+                    <span className="font-mono">{cancelPreview.usedDays} / {cancelPreview.totalDays} days</span>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="profile-cancel-deduction" className="text-xs font-semibold">
+                      Usage Deduction Amount (NPR) — Set 0 to waive, or edit amount to cut
+                    </Label>
+                    <Input
+                      id="profile-cancel-deduction"
+                      type="number"
+                      min="0"
+                      max={maxDed}
+                      step="0.01"
+                      value={cancelDeductionAmount}
+                      onChange={(e) => setCancelDeductionAmount(e.target.value)}
+                      disabled={cancelSubmitting}
+                    />
+                  </div>
+                  <div className="flex justify-between border-t pt-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                    <span>{orig > 0 ? "Refundable to Wallet:" : "Net Cancelled / Refundable:"}</span>
+                    <span className="font-mono">{formatPrice(refAmt)}</span>
+                  </div>
+                </div>
+              )
+            })()}
+
+            {cancelPreview?.nextActiveOrder && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50/70 dark:border-amber-800/60 dark:bg-amber-950/25 p-3 space-y-2.5 text-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-amber-900 dark:text-amber-200">
+                      Next Active Invoice Date Adjustment (#{cancelPreview.nextActiveOrder.id}{cancelPreview.nextActiveOrder.invoiceId ? ` • Inv ${cancelPreview.nextActiveOrder.invoiceId}` : ""})
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {cancelPreview.nextActiveOrder.packageName || "Active renewal"} currently runs{" "}
+                      {toNepalDateInput(cancelPreview.nextActiveOrder.currentPackageStart) || "—"} to{" "}
+                      {toNepalDateInput(cancelPreview.nextActiveOrder.currentPackageEnd) || "—"}.
+                      Adjust its dates below instead of wiping out its duration.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={cancelAdjustNextDates}
+                    disabled={cancelSubmitting}
+                    onCheckedChange={(checked) => setCancelAdjustNextDates(Boolean(checked))}
+                  />
+                </div>
+                {cancelAdjustNextDates && (
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <div className="space-y-1">
+                      <Label htmlFor="profile-cancel-next-start" className="text-xs">New Start Date</Label>
+                      <Input
+                        id="profile-cancel-next-start"
+                        type="date"
+                        value={cancelNextStartDate}
+                        onChange={(e) => setCancelNextStartDate(e.target.value)}
+                        disabled={cancelSubmitting}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="profile-cancel-next-end" className="text-xs">New End Date</Label>
+                      <Input
+                        id="profile-cancel-next-end"
+                        type="date"
+                        value={cancelNextEndDate}
+                        onChange={(e) => setCancelNextEndDate(e.target.value)}
+                        disabled={cancelSubmitting}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="profile-cancel-reason">Cancellation Reason</Label>
+              <Input
+                id="profile-cancel-reason"
+                placeholder="e.g. Wrong package selected / duplicate recharge"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                disabled={cancelSubmitting}
+              />
+            </div>
+
+            <div className="rounded-md bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 p-2.5 text-xs text-red-700 dark:text-red-300">
+              {cancelPreview?.nextActiveOrder
+                ? "Remaining active invoice dates and customer RADIUS expiration will be synced safely without wiping newer paid periods."
+                : "Customer's subscription expiration date will be reversed back to its previous expiry date and synced to RADIUS."}
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={cancelSubmitting}
+              onClick={() => setCancelOrderTarget(null)}
+            >
+              Keep Invoice
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={cancelSubmitting}
+              onClick={async () => {
+                if (!cancelOrderTarget) return
+                try {
+                  setCancelSubmitting(true)
+                  const res = await apiRequest<any>(`/billing/orders/${cancelOrderTarget.id}/cancel`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                      reason: cancelReason.trim() || "Cancelled by administrator",
+                      releaseInvoiceNumber: cancelReleaseInvoiceNo,
+                      deductionAmount: Math.max(0, Number(cancelDeductionAmount || 0) || 0),
+                      ...(cancelPreview?.nextActiveOrder ? {
+                        adjustNextInvoiceDates: cancelAdjustNextDates,
+                        nextOrderId: cancelPreview.nextActiveOrder.id,
+                        ...(cancelAdjustNextDates && cancelNextStartDate ? { nextPackageStart: cancelNextStartDate } : {}),
+                        ...(cancelAdjustNextDates && cancelNextEndDate ? { nextPackageEnd: cancelNextEndDate } : {}),
+                      } : {}),
+                    }),
+                  })
+                  const freedMsg = res?.releasedInvoiceNumber ? ` (Invoice #${res.releasedInvoiceNumber} freed for reuse)` : ""
+                  const adjMsg = res?.adjustedNextOrder ? ` • Order #${res.adjustedNextOrder.id} updated` : ""
+                  const refundMsg = res?.walletRefund?.refunded ? ` • Refunded NPR ${Number(res.walletRefund.refundableAmount || 0).toFixed(2)} to wallet` : ""
+                  toast.success(`Invoice cancelled & expiry synced${freedMsg}${adjMsg}${refundMsg}`)
+                  setCancelOrderTarget(null)
+                  setCancelReason("")
+                  setCancelReleaseInvoiceNo(true)
+                  const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                  if (updatedCustomer) setCustomer(updatedCustomer)
+                } catch (err: any) {
+                  toast.error(err?.message || "Failed to cancel invoice")
+                } finally {
+                  setCancelSubmitting(false)
+                }
+              }}
+            >
+              {cancelSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
+              Confirm Cancel Invoice
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(adjustDatesOrderTarget) && canAdjustOrderDates}
+        onOpenChange={(open) => {
+          if (!open && !adjustDatesSaving) setAdjustDatesOrderTarget(null)
+        }}
+      >
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Adjust Package Dates — Order #{adjustDatesOrderTarget?.id}</DialogTitle>
+            <DialogDescription>
+              Update the package start and end dates for this invoice and optionally sync customer subscription &amp; FreeRADIUS expiration.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="adjust-order-start">Package Start Date</Label>
+                <Input
+                  id="adjust-order-start"
+                  type="date"
+                  value={adjustStartDate}
+                  onChange={(e) => setAdjustStartDate(e.target.value)}
+                  disabled={adjustDatesSaving}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="adjust-order-end">Package End Date</Label>
+                <Input
+                  id="adjust-order-end"
+                  type="date"
+                  value={adjustEndDate}
+                  onChange={(e) => setAdjustEndDate(e.target.value)}
+                  disabled={adjustDatesSaving}
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between rounded-lg border p-3 text-sm">
+              <div>
+                <p className="font-medium">Sync Subscription &amp; RADIUS Expiry</p>
+                <p className="text-xs text-muted-foreground">Also updates CustomerSubscription &amp; FreeRADIUS Expiration.</p>
+              </div>
+              <Switch
+                checked={adjustSyncSub}
+                disabled={adjustDatesSaving}
+                onCheckedChange={(checked) => setAdjustSyncSub(Boolean(checked))}
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={adjustDatesSaving}
+              onClick={() => setAdjustDatesOrderTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={adjustDatesSaving || !adjustStartDate || !adjustEndDate}
+              onClick={async () => {
+                if (!adjustDatesOrderTarget) return
+                try {
+                  setAdjustDatesSaving(true)
+                  await apiRequest(`/billing/orders/${adjustDatesOrderTarget.id}/dates`, {
+                    method: "PUT",
+                    body: JSON.stringify({
+                      packageStart: adjustStartDate,
+                      packageEnd: adjustEndDate,
+                      syncSubscription: adjustSyncSub,
+                    }),
+                  })
+                  toast.success(`Order #${adjustDatesOrderTarget.id} dates updated & synced`)
+                  setAdjustDatesOrderTarget(null)
+                  const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                  if (updatedCustomer) setCustomer(updatedCustomer)
+                } catch (err: any) {
+                  toast.error(err?.message || "Failed to update package dates")
+                } finally {
+                  setAdjustDatesSaving(false)
+                }
+              }}
+            >
+              {adjustDatesSaving ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
+              Save Dates
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <CreateCustomInvoiceModal
+        open={createInvoiceOpen}
+        onOpenChange={setCreateInvoiceOpen}
+        fixedCustomerId={Number(customerId)}
+        fixedCustomerName={customer?.fullName || customer?.customerUniqueId || undefined}
+        onCreated={async () => {
+          const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+          if (updatedCustomer) setCustomer(updatedCustomer)
+        }}
+      />
 
       <ConfirmDialog
         open={deleteCustomerOpen}
@@ -4037,6 +6240,10 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         variant="destructive"
         onConfirm={confirmDeleteCustomer}
       />
+
+
+
+
 
       <ConfirmDialog
         open={returnHardwareOpen}
@@ -4057,7 +6264,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       />
 
       <Dialog open={portalPasswordOpen} onOpenChange={setPortalPasswordOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-md">
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{customer?.portalUser ? "Edit Portal Login Credentials" : "Create Portal Account"}</DialogTitle>
             <DialogDescription>
@@ -4074,9 +6281,30 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                 type="text"
                 autoCapitalize="none"
                 value={newPortalEmail}
-                onChange={(e) => setNewPortalEmail(e.target.value)}
+                onFocus={(e) =>
+                  checkUsernameAvailability("portal", e.target.value, {
+                    type: "portal",
+                    excludeCustomerId: customerId,
+                    emptyMessage: "Enter username or email to check availability",
+                    immediate: true,
+                  })
+                }
+                onChange={(e) => {
+                  const val = e.target.value
+                  setNewPortalEmail(val)
+                  checkUsernameAvailability("portal", val, {
+                    type: "portal",
+                    excludeCustomerId: customerId,
+                    emptyMessage: "Enter username or email to check availability",
+                  })
+                }}
                 placeholder="username or email@example.com"
               />
+              {usernameStatuses.portal?.message && (
+                <span className={`block text-xs mt-1 ${getUsernameStatusClassName(usernameStatuses.portal)}`}>
+                  {usernameStatuses.portal.message}
+                </span>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="new-portal-password">Password</Label>
@@ -4091,7 +6319,14 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPortalPasswordOpen(false)}>Cancel</Button>
-            <Button onClick={handleChangePortalPassword} disabled={portalPasswordSubmitting}>
+            <Button
+              onClick={handleChangePortalPassword}
+              disabled={
+                portalPasswordSubmitting ||
+                usernameStatuses.portal?.checking ||
+                usernameStatuses.portal?.available === false
+              }
+            >
               {portalPasswordSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {customer?.portalUser ? "Save Changes" : "Create Account"}
             </Button>
@@ -4100,7 +6335,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       </Dialog>
 
       <Dialog open={radiusPasswordOpen} onOpenChange={setRadiusPasswordOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-md">
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Change Radius Password</DialogTitle>
             <DialogDescription>{radiusPasswordUser?.username || "Connection user"}</DialogDescription>
@@ -4128,7 +6363,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       </Dialog>
 
       <Dialog open={nettvPasswordOpen} onOpenChange={(open) => { if (!nettvPasswordSaving) setNettvPasswordOpen(open) }}>
-        <DialogContent className="w-[95vw] sm:max-w-md">
+        <DialogContent className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Force NetTV Password Change</DialogTitle>
             <DialogDescription>Sets a new IPTV account password for this subscriber.</DialogDescription>
@@ -4193,8 +6428,8 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                   <Badge className={String(customer.ontRealtimeStatus || '').toLowerCase() === 'online' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}>
                     ACS {String(customer.ontRealtimeStatus || 'offline').toUpperCase()}
                   </Badge>
-                  <Badge className={String(customer.radiusRealtimeStatus || '').toLowerCase() === 'online' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}>
-                    RADIUS {String(customer.radiusRealtimeStatus || 'offline').toUpperCase()}
+                  <Badge className={(String(customer.radiusRealtimeStatus || '').toLowerCase() === 'online' || activeSessions.length > 0) ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}>
+                    RADIUS {(String(customer.radiusRealtimeStatus || '').toLowerCase() === 'online' || activeSessions.length > 0) ? 'ONLINE' : String(customer.radiusRealtimeStatus || 'offline').toUpperCase()}
                   </Badge>
                 </div>
               </div>
@@ -4212,7 +6447,14 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                 <div className="flex items-center"><Calendar className="mr-1 h-4 w-4" /> Member Since: {formatDate(customer.createdAt)}</div>
               </div>
               <div className="text-xs text-muted-foreground mt-2">
-                Customer ID: {customer.customerUniqueId || `CUST-${customer.id.toString().padStart(3, '0')}`} | ISP: {customer.isp.companyName} | Lead ID: {customer.leadId || "N/A"}
+                Customer ID: {customer.customerUniqueId || `CUST-${customer.id.toString().padStart(3, '0')}`} | ISP: {customer.isp.companyName}
+                {((customer as any).organizationName || (customer as any).branch?.parent?.name || (customer as any).branch?.name) && (
+                  <> | Org: {(customer as any).organizationName || (customer as any).branch?.parent?.name || (customer as any).branch?.name}</>
+                )}
+                {((customer as any).branchName || (customer as any).subBranch?.name || (customer as any).branch?.name) && (
+                  <> | Branch: {(customer as any).branchName || (customer as any).subBranch?.name || (customer as any).branch?.name}</>
+                )}
+                {" "}| Lead ID: {customer.leadId || "N/A"}
               </div>
             </div>
           </div>
@@ -4220,73 +6462,157 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
       </CardContainer>
 
       <div className="flex flex-wrap gap-2 p-2 bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 rounded-lg shadow-sm">
-        <Button size="sm" className="h-9 bg-gradient-to-r from-violet-600 to-purple-600 text-white border-0 shadow-sm" onClick={() => setProvisionServicesOpen(true)}>
-          <Zap className="mr-2 h-4 w-4" /> Activate / Provision Services
-        </Button>
-        {(customer.serviceDetails?.some(service => service.status !== "active") || customer.devices?.some(device => device.deviceType === "ONT" && device.provisioningStatus !== "active")) && (
+        {canProvisionServices && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-violet-600 to-purple-600 text-white border-0 shadow-sm" onClick={() => setProvisionServicesOpen(true)}>
+            <Zap className="mr-2 h-4 w-4" /> Activate / Provision Services
+          </Button>
+        )}
+        {canProvisionServices && (customer.serviceDetails?.some(service => service.status !== "active") || customer.devices?.some(device => device.deviceType === "ONT" && device.provisioningStatus !== "active")) && (
           <Button size="sm" variant="outline" className="h-9 border-emerald-600 text-emerald-700" onClick={markProvisioningComplete} disabled={provisioningStatusSaving}>
             {provisioningStatusSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />} Mark Provisioning Complete
           </Button>
         )}
-        <Button size="sm" className="h-9 bg-gradient-to-r from-green-500 to-emerald-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setRenewPackageOpen(true)}>
-          <RefreshCw className="mr-2 h-4 w-4" /> Renew Package
-        </Button>
-        <Button size="sm" variant="outline" className="h-9" onClick={syncAcsDevice} disabled={acsSyncing}>
-          {acsSyncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />} Sync ACS
-        </Button>
-        <Button size="sm" className="h-9 bg-gradient-to-r from-blue-500 to-indigo-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setChangeUsernameOpen(true)}>
-          <User className="mr-2 h-4 w-4" /> Change Radius Username
-        </Button>
+        {canRenewPackage && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-green-500 to-emerald-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setRenewPackageOpen(true)}>
+            <RefreshCw className="mr-2 h-4 w-4" /> Renew Package
+          </Button>
+        )}
+        {canCreateInvoice && (
+          <Button size="sm" variant="outline" className="h-9" onClick={() => setCreateInvoiceOpen(true)}>
+            <FileText className="mr-2 h-4 w-4" /> Create Invoice
+          </Button>
+        )}
+        {canSyncAcs && (
+          <Button size="sm" variant="outline" className="h-9" onClick={syncAcsDevice} disabled={acsSyncing}>
+            {acsSyncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />} Sync ACS
+          </Button>
+        )}
+        {canChangeRadiusUsername && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-blue-500 to-indigo-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setChangeUsernameOpen(true)}>
+            <User className="mr-2 h-4 w-4" /> Change Radius Username
+          </Button>
+        )}
+        {canChangeRadiusPassword && (
+          <Button
+            size="sm"
+            className="h-9 bg-gradient-to-r from-sky-500 to-cyan-600 text-white border-0 shadow-sm hover:shadow-md transition-all"
+            onClick={() => {
+              const selected = customer.connectionUsers.find((item) => String(item.id) === selectedConnectionUser) || customer.connectionUsers[0]
+              if (selected) openRadiusPasswordDialog(selected)
+              else toast.error("No connection user is available")
+            }}
+          >
+            <Key className="mr-2 h-4 w-4" /> Change Radius Password
+          </Button>
+        )}
+        {canChangePackage && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-amber-500 to-orange-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setChangePackageOpen(true)}>
+            <Package className="mr-2 h-4 w-4" /> Change Packages
+          </Button>
+        )}
+        {canMacReset && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-red-500 to-rose-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setResetMacOpen(true)}>
+            <RefreshCw className="mr-2 h-4 w-4" /> MAC RESET
+          </Button>
+        )}
+        {canReprovisionRadius && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={openReprovisionRadiusDialog} disabled={serviceActionLoading === "radius"}>
+            {serviceActionLoading === "radius" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Key className="mr-2 h-4 w-4" />}
+            Reprovision Radius
+          </Button>
+        )}
+        {canSyncRadiusExpiry && (
+          <Button
+            size="sm"
+            className="h-9 bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-0 shadow-sm hover:shadow-md transition-all"
+            onClick={async () => {
+              setSyncingRadiusExpiry(true)
+              try {
+                const res = await apiRequest<{ success: boolean; message?: string; expiryDate?: string }>(`/customer/${customerId}/radius/sync-expiry`, {
+                  method: "POST",
+                })
+                toast.success(res?.message || "RADIUS expiration synced")
+                fetchRadiusAuthLogs()
+              } catch (err: any) {
+                toast.error(err?.message || "Failed to sync RADIUS expiration")
+              } finally {
+                setSyncingRadiusExpiry(false)
+              }
+            }}
+            disabled={syncingRadiusExpiry}
+          >
+            {syncingRadiusExpiry ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+            Sync Expiration to RADIUS
+          </Button>
+        )}
+        {canReprovisionNettv && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-pink-500 to-purple-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setNettvProvisionOpen(true)} disabled={serviceActionLoading === "nettv"}>
+            {serviceActionLoading === "nettv" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Tv className="mr-2 h-4 w-4" />}
+            Reprovision NetTV
+          </Button>
+        )}
+        {canOpenNettv && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9"
+            onClick={() => {
+              const username = getLinkedNettvUsername(customer)
+              if (username) router.push(`/nettv?subscriber=${encodeURIComponent(username)}`)
+            }}
+            disabled={!getLinkedNettvUsername(customer) || !isNettvProvisioned}
+          >
+            <ExternalLink className="mr-2 h-4 w-4" /> Open NetTV Details
+          </Button>
+        )}
+        {canReprovisionAccount && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-cyan-500 to-blue-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={handleReprovisionAccount} disabled={serviceActionLoading === "account"}>
+            {serviceActionLoading === "account" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}
+            Reprovision Account
+          </Button>
+        )}
+        {canDisconnectSession && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-yellow-500 to-amber-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={handleDisconnectSession} disabled={serviceActionLoading === "disconnect"}>
+            {serviceActionLoading === "disconnect" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <WifiOff className="mr-2 h-4 w-4" />}
+            Disconnect Session
+          </Button>
+        )}
+        {canDeleteCustomer && (
+          <Button size="sm" className="h-9 bg-gradient-to-r from-red-500 to-rose-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={handleDeleteCustomer} disabled={actionLoading}>
+            {actionLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+            Delete Customer
+          </Button>
+        )}
+        {canEditCustomerDetails && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9 border-blue-300 hover:bg-blue-50 hover:text-blue-800 dark:hover:bg-blue-950/20"
+            onClick={openEditCustomerDialog}
+          >
+            <Pencil className="mr-2 h-4 w-4 text-blue-500" /> Edit Customer
+          </Button>
+        )}
         <Button
           size="sm"
-          className="h-9 bg-gradient-to-r from-sky-500 to-cyan-600 text-white border-0 shadow-sm hover:shadow-md transition-all"
-          onClick={() => {
-            const selected = customer.connectionUsers.find((item) => String(item.id) === selectedConnectionUser) || customer.connectionUsers[0]
-            if (selected) openRadiusPasswordDialog(selected)
-            else toast.error("No connection user is available")
-          }}
+          variant="outline"
+          className="h-9 border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:hover:bg-indigo-950/20"
+          onClick={() => setOltFinderOpen(true)}
         >
-          <Key className="mr-2 h-4 w-4" /> Change Radius Password
-        </Button>
-        <Button size="sm" className="h-9 bg-gradient-to-r from-amber-500 to-orange-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setChangePackageOpen(true)}>
-          <Package className="mr-2 h-4 w-4" /> Change Packages
-        </Button>
-        <Button size="sm" className="h-9 bg-gradient-to-r from-red-500 to-rose-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setResetMacOpen(true)}>
-          <RefreshCw className="mr-2 h-4 w-4" /> MAC RESET
-        </Button>
-        <Button size="sm" className="h-9 bg-gradient-to-r from-indigo-500 to-violet-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={openReprovisionRadiusDialog} disabled={serviceActionLoading === "radius"}>
-          {serviceActionLoading === "radius" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Key className="mr-2 h-4 w-4" />}
-          Reprovision Radius
-        </Button>
-        <Button size="sm" className="h-9 bg-gradient-to-r from-pink-500 to-purple-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={() => setNettvProvisionOpen(true)} disabled={serviceActionLoading === "nettv"}>
-          {serviceActionLoading === "nettv" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Tv className="mr-2 h-4 w-4" />}
-          Reprovision NetTV
+          <Router className="mr-2 h-4 w-4 text-indigo-500" /> Find OLT
         </Button>
         <Button
           size="sm"
           variant="outline"
-          className="h-9"
-          onClick={() => {
-            const username = getLinkedNettvUsername(customer)
-            if (username) router.push(`/nettv?subscriber=${encodeURIComponent(username)}`)
-          }}
-          disabled={!getLinkedNettvUsername(customer) || !isNettvProvisioned}
+          disabled={lookingUpMacVendor}
+          className="h-9 border-teal-300 hover:bg-teal-50 hover:text-teal-800 dark:hover:bg-teal-950/20"
+          onClick={() => void handleLookupMacVendor()}
+          title={macVendorInfo ? `${macVendorInfo.mac} → ${macVendorInfo.vendor}` : "Identify device vendor from MAC address"}
         >
-          <ExternalLink className="mr-2 h-4 w-4" /> Open NetTV Details
+          {lookingUpMacVendor ? <Loader2 className="mr-2 h-4 w-4 animate-spin text-teal-500" /> : <Network className="mr-2 h-4 w-4 text-teal-500" />}
+          {macVendorInfo ? `Vendor: ${macVendorInfo.vendor}` : "MAC Vendor"}
         </Button>
-        <Button size="sm" className="h-9 bg-gradient-to-r from-cyan-500 to-blue-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={handleReprovisionAccount} disabled={serviceActionLoading === "account"}>
-          {serviceActionLoading === "account" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}
-          Reprovision Account
-        </Button>
-        <Button size="sm" className="h-9 bg-gradient-to-r from-yellow-500 to-amber-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={handleDisconnectSession} disabled={serviceActionLoading === "disconnect"}>
-          {serviceActionLoading === "disconnect" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <WifiOff className="mr-2 h-4 w-4" />}
-          Disconnect Session
-        </Button>
-        <Button size="sm" className="h-9 bg-gradient-to-r from-red-500 to-rose-600 text-white border-0 shadow-sm hover:shadow-md transition-all" onClick={handleDeleteCustomer} disabled={actionLoading}>
-          {actionLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
-          Delete Customer
-        </Button>
-        {customer?.leadId && (
+        {canEditLead && customer?.leadId && (
           <Button
             size="sm"
             variant="outline"
@@ -4298,18 +6624,31 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         )}
       </div>
 
+      <CustomerOLTFinder
+        isOpen={oltFinderOpen}
+        onClose={() => setOltFinderOpen(false)}
+        macAddress={customer.macAddress || customer.devices?.[0]?.macAddress || ""}
+        customerId={customer.id}
+        onOltLinked={() => {
+          void fetchCustomerData()
+        }}
+      />
+
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="w-full flex overflow-x-auto justify-start h-auto p-1 rounded-lg bg-gradient-to-r from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-700 scrollbar-none">
-          <TabsTrigger value="overview" className="flex-1 flex-shrink-0"><User className="mr-2 h-4 w-4" />Overview</TabsTrigger>
-          <TabsTrigger value="billing" className="flex-1 flex-shrink-0"><CreditCard className="mr-2 h-4 w-4" />Billing</TabsTrigger>
-          <TabsTrigger value="devices" className="flex-1 flex-shrink-0"><Wifi className="mr-2 h-4 w-4" />Devices</TabsTrigger>
-          <TabsTrigger value="usage" className="flex-1 flex-shrink-0"><BarChart className="mr-2 h-4 w-4" />Usage</TabsTrigger>
-          <TabsTrigger value="realtime" className="flex-1 flex-shrink-0"><Activity className="mr-2 h-4 w-4" />Realtime Usage</TabsTrigger>
-          <TabsTrigger value="documents" className="flex-1 flex-shrink-0"><FileText className="mr-2 h-4 w-4" />Documents</TabsTrigger>
-          <TabsTrigger value="radius" className="flex-1 flex-shrink-0"><Key className="mr-2 h-4 w-4" />Radius Login</TabsTrigger>
-          <TabsTrigger value="nettv" className="flex-1 flex-shrink-0"><Tv className="mr-2 h-4 w-4" />NetTV</TabsTrigger>
-          <TabsTrigger value="support" className="flex-1 flex-shrink-0"><LifeBuoy className="mr-2 h-4 w-4" />Support</TabsTrigger>
-          <TabsTrigger value="audit" className="flex-1 flex-shrink-0"><History className="mr-2 h-4 w-4" />Audit Logs</TabsTrigger>
+          {canSeeTabOverview && <TabsTrigger value="overview" className="flex-1 flex-shrink-0"><User className="mr-2 h-4 w-4" />Overview</TabsTrigger>}
+          {canSeeTabBilling && <TabsTrigger value="billing" className="flex-1 flex-shrink-0"><CreditCard className="mr-2 h-4 w-4" />Billing</TabsTrigger>}
+          {canSeeTabDevices && <TabsTrigger value="devices" className="flex-1 flex-shrink-0"><Wifi className="mr-2 h-4 w-4" />Devices</TabsTrigger>}
+          {canSeeTabUsage && <TabsTrigger value="usage" className="flex-1 flex-shrink-0"><BarChart className="mr-2 h-4 w-4" />Usage</TabsTrigger>}
+          {canSeeTabRealtime && <TabsTrigger value="realtime" className="flex-1 flex-shrink-0"><Activity className="mr-2 h-4 w-4" />Realtime Usage</TabsTrigger>}
+          {canSeeTabDocuments && <TabsTrigger value="documents" className="flex-1 flex-shrink-0"><FileText className="mr-2 h-4 w-4" />Documents</TabsTrigger>}
+          {canSeeTabRadius && <TabsTrigger value="radius" className="flex-1 flex-shrink-0"><Key className="mr-2 h-4 w-4" />Radius Login</TabsTrigger>}
+          {canSeeTabNettv && <TabsTrigger value="nettv" className="flex-1 flex-shrink-0"><Tv className="mr-2 h-4 w-4" />NetTV</TabsTrigger>}
+          {canSeeTabAccounting && <TabsTrigger value="accounting" className="flex-1 flex-shrink-0"><CreditCard className="mr-2 h-4 w-4" />Accounting</TabsTrigger>}
+          {canSeeTabSupport && <TabsTrigger value="support" className="flex-1 flex-shrink-0"><LifeBuoy className="mr-2 h-4 w-4" />Support</TabsTrigger>}
+          {canSeeTabNotes && <TabsTrigger value="notes" className="flex-1 flex-shrink-0"><StickyNote className="mr-2 h-4 w-4" />Notes{customerNotes.length > 0 ? ` (${customerNotes.length})` : ""}</TabsTrigger>}
+          {canSeeTabAudit && <TabsTrigger value="audit" className="flex-1 flex-shrink-0"><History className="mr-2 h-4 w-4" />Audit Logs</TabsTrigger>}
+          {canSeeTabSmsLogs && <TabsTrigger value="sms-logs" className="flex-1 flex-shrink-0"><Mail className="mr-2 h-4 w-4" />SMS Logs</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -4333,9 +6672,11 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                     <span className="text-muted-foreground">PAN Number:</span>
                     <span className="font-medium">{customer.panNo || "N/A"}</span>
                   </div>
-                  <Button type="button" size="sm" variant="outline" className="mt-1 w-full" onClick={openIdentityDialog}>
-                    <Pencil className="mr-2 h-4 w-4" /> Update ID & PAN
-                  </Button>
+                  {canEditProfile && (
+                    <Button type="button" size="sm" variant="outline" className="mt-1 w-full" onClick={openIdentityDialog}>
+                      <Pencil className="mr-2 h-4 w-4" /> Update ID & PAN
+                    </Button>
+                  )}
                   <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                     <span className="text-muted-foreground">Full Name:</span>
                     <span className="font-medium">{getCustomerFullName()}</span>
@@ -4354,6 +6695,12 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                       <button type="button" className={`font-medium hover:text-green-600 ${!voipEnabled ? "cursor-not-allowed opacity-50 hover:text-muted-foreground" : ""}`} onClick={() => handleOutboundCall(customer.secondaryPhone)}>{customer.secondaryPhone}</button>
                     </div>
                   )}
+                  <div className="flex justify-between gap-4 p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <span className="text-muted-foreground shrink-0">Address:</span>
+                    <span className="font-medium text-right">
+                      {customer.fullAddress || customer.address || [customer.street, (customer as any).city, customer.district, customer.state].filter(Boolean).join(", ") || "N/A"}
+                    </span>
+                  </div>
                   <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                     <span className="text-muted-foreground">Account Status:</span>
                     <span className="font-medium">{getStatusBadge(customer.status)}</span>
@@ -4376,6 +6723,39 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                   <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                     <span className="text-muted-foreground">ISP Provider:</span>
                     <span className="font-medium">{customer.isp.companyName}</span>
+                  </div>
+                  <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <span className="text-muted-foreground">Organization:</span>
+                    <div className="text-right">
+                      <div className="font-medium">
+                        {(customer as any).organizationName ||
+                          (customer as any).subBranch?.parent?.name ||
+                          (customer as any).branch?.parent?.name ||
+                          (customer as any).branch?.name ||
+                          "N/A"}
+                      </div>
+                      {((customer as any).organizationCode || (customer as any).branch?.parent?.code || (customer as any).branch?.code) && (
+                        <div className="text-xs text-muted-foreground">
+                          Code: {(customer as any).organizationCode || (customer as any).branch?.parent?.code || (customer as any).branch?.code}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <span className="text-muted-foreground">Branch:</span>
+                    <div className="text-right">
+                      <div className="font-medium">
+                        {(customer as any).branchName ||
+                          (customer as any).subBranch?.name ||
+                          (customer as any).branch?.name ||
+                          "N/A"}
+                      </div>
+                      {((customer as any).branchCode || (customer as any).subBranch?.code || (customer as any).branch?.code) && (
+                        <div className="text-xs text-muted-foreground">
+                          Code: {(customer as any).branchCode || (customer as any).subBranch?.code || (customer as any).branch?.code}
+                        </div>
+                      )}
+                    </div>
                   </div>
                   {customer.membership && (
                     <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
@@ -4446,7 +6826,19 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                     <span className="font-medium">{customer.subscribedPkg.packageName}</span>
                   </div>
                   <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                    <span className="text-muted-foreground">Package Price:</span>
+                    <span className="text-muted-foreground">Package Price (Renewal W/ Tax):</span>
+                    <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                      {formatPrice((customer.subscribedPkg as any).renewAmountWithTax ?? customer.subscribedPkg.price)}
+                    </span>
+                  </div>
+                  {(customer.subscribedPkg as any).initialTotalWithTax != null && (
+                    <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                      <span className="text-muted-foreground">Initial Total (W/ Tax):</span>
+                      <span className="font-medium">{formatPrice((customer.subscribedPkg as any).initialTotalWithTax)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <span className="text-muted-foreground">Base Price (Excl. Tax):</span>
                     <span className="font-medium">{formatPrice(customer.subscribedPkg.price)}</span>
                   </div>
                   <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
@@ -4525,9 +6917,21 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                     </Badge>
                   </div>
                   <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <span className="text-muted-foreground">Optical Power (RX / TX):</span>
+                    <span className="font-mono text-sm font-medium">
+                      {customer.rxPower !== null && customer.rxPower !== undefined
+                        ? `RX ${Number(customer.rxPower).toFixed(2)} dBm`
+                        : "RX N/A"}
+                      {" / "}
+                      {customer.txPower !== null && customer.txPower !== undefined
+                        ? `TX ${Number(customer.txPower).toFixed(2)} dBm`
+                        : "TX N/A"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                     <span className="text-muted-foreground">Radius Link:</span>
-                    <Badge className={String(customer.radiusRealtimeStatus || '').toLowerCase() === 'online' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}>
-                      {String(customer.radiusRealtimeStatus || 'N/A').toUpperCase()}
+                    <Badge className={(String(customer.radiusRealtimeStatus || '').toLowerCase() === 'online' || activeSessions.length > 0) ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}>
+                      {(String(customer.radiusRealtimeStatus || '').toLowerCase() === 'online' || activeSessions.length > 0) ? 'ONLINE' : String(customer.radiusRealtimeStatus || 'N/A').toUpperCase()}
                     </Badge>
                   </div>
                 </div>
@@ -4620,56 +7024,78 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
               </div>
             </CardContainer>
 
-            {customer.radiusAccounting && (
-              <CardContainer title="Radius Session Info" className="bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-0 shadow-md">
-                <div className="space-y-3">
-                  <div className="grid grid-cols-1 gap-2">
-                    <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                      <span className="text-muted-foreground">Session Status:</span>
-                      <Badge className={String(customer.radiusAccounting.status || '').toLowerCase() === 'online' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}>
-                        {String(customer.radiusAccounting.status).toUpperCase()}
-                      </Badge>
-                    </div>
-                    <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                      <span className="text-muted-foreground">Upload Traffic:</span>
-                      <span className="font-medium">
-                        {(() => {
-                          const bytes = customer.radiusAccounting.sessionUpload;
-                          if (!bytes || bytes <= 0) return "0 B";
-                          const sizes = ["B", "KB", "MB", "GB", "TB"];
-                          const i = Math.floor(Math.log(bytes) / Math.log(1024));
-                          return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${sizes[i]}`;
-                        })()}
-                      </span>
-                    </div>
-                    <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                      <span className="text-muted-foreground">Download Traffic:</span>
-                      <span className="font-medium">
-                        {(() => {
-                          const bytes = customer.radiusAccounting.sessionDownload;
-                          if (!bytes || bytes <= 0) return "0 B";
-                          const sizes = ["B", "KB", "MB", "GB", "TB"];
-                          const i = Math.floor(Math.log(bytes) / Math.log(1024));
-                          return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${sizes[i]}`;
-                        })()}
-                      </span>
-                    </div>
-                    <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                      <span className="text-muted-foreground">NAS IP:</span>
-                      <span className="font-medium font-mono">{customer.radiusAccounting.nasIp}</span>
-                    </div>
-                    <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                      <span className="text-muted-foreground">Framed IP:</span>
-                      <span className="font-medium font-mono">{customer.radiusAccounting.framedIp}</span>
-                    </div>
-                    <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                      <span className="text-muted-foreground">Online Duration:</span>
-                      <span className="font-medium">{formatDuration(customer.radiusAccounting.onlineDuration)}</span>
+            {(customer.radiusAccounting || activeSessions.length > 0) && (() => {
+              const liveSess = activeSessions[0]
+              const isOnline = String(customer.radiusAccounting?.status || '').toLowerCase() === 'online' || Boolean(liveSess)
+              const uploadBytes = Number(customer.radiusAccounting?.sessionUpload || 0) || (Number(liveSess?.acctinputoctets || liveSess?.inputOctets || 0) + Number(liveSess?.acctinputoctets64 || 0))
+              const downloadBytes = Number(customer.radiusAccounting?.sessionDownload || 0) || (Number(liveSess?.acctoutputoctets || liveSess?.outputOctets || 0) + Number(liveSess?.acctoutputoctets64 || 0))
+              const nasIp = (customer.radiusAccounting?.nasIp && customer.radiusAccounting.nasIp !== 'N/A') ? customer.radiusAccounting.nasIp : (liveSess?.nasipaddress || liveSess?.nasIpAddress || 'N/A')
+              const framedIp = (customer.radiusAccounting?.framedIp && customer.radiusAccounting.framedIp !== 'N/A') ? customer.radiusAccounting.framedIp : (liveSess?.framedipaddress || liveSess?.framedIpAddress || 'N/A')
+              const duration = Number(customer.radiusAccounting?.onlineDuration || 0) || Number(liveSess?.acctsessiontime || liveSess?.sessionTime || 0)
+              return (
+                <CardContainer title="Radius Session Info" className="bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-0 shadow-md">
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 gap-2">
+                      <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                        <span className="text-muted-foreground">Session Status:</span>
+                        <Badge className={isOnline ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}>
+                          {isOnline ? 'ONLINE' : String(customer.radiusAccounting?.status || 'OFFLINE').toUpperCase()}
+                        </Badge>
+                      </div>
+                      <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                        <span className="text-muted-foreground">Upload Traffic:</span>
+                        <span className="font-medium">
+                          {(() => {
+                            const bytes = uploadBytes;
+                            if (!bytes || bytes <= 0) return "0 B";
+                            const sizes = ["B", "KB", "MB", "GB", "TB"];
+                            const i = Math.floor(Math.log(bytes) / Math.log(1024));
+                            return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${sizes[i]}`;
+                          })()}
+                        </span>
+                      </div>
+                      <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                        <span className="text-muted-foreground">Download Traffic:</span>
+                        <span className="font-medium">
+                          {(() => {
+                            const bytes = downloadBytes;
+                            if (!bytes || bytes <= 0) return "0 B";
+                            const sizes = ["B", "KB", "MB", "GB", "TB"];
+                            const i = Math.floor(Math.log(bytes) / Math.log(1024));
+                            return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${sizes[i]}`;
+                          })()}
+                        </span>
+                      </div>
+                      <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                        <span className="text-muted-foreground">NAS IP:</span>
+                        <span className="font-medium font-mono">{nasIp}</span>
+                      </div>
+                      <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                        <span className="text-muted-foreground">Framed IP:</span>
+                        {framedIp && framedIp !== 'N/A' ? (
+                          <a
+                            href={`http://${framedIp}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium font-mono text-blue-600 hover:underline dark:text-blue-400"
+                            title={`Open http://${framedIp} in new tab`}
+                          >
+                            {framedIp}
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        ) : (
+                          <span className="font-medium font-mono">N/A</span>
+                        )}
+                      </div>
+                      <div className="flex justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                        <span className="text-muted-foreground">Online Duration:</span>
+                        <span className="font-medium">{formatDuration(duration)}</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </CardContainer>
-            )}
+                </CardContainer>
+              )
+            })()}
           </div>
 
           {/* Network Infrastructure Card */}
@@ -4809,14 +7235,14 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                     </div>
                   )}
                   <div className="flex justify-end mt-2">
-                    <Button 
-                      size="sm" 
-                      variant="outline" 
+                    <Button
+                      size="sm"
+                      variant="outline"
                       onClick={() => {
                         setNewPortalEmail(getPortalLoginIdentifier(customer.portalUser?.email || getFallbackPortalEmail(customer)))
                         setNewPortalPassword("")
                         setPortalPasswordOpen(true)
-                      }} 
+                      }}
                       className="gap-1.5"
                     >
                       <Key className="h-3.5 w-3.5" />
@@ -4998,6 +7424,104 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                       </div>
                     </div>
                   </div>
+                  <div className="flex items-start justify-between gap-2 p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <div className="flex items-start flex-1 min-w-0">
+                      <Cable className="mr-2 mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="font-medium">
+                            Drop Wire Used: {Number(customer.dropWireMeters || 0) > 0 ? `${customer.dropWireMeters} m` : "Not recorded"}
+                          </div>
+                          {!editingDropWire && (canAdjustInvoice || canEditProfile) && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-6 px-2 text-xs"
+                              onClick={() => {
+                                setDropWireInput(Number(customer.dropWireMeters || 0) > 0 ? String(customer.dropWireMeters) : "")
+                                setEditingDropWire(true)
+                              }}
+                            >
+                              <Pencil className="h-3 w-3 mr-1" />
+                              {Number(customer.dropWireMeters || 0) > 0 ? "Edit" : "Add Drop Wire"}
+                            </Button>
+                          )}
+                        </div>
+                        {editingDropWire ? (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <Input
+                                type="number"
+                                min={0}
+                                step="1"
+                                placeholder="Meters (e.g. 200)"
+                                value={dropWireInput}
+                                onChange={(e) => setDropWireInput(e.target.value)}
+                                className="h-8 w-36 text-sm"
+                                disabled={savingDropWire}
+                              />
+                              <span className="text-xs text-muted-foreground">m</span>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-8 px-3 text-xs"
+                              disabled={savingDropWire}
+                              onClick={async () => {
+                                const parsed = dropWireInput.trim() === "" ? 0 : parseFloat(dropWireInput)
+                                if (isNaN(parsed) || parsed < 0) {
+                                  toast.error("Enter a valid non-negative number of meters")
+                                  return
+                                }
+                                try {
+                                  setSavingDropWire(true)
+                                  const res = await apiRequest<{ success: boolean; dropWireMeters: number | null; order?: any }>(
+                                    `/billing/customers/${customerId}/drop-wire`,
+                                    {
+                                      method: "POST",
+                                      body: JSON.stringify({ dropWireMeters: parsed > 0 ? parsed : null }),
+                                    }
+                                  )
+                                  toast.success(
+                                    res?.order
+                                      ? `Drop wire updated to ${parsed > 0 ? `${parsed} m` : "0 m"} & unpaid invoice recalculated`
+                                      : `Drop wire updated to ${parsed > 0 ? `${parsed} m` : "0 m"}`
+                                  )
+                                  setEditingDropWire(false)
+                                  const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                                  if (updatedCustomer) setCustomer(updatedCustomer)
+                                } catch (err: any) {
+                                  toast.error(err?.message || "Failed to update drop wire")
+                                } finally {
+                                  setSavingDropWire(false)
+                                }
+                              }}
+                            >
+                              {savingDropWire ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Check className="h-3.5 w-3.5 mr-1" />}
+                              Save
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 px-2 text-xs"
+                              disabled={savingDropWire}
+                              onClick={() => setEditingDropWire(false)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="text-sm text-muted-foreground">
+                            {Number(customer.dropWireMeters || 0) > 0
+                              ? "Applied to initial installation billing"
+                              : "No drop wire length entered — click Add Drop Wire to update billing"}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </CardContainer>
@@ -5009,80 +7533,362 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                 <div className="space-y-3">
                   {customer.orders.map((order) => {
                     const configuredItems = order.packageItems || []
-                    const configuredByReference = new Map(configuredItems.filter(item => item.referenceId).map(item => [item.referenceId, item]))
+                    const configuredByReference = new Map(configuredItems.filter(item => item.referenceId).map(item => [String(item.referenceId).trim().toUpperCase(), item]))
+                    const configuredByName = new Map(configuredItems.filter(item => item.name).map(item => [String(item.name).trim().toLowerCase(), item]))
+                    const actualNonTaxItems = (order.items || []).filter((item: any) => !isTaxDetailLine(item.itemName) && !isCancelAuditLine(item))
+                    const isLegacySinglePackageRow =
+                      actualNonTaxItems.length === 1 &&
+                      configuredItems.length > 0 &&
+                      !(actualNonTaxItems[0].referenceId && configuredByReference.has(String(actualNonTaxItems[0].referenceId).trim().toUpperCase())) &&
+                      (
+                        (order.packagePrice?.referenceId && String(actualNonTaxItems[0].referenceId || "").trim().toUpperCase() === String(order.packagePrice.referenceId).trim().toUpperCase()) ||
+                        (order.packagePrice?.packageName && String(actualNonTaxItems[0].itemName || "").trim().toLowerCase() === String(order.packagePrice.packageName).trim().toLowerCase())
+                      )
+                    const parseItemQtyAndRate = (rawName: string, rawTotal: number, fallbackQty = 1, fallbackUnitPrice?: number) => {
+                      const totalNum = Number(rawTotal || 0)
+                      const dwMatch = String(rawName || "").match(/\(\s*([0-9]+(?:\.[0-9]+)?)\s*m\s*(?:x|×|@\s*Rs\.?)\s*([0-9]+(?:\.[0-9]+)?)/i)
+                      if (dwMatch) {
+                        const parsedQty = Number(dwMatch[1])
+                        const parsedRate = Number(dwMatch[2])
+                        if (parsedQty > 0 && parsedRate >= 0) return { qty: parsedQty, unitPrice: parsedRate }
+                      }
+                      const qtyMatch = String(rawName || "").match(/\(\s*x\s*([0-9]+(?:\.[0-9]+)?)\s*\)/i)
+                      if (qtyMatch) {
+                        const parsedQty = Number(qtyMatch[1])
+                        if (parsedQty > 0) return { qty: parsedQty, unitPrice: Math.round((totalNum / parsedQty) * 100) / 100 }
+                      }
+                      if (fallbackQty > 1 && fallbackUnitPrice !== undefined) {
+                        return { qty: fallbackQty, unitPrice: fallbackUnitPrice }
+                      }
+                      return { qty: 1, unitPrice: totalNum }
+                    }
                     const resolvedItems = order.isTrialOrder
                       ? [{
-                          sn: 1,
-                          itemName: order.packagePrice?.packageName || customer.subscribedPkg?.packageName || 'Trial Package',
-                          referenceId: order.packagePrice?.referenceId || customer.subscribedPkg?.referenceId || 'N/A',
-                          qty: 1,
-                          price: 0,
-                          total: 0,
-                          isTaxable: false,
-                          isTscApplicable: false,
-                        }]
-                      : configuredItems.length > 0
-                      ? configuredItems.map((item, idx) => ({
-                          sn: idx + 1,
-                          itemName: item.name || 'Package item',
-                          referenceId: item.referenceId || 'N/A',
-                          qty: 1,
-                          price: Number(item.amount || 0),
-                          total: Number(item.amount || 0),
-                          isTaxable: item.isTaxable !== false,
-                          isTscApplicable: item.isTscApplicable === true,
-                        }))
-                      : order.items && order.items.length > 0
-                      ? order.items.map((item: any, idx: number) => {
-                          const configured = item.referenceId ? configuredByReference.get(item.referenceId) : null
+                        sn: 1,
+                        itemName: order.packagePrice?.packageName || customer.subscribedPkg?.packageName || 'Trial Package',
+                        referenceId: order.packagePrice?.referenceId || customer.subscribedPkg?.referenceId || 'N/A',
+                        qty: 1,
+                        price: 0,
+                        total: 0,
+                        isTaxable: false,
+                        isTscApplicable: false,
+                      }]
+                      : actualNonTaxItems.length > 0 && !isLegacySinglePackageRow
+                        ? actualNonTaxItems.map((item: any, idx: number) => {
+                          const refKey = item.referenceId ? String(item.referenceId).trim().toUpperCase() : ""
+                          const nameLower = String(item.itemName || "").trim().toLowerCase()
+                          const baseNameLower = nameLower.replace(/\s*\([^)]*\)\s*$/, "").trim()
+                          const configured = (refKey ? configuredByReference.get(refKey) : null)
+                            || configuredByName.get(nameLower)
+                            || configuredByName.get(baseNameLower)
+                            || configuredItems.find((c) => {
+                              const cBase = String(c.name || "").trim().toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim()
+                              return cBase && (nameLower === cBase || nameLower.startsWith(`${cBase} (`))
+                            })
+                            || null
+                          const totalVal = Number(item.itemPrice || 0)
+                          const isExtraAdjustment = refKey === "ADJUSTMENT" || (configuredItems.length > 0 && !configured && !refKey && totalVal > 0)
+                          const { qty, unitPrice } = parseItemQtyAndRate(item.itemName, totalVal)
                           return {
                             sn: idx + 1,
                             itemName: item.itemName,
                             referenceId: item.referenceId || 'N/A',
-                            qty: 1,
-                            price: item.itemPrice,
-                            total: item.itemPrice,
-                            isTaxable: configured ? configured.isTaxable !== false : true,
-                            isTscApplicable: configured ? configured.isTscApplicable === true : false,
+                            qty,
+                            price: unitPrice,
+                            total: totalVal,
+                            discountAmount: Number(item.discountAmount || 0),
+                            allowDiscount: configured ? configured.allowDiscount === true : false,
+                            isTaxable: isExtraAdjustment ? false : (configured ? configured.isTaxable !== false : true),
+                            isTscApplicable: isExtraAdjustment ? false : (configured ? configured.isTscApplicable === true : (totalVal > 0 && /internet/i.test(String(item.itemName || "")))),
                           }
                         })
-                      : [
-                          {
-                            sn: 1,
-                            itemName: order.packagePrice?.packageName || customer.packagePrice?.packageName || customer.subscribedPkg?.packageName || 'ARR-100-MBPS',
-                            referenceId: order.packagePrice?.referenceId || customer.packagePrice?.referenceId || customer.subscribedPkg?.referenceId || 'N/A',
-                            qty: 1,
-                            price: order.packagePrice?.price ?? order.totalAmount,
-                            total: order.totalAmount,
-                            isTaxable: true,
-                            isTscApplicable: false,
-                          }
-                        ];
-                    const itemsSubtotal = resolvedItems.reduce((sum, item) => sum + Number(item.total || 0), 0)
-                    const itemsTsc = resolvedItems.reduce((sum, item) => sum + (item.isTscApplicable ? Number(item.total || 0) * billingTscPercentage / 100 : 0), 0)
-                    const taxableAmount = resolvedItems.reduce((sum, item) => item.isTaxable ? sum + Number(item.total || 0) + (item.isTscApplicable ? Number(item.total || 0) * billingTscPercentage / 100 : 0) : sum, 0)
-                    const vatAmount = taxableAmount * 0.13
+                        : configuredItems.length > 0
+                          ? configuredItems.map((item, idx) => {
+                            const totalVal = Number(item.amount || 0)
+                            const { qty, unitPrice } = parseItemQtyAndRate(item.name || "", totalVal, Number(item.qty || 1), item.unitPrice)
+                            return {
+                              sn: idx + 1,
+                              itemName: item.name || 'Package item',
+                              referenceId: item.referenceId || 'N/A',
+                              qty,
+                              price: unitPrice,
+                              total: totalVal,
+                              discountAmount: 0,
+                              allowDiscount: Boolean((item as any).allowDiscount),
+                              isTaxable: item.isTaxable !== false,
+                              isTscApplicable: item.isTscApplicable === true,
+                            }
+                          })
+                          : [
+                            {
+                              sn: 1,
+                              itemName: order.packagePrice?.packageName || customer.packagePrice?.packageName || customer.subscribedPkg?.packageName || 'ARR-100-MBPS',
+                              referenceId: order.packagePrice?.referenceId || customer.packagePrice?.referenceId || customer.subscribedPkg?.referenceId || 'N/A',
+                              qty: 1,
+                              price: order.packagePrice?.price ?? order.totalAmount,
+                              total: order.totalAmount,
+                              isTaxable: true,
+                              isTscApplicable: false,
+                            }
+                          ];
+                    const orderPlanLabel = (() => {
+                      const planName = order.packagePrice?.packagePlanDetails?.planName || order.packagePrice?.packageName || customer.subscribedPkg?.packagePlanDetails?.planName || customer.subscribedPkg?.packageName || ""
+                      const duration = order.packagePrice?.packageDuration || customer.subscribedPkg?.packageDuration || ""
+                      return [planName, duration].filter(Boolean).join(" - ")
+                    })()
+                    const formatDisplayItemName = (rawName: string, refId?: string) => {
+                      const clean = String(rawName || "").trim()
+                      if (orderPlanLabel && (/^internet$/i.test(clean) || (String(refId || "").toUpperCase() === "INT-INT" && !clean.includes("(")))) {
+                        return `${clean} (${orderPlanLabel})`
+                      }
+                      return clean
+                    }
+                    const discountItems = resolvedItems.filter((item) => String(item.referenceId || "").toUpperCase() === "DISCOUNT" || Number(item.total || 0) < 0)
+                    const rawDisplayItems = resolvedItems
+                      .filter((item) => !(String(item.referenceId || "").toUpperCase() === "DISCOUNT" || Number(item.total || 0) < 0))
+                      .map((item, idx) => ({
+                        ...item,
+                        sn: idx + 1,
+                        itemName: formatDisplayItemName(item.itemName, item.referenceId)
+                      }))
+                    const totalDiscountAmount = Math.round(discountItems.reduce((sum, item) => sum + Math.abs(Number(item.total || 0)), 0) * 100) / 100
+                    const lineAlloc = allocateLineDiscountsUI(rawDisplayItems, totalDiscountAmount, billingTscPercentage)
+                    const displayItems = lineAlloc.lines
+                    const grossPositiveSubtotal = lineAlloc.subTotal
+                    const itemsSubtotal = lineAlloc.netSubTotal
+                    const itemsTsc = lineAlloc.tscTotal
+                    const taxableAmount = lineAlloc.taxableAmount
+                    const vatAmount = lineAlloc.vatAmount
+                    const computedTotalAmount = lineAlloc.netTotal
+                    const isCancelledOrder = Boolean(order.isCancelled || !order.isActive || String(order.paymentId || "").toUpperCase() === "CANCELLED")
+                    const hasTotalMismatch = !isCancelledOrder && !order.isTrialOrder && resolvedItems.length > 0 && Math.abs(computedTotalAmount - Number(order.totalAmount || 0)) > 0.05
+                    const needsDropWireSync = !isCancelledOrder && !order.isPaid && !order.isRenewalOrder && !order.isTrialOrder && Number(customer.dropWireMeters || 0) > 0 && !resolvedItems.some((it) => String(it.itemName || "").toLowerCase().includes(`${customer.dropWireMeters}m`))
                     return (
-                      <div key={order.id} className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                      <div key={order.id} className={`p-4 rounded-lg border transition-colors ${isCancelledOrder ? "border-red-200 dark:border-red-900/60 bg-red-50/40 dark:bg-red-950/10 opacity-85" : "border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"}`}>
                         <div className="flex justify-between items-start mb-3">
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <FileText className="h-4 w-4 text-muted-foreground" />
-                              <span className="font-medium">Order #{order.id}</span>
-                              <Badge variant={order.isPaid ? "default" : "secondary"} className={order.isPaid ? "bg-green-500" : "bg-amber-500"}>
-                                {order.isPaid ? "Paid" : "Pending"}
-                              </Badge>
-                              <Badge variant="outline" className={order.isActive ? "border-green-500 text-green-500" : "border-red-500 text-red-500"}>
-                                {order.isActive ? "Active" : "Inactive"}
+                              <span className="font-medium">Order #{order.id}{order.invoiceId ? ` (Inv #${order.invoiceId})` : ""}</span>
+                              {isCancelledOrder ? (
+                                <Badge variant="destructive" className="bg-red-600 text-white">Cancelled</Badge>
+                              ) : order.isPaid ? (
+                                <Badge variant="default" className="bg-green-500">
+                                  Paid{(order as any).paymentMethodName ? ` (${(order as any).paymentMethodName})` : ""}
+                                </Badge>
+                              ) : ((order as any).isCredit || String((order as any).paymentId || "").toUpperCase().includes("CREDIT")) ? (
+                                <Badge variant="secondary" className="bg-amber-500 text-white">
+                                  Credit Invoice{(order as any).paymentMethodName ? ` (${(order as any).paymentMethodName})` : ""}
+                                </Badge>
+                              ) : (
+                                <Badge variant="secondary" className="bg-blue-500 text-white">
+                                  Pending / Unpaid
+                                </Badge>
+                              )}
+                              {!isCancelledOrder && !order.isPaid && (
+                                <>
+                                  {canPayInvoice && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-6 px-2 text-xs border-emerald-600 text-emerald-700 hover:bg-emerald-50"
+                                      onClick={async () => {
+                                        setPayOrderTarget(order)
+                                        setPayOrderReceipt("")
+                                        try {
+                                          const [years, methods] = await Promise.all([
+                                            apiRequest<any[]>("/billing/fiscal-years"),
+                                            apiRequest<any[]>("/billing/payment-methods?enabled=true")
+                                          ])
+                                          setRenewFiscalYearId(String((years || []).find(y => y.isActive)?.id || ""))
+                                          setRenewPaymentMethods(methods || [])
+                                          setPayOrderMethodId(String((methods || []).find(m => m.isDefault)?.id || methods?.[0]?.id || ""))
+                                        } catch {
+                                          toast.error("Failed to load payment methods")
+                                        }
+                                      }}
+                                    >
+                                      Pay Invoice
+                                    </Button>
+                                  )}
+                                  {canPayInvoice && !((order as any).isCredit || String((order as any).paymentId || "").toUpperCase().includes("CREDIT")) && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-6 px-2 text-xs border-amber-600 text-amber-700 hover:bg-amber-50"
+                                      onClick={async () => {
+                                        try {
+                                          await apiRequest(`/billing/invoices/${order.id}/mark-credit`, { method: "POST" })
+                                          toast.success("Marked as Credit invoice & synced to accounting")
+                                          const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                                          if (updatedCustomer) setCustomer(updatedCustomer)
+                                        } catch (err: any) {
+                                          toast.error(err?.message || "Failed to mark as credit invoice")
+                                        }
+                                      }}
+                                    >
+                                      Mark as Credit
+                                    </Button>
+                                  )}
+                                  {canAdjustInvoice && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-6 px-2 text-xs border-blue-600 text-blue-700 hover:bg-blue-50"
+                                      onClick={() => setAdjustOrderTarget(order)}
+                                    >
+                                      Adjust / Discount
+                                    </Button>
+                                  )}
+                                  {canFullSettleFirstInvoice && (() => {
+                                    const activeOrders = (customer.orders || []).filter((o: any) => o.isActive !== false && !o.isDeleted)
+                                    const earliestId = activeOrders.length > 0 ? Math.min(...activeOrders.map((o: any) => Number(o.id))) : null
+                                    return earliestId !== null && Number(order.id) === earliestId
+                                  })() && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-6 px-2 text-xs border-purple-600 text-purple-700 hover:bg-purple-50 dark:text-purple-400 dark:border-purple-500 dark:hover:bg-purple-950/40"
+                                      onClick={() => {
+                                        setFullSettleOrderTarget(order)
+                                        setFullSettleReason("")
+                                      }}
+                                    >
+                                      100% Settlement (Set 0)
+                                    </Button>
+                                  )}
+                                  {canApproveGateway && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant={order.approvedForOnlinePayment ? "default" : "outline"}
+                                      disabled={approvingOrderId === order.id}
+                                      className={`h-6 px-2 text-xs ${order.approvedForOnlinePayment ? "bg-indigo-600 text-white hover:bg-indigo-700" : "border-indigo-500 text-indigo-700 hover:bg-indigo-50"}`}
+                                      onClick={async () => {
+                                        try {
+                                          setApprovingOrderId(order.id)
+                                          await apiRequest(`/billing/orders/${order.id}/approve-payment`, {
+                                            method: "POST",
+                                            body: JSON.stringify({ approved: !order.approvedForOnlinePayment }),
+                                          })
+                                          toast.success(!order.approvedForOnlinePayment ? "Approved for online payment gateway" : "Removed from online payment gateway")
+                                          const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                                          if (updatedCustomer) setCustomer(updatedCustomer)
+                                        } catch (err: any) {
+                                          toast.error(err?.message || "Failed to update gateway approval")
+                                        } finally {
+                                          setApprovingOrderId(null)
+                                        }
+                                      }}
+                                    >
+                                      {order.approvedForOnlinePayment ? "Approved for Gateway" : "Approve for Payment"}
+                                    </Button>
+                                  )}
+                                  {canAdjustInvoice && (hasTotalMismatch || needsDropWireSync || isLegacySinglePackageRow) && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={recalculatingOrderId === order.id}
+                                      className="h-6 px-2 text-xs border-amber-600 text-amber-700 hover:bg-amber-50"
+                                      onClick={async () => {
+                                        try {
+                                          setRecalculatingOrderId(order.id)
+                                          await apiRequest(`/billing/orders/${order.id}/recalculate`, { method: "POST" })
+                                          toast.success("Invoice drop wire and tax totals recalculated")
+                                          const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                                          if (updatedCustomer) setCustomer(updatedCustomer)
+                                        } catch (err: any) {
+                                          toast.error(err?.message || "Failed to recalculate invoice")
+                                        } finally {
+                                          setRecalculatingOrderId(null)
+                                        }
+                                      }}
+                                    >
+                                      <RefreshCw className={`h-3 w-3 mr-1 ${recalculatingOrderId === order.id ? "animate-spin" : ""}`} />
+                                      Recalculate
+                                    </Button>
+                                  )}
+                                </>
+                              )}
+                              {!isCancelledOrder && order.isPaid && !order.isTrialOrder && canPayInvoice && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={syncingBillingOrderId === order.id}
+                                  className="h-6 px-2 text-xs border-teal-600 text-teal-700 hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-950/30"
+                                  title="Sync customer status, package, expiration date & FreeRADIUS from this paid invoice"
+                                  onClick={async () => {
+                                    try {
+                                      setSyncingBillingOrderId(order.id)
+                                      await apiRequest(`/billing/orders/${order.id}/sync-billing`, { method: "POST" })
+                                      toast.success("Billing, package, status & expiration synced")
+                                      const updatedCustomer = await apiRequest<Customer>(`/customer/${customerId}`)
+                                      if (updatedCustomer) setCustomer(updatedCustomer)
+                                    } catch (err: any) {
+                                      toast.error(err?.message || "Failed to sync billing")
+                                    } finally {
+                                      setSyncingBillingOrderId(null)
+                                    }
+                                  }}
+                                >
+                                  <RefreshCw className={`h-3 w-3 mr-1 ${syncingBillingOrderId === order.id ? "animate-spin" : ""}`} />
+                                  Sync Billing
+                                </Button>
+                              )}
+                              {!isCancelledOrder && canAdjustOrderDates && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-6 px-2 text-xs border-indigo-600 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/30"
+                                  onClick={() => {
+                                    setAdjustDatesOrderTarget(order)
+                                    setAdjustStartDate(toNepalDateInput(order.packageStart || order.orderDate))
+                                    setAdjustEndDate(toNepalDateInput(order.packageEnd))
+                                    setAdjustSyncSub(true)
+                                  }}
+                                >
+                                  <Calendar className="h-3 w-3 mr-1" />
+                                  Adjust Dates
+                                </Button>
+                              )}
+                              {!isCancelledOrder && canCancelInvoice && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-6 px-2 text-xs border-red-600 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                  onClick={() => {
+                                    setCancelOrderTarget(order)
+                                    setCancelReason("")
+                                    setCancelReleaseInvoiceNo(true)
+                                  }}
+                                >
+                                  Cancel Invoice
+                                </Button>
+                              )}
+                              <Badge variant="outline" className={isCancelledOrder ? "border-red-500 text-red-500" : (order.isActive ? "border-green-500 text-green-500" : "border-red-500 text-red-500")}>
+                                {isCancelledOrder ? "Cancelled" : (order.isActive ? "Active" : "Inactive")}
                               </Badge>
                             </div>
                             <div className="text-sm text-muted-foreground mt-1">
                               Order Date: {formatDate(order.orderDate)} | Package: {order.packageStart} to {order.packageEnd}
                             </div>
+                            {isCancelledOrder && order.cancelNote && (
+                              <div className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">
+                                {order.cancelNote}
+                              </div>
+                            )}
                           </div>
                           <div className="text-right">
                             <div className="font-bold text-lg">{formatPrice(order.totalAmount)}</div>
-                            <div className="text-sm text-muted-foreground">{resolvedItems.length} items</div>
+                            <div className="text-sm text-muted-foreground">{displayItems.length} items</div>
                           </div>
                         </div>
 
@@ -5097,26 +7903,40 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                                   <th className="py-2 px-3">Reference ID</th>
                                   <th className="py-2 px-3 text-center">Qty</th>
                                   <th className="py-2 px-3 text-right">Unit Price</th>
+                                  {totalDiscountAmount > 0 && <th className="py-2 px-3 text-right">Discount</th>}
                                   <th className="py-2 px-3 text-right">Total</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                                {resolvedItems.map((item) => (
+                                {displayItems.map((item) => (
                                   <tr key={item.sn} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
                                     <td className="py-2.5 px-3 text-center font-mono text-xs">{item.sn}</td>
                                     <td className="py-2.5 px-3 font-medium text-foreground">{item.itemName}</td>
                                     <td className="py-2.5 px-3 font-mono text-xs text-muted-foreground">{item.referenceId}</td>
                                     <td className="py-2.5 px-3 text-center">{item.qty}</td>
                                     <td className="py-2.5 px-3 text-right font-mono">{formatPrice(item.price)}</td>
-                                    <td className="py-2.5 px-3 text-right font-mono font-medium">{formatPrice(item.total)}</td>
+                                    {totalDiscountAmount > 0 && (
+                                      <td className="py-2.5 px-3 text-right font-mono text-emerald-600 dark:text-emerald-400">
+                                        {item.lineDiscount > 0 ? `-${formatPrice(item.lineDiscount)}` : "-"}
+                                      </td>
+                                    )}
+                                    <td className="py-2.5 px-3 text-right font-mono font-medium">
+                                      {formatPrice(totalDiscountAmount > 0 ? item.discountedTotal : item.total)}
+                                    </td>
                                   </tr>
                                 ))}
                               </tbody>
                             </table>
                           </div>
-                          {configuredItems.length > 0 && (
+                          {displayItems.length > 0 && !order.isTrialOrder && (
                             <div className="ml-auto mt-3 grid max-w-sm grid-cols-2 gap-x-5 gap-y-1 border-t pt-3 text-sm">
-                              <span className="text-muted-foreground">Subtotal</span><span className="text-right font-mono">{formatPrice(itemsSubtotal)}</span>
+                              <span className="text-muted-foreground">Subtotal</span><span className="text-right font-mono">{formatPrice(grossPositiveSubtotal)}</span>
+                              {totalDiscountAmount > 0 && (
+                                <>
+                                  <span className="text-emerald-600 dark:text-emerald-400">Discount</span>
+                                  <span className="text-right font-mono text-emerald-600 dark:text-emerald-400">-{formatPrice(totalDiscountAmount)}</span>
+                                </>
+                              )}
                               <span className="text-muted-foreground">TSC ({billingTscPercentage}%)</span><span className="text-right font-mono">{formatPrice(itemsTsc)}</span>
                               <span className="text-muted-foreground">Taxable Amount</span><span className="text-right font-mono">{formatPrice(taxableAmount)}</span>
                               <span className="text-muted-foreground">VAT (13%)</span><span className="text-right font-mono">{formatPrice(vatAmount)}</span>
@@ -5486,8 +8306,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                           onClick={handleAutoFindOnt}
                           disabled={
                             isAutoFinding ||
-                            !hwProvisionDetails.oltId ||
-                            (hwProvisionDetails.useDirectOLT && !hwProvisionDetails.oltPort)
+                            !hwProvisionDetails.oltId
                           }
                         >
                           {isAutoFinding ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
@@ -5515,14 +8334,18 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                           </div>
                         )}
 
-                        {hwProvisionDetails.useDirectOLT && hwProvisionDetails.oltPort && (
+                        {hwProvisionDetails.useDirectOLT && hwProvisionDetails.oltPort ? (
                           <div className="text-xs text-muted-foreground">
                             Using entered OLT port:{' '}
                             <code className="bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono">
                               {hwProvisionDetails.oltPort}
                             </code>
                           </div>
-                        )}
+                        ) : hwProvisionDetails.useDirectOLT && !hwProvisionDetails.useSplitter ? (
+                          <div className="text-xs text-muted-foreground">
+                            No OLT port specified — Autofind will scan all service boards/ports and auto-fill standard f/s/p when an ONT is selected.
+                          </div>
+                        ) : null}
 
                         {autoFindError && (
                           <Alert variant="destructive" className="py-2.5">
@@ -5533,12 +8356,34 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
 
                         {discoveredOnts.length > 0 && (
                           <div className="space-y-2">
-                            <Label htmlFor="discoveredOntSelect" className="text-xs font-medium">Select Discovered ONT</Label>
+                            <Label htmlFor="discoveredOntSelect" className="text-xs font-medium">
+                              Select Discovered ONT ({discoveredOnts.length} found)
+                            </Label>
                             <SearchableSelect
-                              options={discoveredOnts.map((ont) => ({
-                                value: ont.ont_id_details,
-                                label: `${ont.ont_id_details} (on ${ont.interface})`,
-                              }))}
+                              options={discoveredOnts.map((ont) => {
+                                const availableDevices = hwDevices.length > 0 ? hwDevices : (customer?.devices || [])
+                                const norm = normalizeIdentifier(ont.ont_id_details)
+                                const matched = availableDevices.find((d: any) => {
+                                  if (d.deviceType !== "ONT") return false
+                                  return [
+                                    d.macAddress,
+                                    d.serialNumber,
+                                    d.ponSerial,
+                                    convertToPonHex(d.serialNumber || "", d.brand || d.model),
+                                    convertToPonHex(d.ponSerial || "", d.brand || d.model),
+                                  ]
+                                    .map(normalizeIdentifier)
+                                    .filter(Boolean)
+                                    .includes(norm)
+                                })
+                                return {
+                                  value: ont.ont_id_details,
+                                  label: `${ont.ont_id_details} (on ${ont.interface})`,
+                                  description: matched
+                                    ? `Matched device: ${matched.brand || ""} ${matched.model || ""}`.trim()
+                                    : "Not in customer/assigned devices (cannot register)",
+                                }
+                              })}
                               value={selectedDiscoveredOnt?.ont_id_details || ''}
                               onValueChange={(value) => {
                                 const val = Array.isArray(value) ? value[0] : value
@@ -5574,7 +8419,10 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
 
               <DialogFooter>
                 <Button variant="outline" onClick={() => setAssignHardwareOpen(false)}>Cancel</Button>
-                <Button onClick={handleHwProvisionSave} disabled={hwProvisionLoading}>
+                <Button
+                  onClick={handleHwProvisionSave}
+                  disabled={hwProvisionLoading || (discoveredOnts.length > 0 && (!selectedDiscoveredOnt || !matchedDeviceForOnt))}
+                >
                   {hwProvisionLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {hardwareDialogMode === "change-olt" ? "Save OLT / PON Change" : "Device Provision"}
                 </Button>
@@ -5587,6 +8435,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
             onOpenChange={setHwDeviceDialogOpen}
             device={hwEditingDeviceIndex !== null ? hwDevices[hwEditingDeviceIndex] : undefined}
             onSave={handleDeviceSave}
+            customerBranchId={(customer as any)?.subBranchId || (customer as any)?.branchId || null}
           />
 
           <EditAssignedDeviceDialog
@@ -5596,6 +8445,10 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
             customerId={customer.id}
             onSaveSuccess={fetchCustomerData}
           />
+
+
+
+
 
           <ConfirmDialog
             open={deleteDeviceOpen}
@@ -5611,6 +8464,10 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
             onConfirm={confirmDeleteDevice}
           />
 
+
+
+
+
           <ConfirmDialog
             open={Boolean(rebootDevice)}
             onOpenChange={(open) => { if (!open && !rebootingSerial) setRebootDevice(null) }}
@@ -5621,129 +8478,199 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
             onConfirm={handleRebootAcsDevice}
           />
 
-          <CardContainer title="Assigned Hardware" className="bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-0 shadow-md">
-            <div className="flex items-center justify-between mb-4">
-              <div className="text-sm text-muted-foreground">{customer.devices.length} device{customer.devices.length === 1 ? "" : "s"} assigned</div>
-              <Button onClick={() => { setHardwareDialogMode("add"); setChangeOltDeviceId(null); setAssignHardwareOpen(true) }}>
-                <Plus className="mr-2 h-4 w-4" /> Add Hardware
-              </Button>
-            </div>
-            {customer.devices.length > 0 ? (
-              <div className="space-y-3">
-                {customer.devices.map((device, index) => {
-                  const hasInv = hasInventoryItem(device);
-                  const deviceKey = String(device.serialNumber || device.id)
-                  const isRemoving = removingDeviceKey === deviceKey
-                  return (
-                    <div key={`${device.serialNumber || device.macAddress || index}`} className={`flex flex-col gap-3 rounded-lg border p-4 transition-opacity sm:flex-row sm:items-center sm:justify-between ${isRemoving ? "pointer-events-none opacity-60" : ""}`}>
-                      <div className="space-y-1">
-                        <div className="font-medium flex items-center gap-2 flex-wrap">
-                          {device.deviceType || "Device"} {device.brand || ""} {device.model || ""}
-                          <Badge variant={device.provisioningStatus === "active" ? "default" : "secondary"}>
-                            {device.provisioningStatus?.toUpperCase() || "PENDING"}
-                          </Badge>
-                          {isRemoving && <Badge variant="secondary"><Loader2 className="mr-1 h-3 w-3 animate-spin" /> Removing...</Badge>}
+          {(() => {
+            const unmatchedInventoryItems = (customer.inventoryItems || []).filter((item: any) =>
+              !customer.devices.some((d) =>
+                (d.inventoryItemId && Number(item.id) === Number(d.inventoryItemId)) ||
+                (d.serialNumber && item.serialNumber && d.serialNumber === item.serialNumber) ||
+                (d.macAddress && item.macAddress && d.macAddress === item.macAddress)
+              )
+            );
+            const totalAssignedCount = customer.devices.length + unmatchedInventoryItems.length;
+            return (
+              <CardContainer title="Assigned Hardware & Items" className="bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-0 shadow-md">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="text-sm text-muted-foreground">{totalAssignedCount} item{totalAssignedCount === 1 ? "" : "s"} assigned</div>
+                  <Button onClick={() => { setHardwareDialogMode("add"); setChangeOltDeviceId(null); setAssignHardwareOpen(true) }}>
+                    <Plus className="mr-2 h-4 w-4" /> Add Hardware
+                  </Button>
+                </div>
+                {totalAssignedCount > 0 ? (
+                  <div className="space-y-3">
+                    {customer.devices.map((device, index) => {
+                      const hasInv = hasInventoryItem(device);
+                      const deviceKey = String(device.serialNumber || device.id)
+                      const isRemoving = removingDeviceKey === deviceKey
+                      return (
+                        <div key={`${device.serialNumber || device.macAddress || index}`} className={`flex flex-col gap-3 rounded-lg border p-4 transition-opacity sm:flex-row sm:items-center sm:justify-between ${isRemoving ? "pointer-events-none opacity-60" : ""}`}>
+                          <div className="space-y-1">
+                            <div className="font-medium flex items-center gap-2 flex-wrap">
+                              {device.deviceType || "Device"} {device.brand || ""} {device.model || ""}
+                              <Badge variant={device.provisioningStatus === "active" ? "default" : "secondary"}>
+                                {device.provisioningStatus?.toUpperCase() || "PENDING"}
+                              </Badge>
+                              {hasInv && <Badge variant="outline" className="text-xs">Inventory Linked</Badge>}
+                              {isRemoving && <Badge variant="secondary"><Loader2 className="mr-1 h-3 w-3 animate-spin" /> Removing...</Badge>}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              Serial: <span className="font-mono">{device.serialNumber || "N/A"}</span> | MAC: <span className="font-mono">{device.macAddress || "N/A"}</span>
+                              {device.ponSerial && ` | PON-SN: ${device.ponSerial}`}
+                              {(device as any).quantity !== undefined && (device as any).quantity !== null && (device.deviceType === "DROPWIRE" || Number((device as any).quantity) > 1) && (
+                                <> | Qty: <span className="font-medium">{(device as any).quantity}{device.deviceType === "DROPWIRE" ? " m" : ""}</span></>
+                              )}
+                            </div>
+                            {device.notes && <div className="text-xs text-muted-foreground italic">Note: {device.notes}</div>}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {device.deviceType === "ONT" && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-xs gap-1.5"
+                                onClick={() => {
+                                  setHardwareDialogMode("change-olt")
+                                  setChangeOltDeviceId(device.id)
+                                  setAssignHardwareOpen(true)
+                                }}
+                                disabled={actionLoading || isRemoving}
+                              >
+                                <Network className="h-3.5 w-3.5" />
+                                Change OLT/PON
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                              onClick={() => {
+                                setEditingDevice(device)
+                                setEditDeviceOpen(true)
+                              }}
+                              disabled={actionLoading || isRemoving}
+                            >
+                              <Pencil className="h-4 w-4" />
+                              <span className="sr-only">Edit</span>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              onClick={() => handleReturnOrDeleteDevice(device)}
+                              disabled={actionLoading || isRemoving}
+                            >
+                              {isRemoving ? <Loader2 className="h-4 w-4 animate-spin" /> : hasInv ? <RotateCcw className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
+                              <span className="sr-only">{hasInv ? "Return" : "Delete"}</span>
+                            </Button>
+                          </div>
                         </div>
-                        <div className="text-xs text-muted-foreground">
-                          Serial: <span className="font-mono">{device.serialNumber || "N/A"}</span> | MAC: <span className="font-mono">{device.macAddress || "N/A"}</span>
-                          {device.ponSerial && ` | PON-SN: ${device.ponSerial}`}
+                      );
+                    })}
+                    {unmatchedInventoryItems.map((item: any) => (
+                      <div key={`inv-${item.id}`} className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="space-y-1">
+                          <div className="font-medium flex items-center gap-2 flex-wrap">
+                            {item.name || item.type || "Inventory Item"} {item.model ? `(${item.model})` : ""}
+                            <Badge variant="outline">Inventory Assigned</Badge>
+                            {item.type && <Badge variant="secondary">{item.type}</Badge>}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            Code: <span className="font-mono">{item.itemCode || `INV-${item.id}`}</span>
+                            {item.serialNumber && <> | SN: <span className="font-mono">{item.serialNumber}</span></>}
+                            {item.macAddress && <> | MAC: <span className="font-mono">{item.macAddress}</span></>}
+                            {item.quantity !== undefined && item.quantity !== null && <> | Qty: {item.quantity} {item.unit || ""}</>}
+                          </div>
                         </div>
-                        {device.notes && <div className="text-xs text-muted-foreground italic">Note: {device.notes}</div>}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {device.deviceType === "ONT" && (
+                        <div className="flex items-center gap-2">
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 text-xs gap-1.5"
+                            className="h-8 text-xs text-destructive"
+                            disabled={actionLoading}
                             onClick={() => {
-                              setHardwareDialogMode("change-olt")
-                              setChangeOltDeviceId(device.id)
-                              setAssignHardwareOpen(true)
+                              setReturnHardwareItem(item)
+                              setReturnHardwareOpen(true)
                             }}
-                            disabled={actionLoading || isRemoving}
                           >
-                            <Network className="h-3.5 w-3.5" />
-                            Change OLT/PON
+                            <RotateCcw className="mr-1 h-3.5 w-3.5" /> Return
                           </Button>
-                        )}
-                        <Button 
-                          variant="ghost" 
-                          size="icon" 
-                          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                          onClick={() => {
-                            setEditingDevice(device)
-                            setEditDeviceOpen(true)
-                          }}
-                          disabled={actionLoading || isRemoving}
-                        >
-                          <Pencil className="h-4 w-4" />
-                          <span className="sr-only">Edit</span>
-                        </Button>
-                        <Button 
-                          variant="ghost" 
-                          size="icon" 
-                          className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => handleReturnOrDeleteDevice(device)}
-                          disabled={actionLoading || isRemoving}
-                        >
-                          {isRemoving ? <Loader2 className="h-4 w-4 animate-spin" /> : hasInv ? <RotateCcw className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
-                          <span className="sr-only">{hasInv ? "Return" : "Delete"}</span>
-                        </Button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">No hardware assigned yet.</div>
-            )}
-          </CardContainer>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">No hardware or inventory items assigned yet.</div>
+                )}
+              </CardContainer>
+            );
+          })()}
 
-          {customer.devices.filter(d => d.deviceType === "ONT" && d.serialNumber).length > 0 && (
-            <CardContainer title="ACS Device Information" className="bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-0 shadow-md">
-              <Tabs defaultValue={customer.devices.find(d => d.deviceType === "ONT")?.serialNumber}>
-                <TabsList className="w-full flex overflow-x-auto justify-start h-auto scrollbar-none mb-4 bg-muted p-1 rounded-lg">
-                  {customer.devices.filter(d => d.deviceType === "ONT").map((device, idx) => (
-                    <TabsTrigger key={idx} value={device.serialNumber} className="flex-shrink-0">{device.brand} {device.model}</TabsTrigger>
-                  ))}
-                </TabsList>
-                {customer.devices.filter(d => d.deviceType === "ONT").map((device, idx) => (
-                  <TabsContent key={idx} value={device.serialNumber}>
-                    <div className="mb-3 flex justify-end">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="border-amber-500 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/20"
-                        onClick={() => setRebootDevice({ ...device, notes: device.notes || "" })}
-                        disabled={rebootingSerial === device.serialNumber}
-                      >
-                        {rebootingSerial === device.serialNumber
-                          ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          : <RotateCcw className="mr-2 h-4 w-4" />}
-                        Reboot Device
-                      </Button>
-                    </div>
-                    <Tabs defaultValue="basic-info">
-                      <TabsList className="w-full flex overflow-x-auto justify-start h-auto scrollbar-none mb-4 bg-muted p-1 rounded-lg">
-                        <TabsTrigger value="basic-info" className="flex-shrink-0">Basic Info</TabsTrigger>
-                        <TabsTrigger value="wan" className="flex-shrink-0">WAN Connections</TabsTrigger>
-                        <TabsTrigger value="wifi" className="flex-shrink-0">WiFi</TabsTrigger>
-                        <TabsTrigger value="lan" className="flex-shrink-0">LAN</TabsTrigger>
-                        <TabsTrigger value="neighbor-devices" className="flex-shrink-0">Connected Devices</TabsTrigger>
-                      </TabsList>
-                      <TabsContent value="basic-info"><TR069DeviceDetails deviceId={device.serialNumber} /></TabsContent>
-                      <TabsContent value="wan"><TR069DeviceWanConnections deviceId={device.serialNumber} /></TabsContent>
-                      <TabsContent value="wifi"><TR069DeviceWifi deviceId={device.serialNumber} /></TabsContent>
-                      <TabsContent value="lan"><TR069DeviceLanInfo deviceId={device.serialNumber} /></TabsContent>
-                      <TabsContent value="neighbor-devices"><TR069DeviceNeighbors deviceId={device.serialNumber} /></TabsContent>
-                    </Tabs>
-                  </TabsContent>
-                ))}
-              </Tabs>
-            </CardContainer>
-          )}
+          {(() => {
+            const acsOntDevices = customer.devices.filter((d) => {
+              if (d.deviceType !== "ONT") return false;
+              const serial = String(d.serialNumber ?? "").trim();
+              return Boolean(
+                serial &&
+                serial.toLowerCase() !== "null" &&
+                serial.toLowerCase() !== "undefined" &&
+                serial.toUpperCase() !== "N/A"
+              );
+            });
+            if (acsOntDevices.length === 0) return null;
+            return (
+              <CardContainer title="ACS Device Information" className="bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-0 shadow-md">
+                <Tabs defaultValue={String(acsOntDevices[0].serialNumber).trim()}>
+                  <TabsList className="w-full flex overflow-x-auto justify-start h-auto scrollbar-none mb-4 bg-muted p-1 rounded-lg">
+                    {acsOntDevices.map((device, idx) => {
+                      const serial = String(device.serialNumber).trim();
+                      const fallbackLabel = [device.brand, device.model].filter(Boolean).join(" ").trim();
+                      const label = serial || fallbackLabel;
+                      return (
+                        <TabsTrigger key={device.id ?? serial ?? idx} value={serial} className="flex-shrink-0">
+                          {label}
+                        </TabsTrigger>
+                      );
+                    })}
+                  </TabsList>
+                  {acsOntDevices.map((device, idx) => {
+                    const serial = String(device.serialNumber).trim();
+                    return (
+                      <TabsContent key={device.id ?? serial ?? idx} value={serial}>
+                        <div className="mb-3 flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="border-amber-500 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/20"
+                            onClick={() => setRebootDevice({ ...device, serialNumber: serial, notes: device.notes || "" })}
+                            disabled={rebootingSerial === serial}
+                          >
+                            {rebootingSerial === serial
+                              ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              : <RotateCcw className="mr-2 h-4 w-4" />}
+                            Reboot Device
+                          </Button>
+                        </div>
+                        <Tabs defaultValue="basic-info">
+                          <TabsList className="w-full flex overflow-x-auto justify-start h-auto scrollbar-none mb-4 bg-muted p-1 rounded-lg">
+                            <TabsTrigger value="basic-info" className="flex-shrink-0">Basic Info</TabsTrigger>
+                            <TabsTrigger value="wan" className="flex-shrink-0">WAN Connections</TabsTrigger>
+                            <TabsTrigger value="wifi" className="flex-shrink-0">WiFi</TabsTrigger>
+                            <TabsTrigger value="lan" className="flex-shrink-0">LAN</TabsTrigger>
+                            <TabsTrigger value="neighbor-devices" className="flex-shrink-0">Connected Devices</TabsTrigger>
+                          </TabsList>
+                          <TabsContent value="basic-info"><TR069DeviceDetails deviceId={serial} /></TabsContent>
+                          <TabsContent value="wan"><TR069DeviceWanConnections deviceId={serial} /></TabsContent>
+                          <TabsContent value="wifi"><TR069DeviceWifi deviceId={serial} /></TabsContent>
+                          <TabsContent value="lan"><TR069DeviceLanInfo deviceId={serial} /></TabsContent>
+                          <TabsContent value="neighbor-devices"><TR069DeviceNeighbors deviceId={serial} /></TabsContent>
+                        </Tabs>
+                      </TabsContent>
+                    );
+                  })}
+                </Tabs>
+              </CardContainer>
+            );
+          })()}
         </TabsContent>
 
         <TabsContent value="usage" className="space-y-4">
@@ -5766,52 +8693,112 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
               </div>
               {customer.documents.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {customer.documents.map((doc) => (
-                    <div key={doc.id} className="overflow-hidden rounded-lg border border-slate-200 bg-background dark:border-slate-700">
-                      <div className="h-40 bg-slate-100 dark:bg-slate-800">
-                        {isImageDocument(doc) && getDocumentPreviewUrl(doc) ? (
-                          <img src={getDocumentPreviewUrl(doc)} alt={doc.fileName} className="h-full w-full object-cover" />
-                        ) : isPdfDocument(doc) ? (
-                          <iframe src={getDocumentPreviewUrl(doc) || getDocumentDownloadUrl(doc, true)} title={doc.fileName} className="h-full w-full bg-white" />
-                        ) : (
-                          <div className="flex h-full items-center justify-center text-muted-foreground">
-                            <FileCheck className="h-10 w-10" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              {isImageDocument(doc) ? <ImageIcon className="h-4 w-4 text-primary" /> : <FileText className="h-4 w-4 text-primary" />}
-                              <div className="truncate font-medium">{doc.fileName}</div>
+                  {customer.documents.map((doc) => {
+                    const vStatus = String(doc.verificationStatus || "PENDING").toUpperCase();
+                    const vBadgeClass =
+                      vStatus === "APPROVED"
+                        ? "border-emerald-500 text-emerald-600 bg-emerald-500/10"
+                        : vStatus === "REJECTED"
+                          ? "border-rose-500 text-rose-600 bg-rose-500/10"
+                          : "border-amber-500 text-amber-600 bg-amber-500/10";
+                    return (
+                      <div key={doc.id} className="overflow-hidden rounded-lg border border-slate-200 bg-background dark:border-slate-700">
+                        <div className="h-40 bg-slate-100 dark:bg-slate-800">
+                          {isImageDocument(doc) && getDocumentPreviewUrl(doc) ? (
+                            <img src={getDocumentPreviewUrl(doc)} alt={doc.fileName} className="h-full w-full object-cover" />
+                          ) : isPdfDocument(doc) ? (
+                            <iframe src={getDocumentPreviewUrl(doc) || getDocumentDownloadUrl(doc, true)} title={doc.fileName} className="h-full w-full bg-white" />
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-muted-foreground">
+                              <FileCheck className="h-10 w-10" />
                             </div>
-                            <div className="text-sm text-muted-foreground capitalize">{doc.documentType}</div>
+                          )}
+                        </div>
+                        <div className="p-4 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                {isImageDocument(doc) ? <ImageIcon className="h-4 w-4 text-primary shrink-0" /> : <FileText className="h-4 w-4 text-primary shrink-0" />}
+                                <div className="truncate font-medium">{doc.fileName}</div>
+                              </div>
+                              <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                <Badge variant="secondary" className="text-xs">{doc.documentTag || doc.documentType}</Badge>
+                                <Badge variant="outline" className={`text-xs ${vBadgeClass}`}>{vStatus}</Badge>
+                              </div>
+                            </div>
                           </div>
-                          <Badge variant="outline" className={doc.isDeleted ? "border-red-500 text-red-500" : "border-green-500 text-green-500"}>
-                            {doc.isDeleted ? "Deleted" : "Active"}
-                          </Badge>
-                        </div>
-                        <div className="mt-2 text-xs text-muted-foreground">
-                          Uploaded: {formatDate(doc.uploadedAt)}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          Size: {formatFileSize(doc.size)} | Type: {doc.mimeType}
-                        </div>
-                        <div className="mt-3 flex gap-2">
-                          <Button size="sm" variant="outline" className="h-8 flex-1 text-xs" onClick={() => window.open(getDocumentPreviewUrl(doc) || getDocumentDownloadUrl(doc, true), "_blank")}>
-                            <ExternalLink className="mr-1 h-3.5 w-3.5" /> Preview
-                          </Button>
-                          <Button size="sm" variant="outline" className="h-8 flex-1 text-xs" onClick={() => {
-                            window.open(getDocumentDownloadUrl(doc), "_blank")
-                            toast.success(`Opening ${doc.fileName}`)
-                          }}>
-                            <Download className="mr-1 h-3.5 w-3.5" /> Download
-                          </Button>
+                          {vStatus === "REJECTED" && doc.rejectionReason && (
+                            <div className="rounded bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-600">
+                              Reason: {doc.rejectionReason}
+                            </div>
+                          )}
+                          <div className="text-xs text-muted-foreground">
+                            Uploaded: {formatDate(doc.uploadedAt)} • {formatFileSize(doc.size)}
+                          </div>
+                          <div className="flex gap-2">
+                            <Button size="sm" variant="outline" className="h-8 flex-1 text-xs" onClick={() => window.open(getDocumentPreviewUrl(doc) || getDocumentDownloadUrl(doc, true), "_blank")}>
+                              <ExternalLink className="mr-1 h-3.5 w-3.5" /> Preview
+                            </Button>
+                            <Button size="sm" variant="outline" className="h-8 flex-1 text-xs" onClick={() => {
+                              window.open(getDocumentDownloadUrl(doc), "_blank")
+                              toast.success(`Opening ${doc.fileName}`)
+                            }}>
+                              <Download className="mr-1 h-3.5 w-3.5" /> Download
+                            </Button>
+                          </div>
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {vStatus === "REJECTED" && (
+                              <Button
+                                size="sm"
+                                variant="default"
+                                className="h-8 flex-1 text-xs"
+                                onClick={() => {
+                                  setReplaceDocumentId(doc.id);
+                                  const knownTypes = ["Citizenship", "NID", "Voter Card", "Passport", "PAN Card", "Driving License", "idProof", "addressProof", "photo"];
+                                  const tagVal = doc.documentTag || doc.documentType;
+                                  if (knownTypes.includes(tagVal)) {
+                                    setDocumentType(tagVal);
+                                  } else {
+                                    setDocumentType("custom");
+                                    setCustomDocumentTag(tagVal);
+                                  }
+                                  setDocumentUploadOpen(true);
+                                }}
+                              >
+                                <Upload className="mr-1 h-3.5 w-3.5" /> Re-upload
+                              </Button>
+                            )}
+                            {isAdminOrGlobalDocVerifier && (
+                              <>
+                                {vStatus !== "APPROVED" && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-8 flex-1 text-xs border-emerald-500 text-emerald-600 hover:bg-emerald-500/10"
+                                    disabled={verifyingDocId === doc.id}
+                                    onClick={() => handleVerifyDocument(doc.id, "APPROVED")}
+                                  >
+                                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Approve
+                                  </Button>
+                                )}
+                                {vStatus !== "REJECTED" && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-8 flex-1 text-xs border-rose-500 text-rose-600 hover:bg-rose-500/10"
+                                    disabled={verifyingDocId === doc.id}
+                                    onClick={() => { setRejectDialogDoc(doc); setRejectReason("") }}
+                                  >
+                                    <XCircle className="mr-1 h-3.5 w-3.5" /> Reject
+                                  </Button>
+                                )}
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="text-center p-4 text-muted-foreground">No documents uploaded for this customer</div>
@@ -5874,7 +8861,22 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                           return (
                             <tr key={session.acctsessionid || idx} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                               <td className="py-2 px-3 font-mono text-xs">{session.username}</td>
-                              <td className="py-2 px-3 font-mono text-xs">{session.framedipaddress || "N/A"}</td>
+                              <td className="py-2 px-3 font-mono text-xs">
+                                {session.framedipaddress && session.framedipaddress !== "N/A" ? (
+                                  <a
+                                    href={`http://${session.framedipaddress}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-400"
+                                    title={`Open http://${session.framedipaddress} in new tab`}
+                                  >
+                                    {session.framedipaddress}
+                                    <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                ) : (
+                                  "N/A"
+                                )}
+                              </td>
                               <td className="py-2 px-3 font-mono text-xs">{session.nasipaddress || "N/A"}</td>
                               <td className="py-2 px-3 text-xs">
                                 {session.acctstarttime ? new Date(session.acctstarttime).toLocaleString() : "N/A"}
@@ -5885,9 +8887,9 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                               <td className="py-2 px-3 text-xs font-mono">{usageStr}</td>
                               <td className="py-2 px-3 text-right">
                                 <div className="flex justify-end gap-2">
-                                  <Button 
-                                    size="sm" 
-                                    variant="destructive" 
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
                                     className="h-7 px-2 text-xs"
                                     onClick={() => handleDisconnectSessionId(session.acctsessionid)}
                                     disabled={actionLoading}
@@ -5945,18 +8947,18 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                 ? radiusAuthLogs
                 : (customer?.connectionUsers && customer.connectionUsers.length > 0)
                   ? customer.connectionUsers.map((user: any) => ({
-                      id: `virtual-${user.id}`,
-                      date: null,
-                      username: user.username,
-                      password: "N/A",
-                      mac: "N/A",
-                      calledId: "N/A",
-                      framedIp: "N/A",
-                      nasIp: "N/A",
-                      nasPort: "N/A",
-                      reply: "N/A",
-                      reason: "No radius logs found (using database profile)"
-                    }))
+                    id: `virtual-${user.id}`,
+                    date: null,
+                    username: user.username,
+                    password: "N/A",
+                    mac: "N/A",
+                    calledId: "N/A",
+                    framedIp: "N/A",
+                    nasIp: "N/A",
+                    nasPort: "N/A",
+                    reply: "N/A",
+                    reason: "No radius logs found (using database profile)"
+                  }))
                   : [];
 
               return (
@@ -5965,6 +8967,8 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-700">
                         <th className="text-left py-2 px-3 font-medium text-muted-foreground">Date</th>
+                        <th className="text-left py-2 px-3 font-medium text-muted-foreground">Disconnect Time</th>
+                        <th className="text-left py-2 px-3 font-medium text-muted-foreground">Usage (DL / UL)</th>
                         <th className="text-left py-2 px-3 font-medium text-muted-foreground">Username</th>
                         <th className="text-left py-2 px-3 font-medium text-muted-foreground">Password</th>
                         <th className="text-left py-2 px-3 font-medium text-muted-foreground">MAC</th>
@@ -5979,7 +8983,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                     <tbody>
                       {logsToRender.length === 0 ? (
                         <tr>
-                          <td colSpan={10} className="text-center py-8 text-muted-foreground">
+                          <td colSpan={12} className="text-center py-8 text-muted-foreground">
                             No connection user saved for this customer.
                           </td>
                         </tr>
@@ -5988,6 +8992,14 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                           <tr key={log.id || idx} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                             <td className="py-2 px-3 whitespace-nowrap text-xs">
                               {log.date ? new Date(log.date).toLocaleString() : "N/A"}
+                            </td>
+                            <td className="py-2 px-3 whitespace-nowrap text-xs text-muted-foreground">
+                              {log.disconnectTime ? new Date(log.disconnectTime).toLocaleString() : "—"}
+                            </td>
+                            <td className="py-2 px-3 whitespace-nowrap font-mono text-xs">
+                              {log.downloadBytes || log.uploadBytes
+                                ? `${((Number(log.downloadBytes || 0)) / (1024 * 1024)).toFixed(2)} MB / ${((Number(log.uploadBytes || 0)) / (1024 * 1024)).toFixed(2)} MB`
+                                : "—"}
                             </td>
                             <td className="py-2 px-3 font-mono text-xs">{log.username}</td>
                             <td className="py-2 px-3">
@@ -6004,49 +9016,73 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                             <td className="py-2 px-3">
                               <div className="flex items-center gap-2 whitespace-nowrap">
                                 <span className="font-mono text-xs">{log.mac || "N/A"}</span>
-                                {log.reply === "Access-Accept" &&
+                                {log.macMismatch && (
+                                  <Badge variant="destructive" className="text-[10px] px-1.5 py-0">MAC Mismatch</Badge>
+                                )}
+                                {canMacReset &&
+                                  log.reply === "Access-Accept" &&
                                   (log.boundMac || /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/.test(String(log.mac || ""))) &&
                                   log.username && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 gap-1 px-2 text-xs"
-                                    disabled={bindingRadiusMac !== null}
-                                    onClick={() => bindRadiusMac(log.username, log.boundMac || log.mac, !log.boundMac)}
-                                    title={log.boundMac
-                                      ? `Remove Calling-Station-Id ${log.boundMac} from ${log.username}`
-                                      : `Bind ${log.mac} to ${log.username} as Calling-Station-Id`}
-                                  >
-                                    {bindingRadiusMac === `${log.username}:${log.boundMac ? "unbind" : "bind"}` ? (
-                                      <Loader2 className="h-3 w-3 animate-spin" />
-                                    ) : (
-                                      <Link className="h-3 w-3" />
-                                    )}
-                                    {log.boundMac ? "Unbind MAC" : "Bind MAC"}
-                                  </Button>
-                                )}
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-7 gap-1 px-2 text-xs"
+                                      disabled={bindingRadiusMac !== null}
+                                      onClick={() => bindRadiusMac(log.username, log.boundMac || log.mac, !log.boundMac)}
+                                      title={log.boundMac
+                                        ? `Remove Calling-Station-Id ${log.boundMac} from ${log.username}`
+                                        : `Bind ${log.mac} to ${log.username} as Calling-Station-Id`}
+                                    >
+                                      {bindingRadiusMac === `${log.username}:${log.boundMac ? "unbind" : "bind"}` ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : (
+                                        <Link className="h-3 w-3" />
+                                      )}
+                                      {log.boundMac ? "Unbind MAC" : "Bind MAC"}
+                                    </Button>
+                                  )}
                               </div>
                             </td>
                             <td className="py-2 px-3 font-mono text-xs">{log.calledId || "N/A"}</td>
-                            <td className="py-2 px-3 font-mono text-xs">{log.framedIp || "N/A"}</td>
+                            <td className="py-2 px-3 font-mono text-xs">
+                              {log.framedIp && log.framedIp !== "N/A" ? (
+                                <a
+                                  href={`http://${log.framedIp}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-400"
+                                  title={`Open http://${log.framedIp} in new tab`}
+                                >
+                                  {log.framedIp}
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              ) : (
+                                "N/A"
+                              )}
+                            </td>
                             <td className="py-2 px-3 font-mono text-xs">{log.nasIp || "N/A"}</td>
                             <td className="py-2 px-3 font-mono text-xs">{log.nasPort || "N/A"}</td>
                             <td className="py-2 px-3">
-                              <Badge 
-                                variant={
-                                  log.reply === 'Access-Accept' 
-                                    ? 'default' 
-                                    : log.reply === 'Access-Reject' 
-                                      ? 'destructive' 
-                                      : 'secondary'
-                                } 
-                                className="text-xs"
-                              >
-                                {log.reply || "N/A"}
-                              </Badge>
+                              {(() => {
+                                const replyText = String(log.reply || "N/A").trim();
+                                const replyLower = replyText.toLowerCase();
+                                const badgeClass =
+                                  replyLower === "access-accept" || replyLower === "accounting (active)"
+                                    ? "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 hover:bg-emerald-100"
+                                    : replyLower === "access-reject" || replyLower === "expired" || replyLower === "disabled" || replyLower === "session ended"
+                                      ? "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800 hover:bg-red-100"
+                                      : replyLower === "not dialed" || replyLower === "not provisioned" || replyLower.includes("stale")
+                                        ? "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800 hover:bg-amber-100"
+                                        : "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
+                                return (
+                                  <Badge variant="outline" className={`text-xs whitespace-nowrap font-medium ${badgeClass}`}>
+                                    {replyText}
+                                  </Badge>
+                                );
+                              })()}
                             </td>
-                            <td className="py-2 px-3 text-xs">{log.reason || "N/A"}</td>
+                            <td className="py-2 px-3 text-xs text-foreground">{log.reason || "N/A"}</td>
                           </tr>
                         ))
                       )}
@@ -6115,17 +9151,17 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
             (() => {
               const sub = nettvDetails.subscriber || {};
               const details = sub.details || {};
-              
+
               // Construct full name
-              const fullName = details.fname 
+              const fullName = details.fname
                 ? `${details.fname || ""} ${details.mname || ""} ${details.lname || ""}`.trim()
-                : sub.fname 
+                : sub.fname
                   ? `${sub.fname} ${sub.lname || ""}`.trim()
                   : "N/A";
-              
+
               // Construct phone/mobile
               const phone = details.phone_no || details.mobile_no || sub.phone_no || sub.mobile_no || "N/A";
-              
+
               // Construct address
               const address = details.address || sub.address || "N/A";
               const city = details.city || "N/A";
@@ -6135,7 +9171,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
 
               // Reseller info
               const reseller = sub.reseller || {};
-              
+
               // User STBs list
               const userStbs = sub.user_stbs || nettvDetails.stbs || [];
 
@@ -6143,7 +9179,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                 <div className="space-y-6">
                   {/* Grid of basic info */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    
+
                     {/* Subscriber Account Details */}
                     <CardContainer title="Subscriber Account Details" className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm">
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-1">
@@ -6259,7 +9295,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                           const stbStatus = stbItem.status || mainStb.status || "N/A";
                           const isActive = String(stbStatus) === "1" || String(stbStatus).toLowerCase() === "active";
                           const pkgs = stbItem.stb_packages || mainStb.subscribed_packages || stbItem.subscribed_packages || stbItem.active_package || [];
-                          
+
                           let maxExpiry = "N/A";
                           pkgs.forEach((pkg: any) => {
                             const exp = pkg.expiry_date || pkg.package_subscription_details?.[0]?.expiry_date;
@@ -6376,7 +9412,14 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
         </TabsContent>
 
         <TabsContent value="support" className="space-y-4">
-          <CustomerTickets customerId={customer.id} />
+          <CustomerTickets
+            customerId={customer.id}
+            customerName={[customer.lead?.firstName, customer.lead?.middleName, customer.lead?.lastName].filter(Boolean).join(" ").trim() || customer.customerUniqueId || `Customer #${customer.id}`}
+            customerUniqueId={customer.customerUniqueId}
+            branchId={customer.branchId}
+            subBranchId={customer.subBranchId}
+            branchName={customer.subBranch?.name || customer.branch?.name || null}
+          />
         </TabsContent>
 
         <TabsContent value="audit" className="space-y-4">
@@ -6420,7 +9463,7 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
                     return (
                       <div key={log.id} className="relative group">
                         <div className="absolute -left-[31px] top-1.5 w-3 h-3 rounded-full bg-indigo-500 border-2 border-white ring-4 ring-indigo-50 dark:ring-indigo-950/20 group-hover:bg-indigo-600 transition-colors" />
-                        
+
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
                           <div>
                             <span className="font-semibold text-sm text-slate-800 dark:text-slate-200 uppercase">
@@ -6455,6 +9498,275 @@ export function CustomerProfile({ customerId: customerIdProp }: CustomerProfileP
             </div>
           </CardContainer>
         </TabsContent>
+
+        <TabsContent value="notes" className="space-y-4">
+          <CardContainer title="Sticky Notes" className="bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-0 shadow-md">
+            <div className="space-y-6">
+              <div className="rounded-xl border border-amber-200/70 dark:border-amber-800/40 bg-amber-50/60 dark:bg-amber-950/15 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold text-sm">
+                    <StickyNote className="h-4 w-4 text-amber-600" />
+                    {editingNoteId ? "Edit Sticky Note" : "Add New Sticky Note"}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {(["yellow", "amber", "blue", "green", "pink", "purple"] as const).map((clr) => {
+                      const dotClasses: Record<string, string> = {
+                        yellow: "bg-yellow-300 border-yellow-500",
+                        amber: "bg-amber-300 border-amber-500",
+                        blue: "bg-sky-300 border-sky-500",
+                        green: "bg-emerald-300 border-emerald-500",
+                        pink: "bg-rose-300 border-rose-500",
+                        purple: "bg-violet-300 border-violet-500",
+                      }
+                      return (
+                        <button
+                          key={clr}
+                          type="button"
+                          onClick={() => setNoteColor(clr)}
+                          className={`h-5 w-5 rounded-full border-2 transition-transform ${dotClasses[clr]} ${noteColor === clr ? "scale-125 ring-2 ring-offset-1 ring-slate-600" : "opacity-70 hover:opacity-100"}`}
+                          title={`Color: ${clr}`}
+                        />
+                      )
+                    })}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={notePinned ? "default" : "outline"}
+                      className="ml-2 h-7 px-2 text-xs"
+                      onClick={() => setNotePinned(p => !p)}
+                    >
+                      <Pin className="h-3.5 w-3.5 mr-1" />
+                      {notePinned ? "Pinned" : "Pin"}
+                    </Button>
+                  </div>
+                </div>
+
+                <Input
+                  placeholder="Optional title (e.g. Call back at 4 PM, ONT location on roof...)"
+                  value={noteTitle}
+                  onChange={(e) => setNoteTitle(e.target.value)}
+                  disabled={savingNote}
+                />
+                <Textarea
+                  placeholder="Write a sticky note for this customer..."
+                  rows={3}
+                  value={noteContent}
+                  onChange={(e) => setNoteContent(e.target.value)}
+                  disabled={savingNote}
+                />
+                <div className="flex justify-end gap-2">
+                  {editingNoteId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={savingNote}
+                      onClick={() => {
+                        setEditingNoteId(null)
+                        setNoteTitle("")
+                        setNoteContent("")
+                        setNoteColor("yellow")
+                        setNotePinned(false)
+                      }}
+                    >
+                      Cancel Edit
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={savingNote || !noteContent.trim()}
+                    onClick={handleSaveCustomerNote}
+                  >
+                    {savingNote ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Plus className="h-4 w-4 mr-1.5" />}
+                    {editingNoteId ? "Update Note" : "Add Sticky Note"}
+                  </Button>
+                </div>
+              </div>
+
+              {notesLoading ? (
+                <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin mr-2" />
+                  Loading sticky notes...
+                </div>
+              ) : customerNotes.length === 0 ? (
+                <div className="text-center py-10 text-sm text-muted-foreground border border-dashed rounded-lg">
+                  No sticky notes yet. Add a note above to keep quick reminders on this customer profile.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {customerNotes.map((note: any) => {
+                    const cardTheme: Record<string, string> = {
+                      yellow: "bg-yellow-100/90 border-yellow-300 text-yellow-950 dark:bg-yellow-900/30 dark:border-yellow-700/60 dark:text-yellow-100",
+                      amber: "bg-amber-100/90 border-amber-300 text-amber-950 dark:bg-amber-900/30 dark:border-amber-700/60 dark:text-amber-100",
+                      blue: "bg-sky-100/90 border-sky-300 text-sky-950 dark:bg-sky-900/30 dark:border-sky-700/60 dark:text-sky-100",
+                      green: "bg-emerald-100/90 border-emerald-300 text-emerald-950 dark:bg-emerald-900/30 dark:border-emerald-700/60 dark:text-emerald-100",
+                      pink: "bg-rose-100/90 border-rose-300 text-rose-950 dark:bg-rose-900/30 dark:border-rose-700/60 dark:text-rose-100",
+                      purple: "bg-violet-100/90 border-violet-300 text-violet-950 dark:bg-violet-900/30 dark:border-violet-700/60 dark:text-violet-100",
+                    }
+                    const theme = cardTheme[note.color] || cardTheme.yellow
+                    return (
+                      <div
+                        key={note.id}
+                        className={`relative rounded-xl border-2 p-4 shadow-sm flex flex-col justify-between gap-3 transition-shadow hover:shadow-md ${theme}`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2 mb-1.5">
+                            <h4 className="font-semibold text-sm leading-snug break-words">
+                              {note.title || "Sticky Note"}
+                            </h4>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleCustomerNotePin(note)}
+                                className={`p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 ${note.isPinned ? "text-amber-700 dark:text-amber-300" : "opacity-50"}`}
+                                title={note.isPinned ? "Unpin" : "Pin to top"}
+                              >
+                                <Pin className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingNoteId(note.id)
+                                  setNoteTitle(note.title || "")
+                                  setNoteContent(note.content || "")
+                                  setNoteColor(note.color || "yellow")
+                                  setNotePinned(Boolean(note.isPinned))
+                                }}
+                                className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 opacity-75 hover:opacity-100"
+                                title="Edit note"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCustomerNote(note.id)}
+                                className="p-1 rounded hover:bg-red-500/20 text-red-700 dark:text-red-300"
+                                title="Delete note"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <p className="text-sm whitespace-pre-wrap break-words opacity-90">{note.content}</p>
+                        </div>
+                        <div className="pt-2 border-t border-black/10 dark:border-white/10 flex items-center justify-between text-[11px] opacity-75">
+                          <span>{note.createdBy?.name || note.createdBy?.email || "Staff"}</span>
+                          <span>{note.updatedAt ? new Date(note.updatedAt).toLocaleString() : ""}</span>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </CardContainer>
+        </TabsContent>
+
+        <TabsContent value="sms-logs" className="space-y-4">
+          <CustomerSmsLogsTab customerId={customer.id} />
+        </TabsContent>
+
+        {canSeeTabAccounting && (
+          <TabsContent value="accounting" className="space-y-4">
+            <CardContainer
+              title="Accounting Customer Details"
+              description="Live customer record from the enabled Accounting provider (matched by Username or Customer ID)"
+            >
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {accountingProfile?.provider && (
+                      <Badge variant="outline">{accountingProfile.provider}</Badge>
+                    )}
+                    {accountingProfile?.matchedBy ? (
+                      <Badge className="bg-emerald-600 text-white">
+                        Matched by {accountingProfile.matchedBy === "customerUniqueId" ? "Customer ID" : accountingProfile.matchedBy}
+                      </Badge>
+                    ) : accountingProfile ? (
+                      <Badge variant="destructive">Not Found in Accounting</Badge>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => fetchAccountingProfile(customer.id)}
+                      disabled={accountingLoading}
+                      className="gap-1.5"
+                    >
+                      {accountingLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                      Fetch
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleSyncAccountingProfile}
+                      disabled={accountingSyncing || accountingLoading || !accountingProfile?.accountingCustomer}
+                      className="gap-1.5"
+                    >
+                      {accountingSyncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                      Sync Username &amp; Name
+                    </Button>
+                  </div>
+                </div>
+
+                {accountingLoading ? (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="rounded-lg border p-4 space-y-2 bg-muted/20">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Local DB Customer</div>
+                      <div className="text-sm flex justify-between gap-2">
+                        <span className="text-muted-foreground">Full Name:</span>
+                        <span className="font-medium">{accountingProfile?.local?.fullName || `${customer.firstName} ${customer.middleName || ""} ${customer.lastName}`.replace(/\s+/g, " ").trim()}</span>
+                      </div>
+                      <div className="text-sm flex justify-between gap-2">
+                        <span className="text-muted-foreground">RADIUS Username:</span>
+                        <span className="font-mono font-medium">{accountingProfile?.local?.radiusUsername || customer.connectionUsers?.[0]?.username || "—"}</span>
+                      </div>
+                      <div className="text-sm flex justify-between gap-2">
+                        <span className="text-muted-foreground">Customer ID:</span>
+                        <span className="font-mono">{accountingProfile?.local?.customerUniqueId || customer.customerUniqueId || "—"}</span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border p-4 space-y-2 bg-muted/20">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Accounting Record</div>
+                      {accountingProfile?.accountingCustomer ? (
+                        <>
+                          <div className="text-sm flex justify-between gap-2">
+                            <span className="text-muted-foreground">Accounting ID:</span>
+                            <span className="font-mono font-medium">#{accountingProfile.accountingCustomer.Id ?? accountingProfile.accountingCustomer.id}</span>
+                          </div>
+                          <div className="text-sm flex justify-between gap-2">
+                            <span className="text-muted-foreground">Name:</span>
+                            <span className="font-medium">{accountingProfile.accountingCustomer.Name ?? accountingProfile.accountingCustomer.name ?? "—"}</span>
+                          </div>
+                          <div className="text-sm flex justify-between gap-2">
+                            <span className="text-muted-foreground">Username:</span>
+                            <span className="font-mono font-medium">{accountingProfile.accountingCustomer.Username ?? accountingProfile.accountingCustomer.UserName ?? accountingProfile.accountingCustomer.username ?? "—"}</span>
+                          </div>
+                          <div className="text-sm flex justify-between gap-2">
+                            <span className="text-muted-foreground">Phone:</span>
+                            <span>{accountingProfile.accountingCustomer.Phone ?? accountingProfile.accountingCustomer.phone ?? accountingProfile.accountingCustomer.Mobile ?? "—"}</span>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          No matching customer found in Accounting by RADIUS Username, Customer ID, Phone, or Name. Click Fetch after syncing an invoice.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </CardContainer>
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   )

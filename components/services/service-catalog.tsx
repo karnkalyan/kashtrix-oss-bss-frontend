@@ -30,7 +30,7 @@ const categories: (ServiceCategory | 'ALL')[] = [
     'OTHER'
 ];
 
-const SMS_PROVIDER_CODES = ["AAKASHSMS", "SPARROWSMS"];
+const SMS_PROVIDER_CODES = ["AAKASHSMS", "SPARROWSMS", "KASHTRIX_SMS_GATEWAY"];
 const VOIP_PROVIDER_CODES = ["YEASTAR", "ASTERISK"];
 const BILLING_PROVIDER_CODES = ["TSHUL", "NEPURIX"];
 const AI_PROVIDER_CODES = ["GEMINI", "OPENAI", "ANTHROPIC"];
@@ -60,6 +60,14 @@ const defaultProviderTemplates: Record<string, { baseUrl: string; apiVersion: st
                 auth_token: "",
                 sender_id: ""
             }
+        }
+    },
+    KASHTRIX_SMS_GATEWAY: {
+        baseUrl: "http://localhost:3200",
+        apiVersion: "v1",
+        config: {
+            sim_slot: "",
+            device_id: ""
         }
     },
     YEASTAR: {

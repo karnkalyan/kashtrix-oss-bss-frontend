@@ -13,6 +13,11 @@ export const AiAgentsAPI = {
   clone: (id: number|string) => apiRequest<ApiResponse<AiAgent>>(`/ai-agents/${id}/clone`, { method: 'POST' }),
   setState: (id: number|string, action: 'publish'|'pause'|'activate') => apiRequest<ApiResponse<AiAgent>>(`/ai-agents/${id}/${action}`, { method: 'POST' }),
   analytics: () => apiRequest<ApiResponse<Record<string, unknown>>>('/ai-agents/analytics'),
+  workforceLive: () => apiRequest<ApiResponse<{ cycleCount: number; lastCycleAt: string | null; agentStates: Record<string, any>; events: any[]; agents: AiAgent[] }>>('/ai-agents/workforce-live'),
+  triggerWorkforceCycle: () => apiRequest<ApiResponse<{ cycleCount: number; lastCycleAt: string | null; agentStates: Record<string, any>; events: any[] }>>('/ai-agents/workforce-live/cycle', { method: 'POST' }),
+  hrOrg: () => apiRequest<ApiResponse<{ totalAgents: number; activeAgents: number; juniorAgents: number; departments: any[]; agents: any[]; recentApprovals: any[] }>>('/ai-agents/hr-org'),
+  hireAgent: (payload: { name: string; role: string; department: string; tier?: string; reportsToSlug?: string; requestedBySlug?: string; reason?: string; tools?: string[] }) =>
+    apiRequest<ApiResponse<{ hired: boolean; approvalId?: number | null; agent: any }>>('/ai-agents/hire', { method: 'POST', body: JSON.stringify(payload) }),
   tasks: () => apiRequest<ApiResponse<unknown[]>>('/ai-agents/tasks'),
   approvals: () => apiRequest<ApiResponse<unknown[]>>('/ai-agents/approvals'),
   activity: () => apiRequest<ApiResponse<unknown[]>>('/ai-agents/activity'),
@@ -23,6 +28,7 @@ export const AiAgentsAPI = {
   updateTools: (id: number|string, tools: Record<string, unknown>[]) => apiRequest<ApiResponse<any[]>>(`/ai-agents/${id}/tools`, { method: 'PATCH', body: JSON.stringify({ tools }) }),
   updatePermissions: (id: number|string, permissions: Array<string|Record<string, unknown>>) => apiRequest<ApiResponse<any[]>>(`/ai-agents/${id}/permissions`, { method: 'PATCH', body: JSON.stringify({ permissions }) }),
   createTask: (id: number|string, payload: Record<string, unknown>) => apiRequest<ApiResponse<any>>(`/ai-agents/${id}/tasks`, { method: 'POST', body: JSON.stringify(payload) }),
+  createBatchTasks: (tasks: Array<Record<string, unknown>>, options: { autoApprove?: boolean } = { autoApprove: true }) => apiRequest<ApiResponse<{ batchId: string; count: number; tasks: any[] }>>('/ai-agents/tasks/batch', { method: 'POST', body: JSON.stringify({ tasks, autoApprove: options.autoApprove !== false }) }),
   updateTask: (taskId: number|string, payload: Record<string, unknown>) => apiRequest<ApiResponse<any>>(`/ai-agents/tasks/${taskId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 };
 

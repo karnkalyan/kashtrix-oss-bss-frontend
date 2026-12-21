@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { CardContainer } from "@/components/ui/card-container";
+import { NepalPayQrModal, useNepalPayEnabled } from "@/components/payments/nepalpay-qr-modal";
 import { apiRequest } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import {
@@ -44,6 +45,8 @@ interface CustomerInvoicesProps {
 
 export function CustomerInvoices({ customer, onRefresh }: CustomerInvoicesProps) {
   const [payOrderOpen, setPayOrderOpen] = useState(false);
+  const [nepalPayOpen, setNepalPayOpen] = useState(false);
+  const nepalPayEnabled = useNepalPayEnabled();
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [invoiceId, setInvoiceId] = useState("");
   const [loading, setLoading] = useState(false);
@@ -258,8 +261,19 @@ export function CustomerInvoices({ customer, onRefresh }: CustomerInvoicesProps)
               </p>
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setPayOrderOpen(false)}>Cancel</Button>
+            {nepalPayEnabled && (
+              <Button
+                type="button"
+                variant="outline"
+                className="border-red-600/50 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                disabled={!selectedOrder}
+                onClick={() => setNepalPayOpen(true)}
+              >
+                Pay with NEPALPAY QR
+              </Button>
+            )}
             <Button onClick={handlePay} disabled={loading}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Submit Payment
@@ -267,6 +281,20 @@ export function CustomerInvoices({ customer, onRefresh }: CustomerInvoicesProps)
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <NepalPayQrModal
+        open={nepalPayOpen}
+        onOpenChange={setNepalPayOpen}
+        customerId={customer?.id}
+        orderId={selectedOrder?.id}
+        amount={Number(selectedOrder?.totalAmount || 0)}
+        allowManualConfirm
+        description={selectedOrder ? `Invoice #${selectedOrder.invoiceId || selectedOrder.id}` : undefined}
+        onSuccess={() => {
+          setPayOrderOpen(false);
+          onRefresh();
+        }}
+      />
 
       {/* Adjustment Dialog */}
       <Dialog open={adjustmentOpen} onOpenChange={setAdjustmentOpen}>
@@ -312,13 +340,17 @@ export function CustomerInvoices({ customer, onRefresh }: CustomerInvoicesProps)
                     <div className="font-medium">#{order.id}</div>
                     <div className="text-xs text-muted-foreground">{order.invoiceId || "No Invoice ID"}</div>
                   </td>
-                  <td className="p-4 font-medium">{order.isPaid ? String(order.paymentMethodName || order.paymentId || "Payment").replaceAll("_", " ") : "—"}</td>
                   <td className="p-4">{new Date(order.orderDate).toLocaleDateString()}</td>
                   <td className="p-4 font-bold">{formatPrice(order.totalAmount)}</td>
                   <td className="p-4">
-                    <Badge variant={order.isPaid ? "default" : "destructive"}>
-                      {order.isPaid ? "PAID" : "PENDING"}
+                    <Badge variant={order.isPaid ? "default" : (order.isCredit || String(order.paymentId || "").toUpperCase().includes("CREDIT") ? "secondary" : "destructive")}>
+                      {order.isPaid ? "PAID" : (order.isCredit || String(order.paymentId || "").toUpperCase().includes("CREDIT") ? "CREDIT" : "PENDING")}
                     </Badge>
+                  </td>
+                  <td className="p-4 font-medium">
+                    {(order.isPaid || order.isCredit || String(order.paymentId || "").toUpperCase().includes("CREDIT"))
+                      ? String(order.paymentMethodName || order.paymentId || "Payment").replaceAll("_", " ")
+                      : "—"}
                   </td>
                   <td className="p-4 text-right">
                     <div className="flex justify-end gap-2">

@@ -14,20 +14,14 @@ export interface Device {
 }
 
 export interface WanConnection {
-    root?: string;
-    modelRoot?: "TR-098" | "TR-181";
-    wanDeviceIndex?: string;
-    wanConnectionDeviceIndex?: string;
+    wanDeviceIndex: string;
+    wanConnectionDeviceIndex: string;
     connectionIndex: string;
     type: string;
     externalIPAddress?: string;
-    ipAddress?: string;
     macAddress?: string;
-    macAddressSource?: string;
     connectionStatus: string;
     connectionType: string;
-    addressingType?: string;
-    lowerLayers?: string;
     gateway?: string;
     subnetMask?: string;
     dnsServers: string[];
@@ -39,33 +33,15 @@ export interface WanConnection {
     remoteIPAddress?: string;
     transportType?: string;
     authenticationProtocol?: string;
-    compressionProtocol?: string;
-    encryptionProtocol?: string;
-    pppoeAcName?: string;
-    pppoeServiceName?: string;
-    pppoeSessionId?: number;
-    currentMRU?: number;
-    maximumMRU?: number;
-    pppoeACName?: string;
-    pppoeSessionID?: number | string;
-    mru?: number;
-    maxMRU?: number;
-    lcpEchoInterval?: number;
-    lcpEchoRetryCount?: number;
-    vlanId?: number | string;
-    vlan?: number;
-    vlanPriority?: number;
-    serviceType?: string;
-    connectionTrigger?: string;
-    routeProtocolRx?: string;
-    dhcpServerIPAddress?: string;
-    dhcpLeaseTime?: number;
-    enabled?: boolean;
-    accessControl?: Record<string, { enabled?: boolean; trusted?: boolean }>;
-    stats?: Record<string, number>;
     ipv6Address?: string;
     ipv6Gateway?: string;
     ipv6Prefix?: string;
+    rawConnectionStatus?: string;
+    vlanId?: number | null;
+    vlanEnabled?: boolean;
+    vlanPriority?: number | null;
+    ipMode?: number | null;
+    serviceList?: string | null;
     parameters: Record<string, any>;
 }
 
@@ -90,8 +66,6 @@ export interface DeviceInfo {
     memoryTotal: number;
     cpuUsage: number;
     cpuTemp: string;
-    rxPower?: string;
-    lastContact?: string;
     additionalHardwareVersion: string;
     additionalSoftwareVersion: string;
     xAluComGeUpLinkEnable: boolean;
@@ -113,6 +87,8 @@ export interface DeviceInfo {
         publicPort: number;
     };
     supportedDataModelEntries: number;
+    rxPower?: string | number;
+    lastContact?: string;
     parameters: Record<string, any>;
 }
 
@@ -133,6 +109,7 @@ export interface SSID {
     instance: string;
     ssid: string;
     enable: boolean;
+    ssidAdvertisementEnabled?: boolean;
     status: string;
     channel: number;
     radioEnabled: boolean;

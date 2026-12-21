@@ -12,6 +12,8 @@ import {
   ChevronsRight,
   Copy,
   List,
+  Pencil,
+  Plus,
   RefreshCw,
   Search,
   TreePine,
@@ -22,6 +24,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { toast } from "react-hot-toast";
 
 type Parameter = {
   path: string;
@@ -69,6 +74,13 @@ export function TR069DeviceParameters({ deviceId }: { deviceId: string }) {
   const [result, setResult] = useState<Response | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshingPath, setRefreshingPath] = useState<string | null>(null);
+  const [editParam, setEditParam] = useState<Parameter | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [savingParam, setSavingParam] = useState(false);
+  const [addObjOpen, setAddObjOpen] = useState(false);
+  const [addObjPath, setAddObjPath] = useState("");
+  const [addingObj, setAddingObj] = useState(false);
 
   const load = useCallback(async (refresh = false) => {
     try {
@@ -127,6 +139,72 @@ export function TR069DeviceParameters({ deviceId }: { deviceId: string }) {
     }
   };
 
+  const handleRefreshSingle = async (path: string) => {
+    setRefreshingPath(path);
+    try {
+      await apiRequest(`/services/genieacs/devices/${encodeURIComponent(deviceId)}/parameters/refresh`, {
+        method: "POST",
+        body: JSON.stringify({ path }),
+      });
+      toast.success(`Refreshed ${path.split(".").pop()}`);
+      await load(false);
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to refresh parameter");
+    } finally {
+      setRefreshingPath(null);
+    }
+  };
+
+  const handleOpenEdit = (param: Parameter) => {
+    setEditParam(param);
+    setEditValue(param.value === null || param.value === undefined ? "" : String(param.value));
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editParam) return;
+    setSavingParam(true);
+    try {
+      await apiRequest(`/services/genieacs/devices/${encodeURIComponent(deviceId)}/parameters/set`, {
+        method: "POST",
+        body: JSON.stringify({ path: editParam.path, value: editValue, type: editParam.type || "xsd:string" }),
+      });
+      toast.success("Parameter update queued on CPE");
+      setEditParam(null);
+      await load(false);
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to update parameter");
+    } finally {
+      setSavingParam(false);
+    }
+  };
+
+  const handleOpenAddObject = (prefillPath = "") => {
+    setAddObjPath(prefillPath);
+    setAddObjOpen(true);
+  };
+
+  const handleAddObject = async () => {
+    const clean = addObjPath.trim().replace(/\.$/, "");
+    if (!clean) {
+      toast.error("Enter a valid TR-069 object path");
+      return;
+    }
+    setAddingObj(true);
+    try {
+      await apiRequest(`/services/genieacs/devices/${encodeURIComponent(deviceId)}/parameters/add-object`, {
+        method: "POST",
+        body: JSON.stringify({ objectName: clean }),
+      });
+      toast.success(`Add object queued for ${clean}`);
+      setAddObjOpen(false);
+      await load(false);
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to add object");
+    } finally {
+      setAddingObj(false);
+    }
+  };
+
   const totalPages = Math.max(1, result?.pagination.totalPages || 1);
   const pageNumbers = useMemo(() => {
     const start = Math.max(1, Math.min(page - 2, totalPages - 4));
@@ -164,7 +242,11 @@ export function TR069DeviceParameters({ deviceId }: { deviceId: string }) {
               <h3 className="text-sm font-bold">TR-069 Parameter Table</h3>
               <p className="mt-1 text-xs text-muted-foreground">Search and inspect every cached CPE parameter with native ACS metadata.</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => handleOpenAddObject("")}>
+                <Plus className="mr-1.5 size-3.5" />
+                Add Object
+              </Button>
               <Button variant="outline" size="sm" onClick={() => void load(true)} disabled={loading}>
                 <RefreshCw className={`mr-1.5 size-3.5 ${loading ? "animate-spin" : ""}`} />
                 Refresh table
@@ -244,7 +326,16 @@ export function TR069DeviceParameters({ deviceId }: { deviceId: string }) {
         ) : !result?.data.length ? (
           <div className="p-12 text-center text-sm text-muted-foreground">No parameters match the selected filters.</div>
         ) : view === "flat" ? (
-          <FlatTable rows={result.data} sort={sort} order={order} onSort={changeSort} />
+          <FlatTable
+            rows={result.data}
+            sort={sort}
+            order={order}
+            onSort={changeSort}
+            refreshingPath={refreshingPath}
+            onRefreshParam={handleRefreshSingle}
+            onEditParam={handleOpenEdit}
+            onAddObject={handleOpenAddObject}
+          />
         ) : (
           <TreeView rows={result.data} />
         )}
@@ -277,6 +368,49 @@ export function TR069DeviceParameters({ deviceId }: { deviceId: string }) {
           </div>
         )}
       </Card>
+
+      <Dialog open={Boolean(editParam)} onOpenChange={(o) => !o && setEditParam(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>Edit TR-069 Parameter</DialogTitle>
+            <DialogDescription className="font-mono text-xs break-all">{editParam?.path}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="text-xs text-muted-foreground">Type: <Badge variant="outline" className="font-mono">{editParam?.type || "xsd:string"}</Badge></div>
+            <div className="space-y-1.5">
+              <Label htmlFor="editTr069Val">New Value</Label>
+              <Input id="editTr069Val" value={editValue} onChange={(e) => setEditValue(e.target.value)} className="font-mono text-sm" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditParam(null)} disabled={savingParam}>Cancel</Button>
+            <Button onClick={() => void handleSaveEdit()} disabled={savingParam}>{savingParam ? "Saving..." : "Set Parameter"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={addObjOpen} onOpenChange={setAddObjOpen}>
+        <DialogContent className="sm:max-w-[540px]">
+          <DialogHeader>
+            <DialogTitle>Add TR-069 Object Instance</DialogTitle>
+            <DialogDescription>Queue a CWMP AddObject task on a multi-instance path.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="addTr069Obj">Object Path</Label>
+            <Input
+              id="addTr069Obj"
+              placeholder="e.g. InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection"
+              value={addObjPath}
+              onChange={(e) => setAddObjPath(e.target.value)}
+              className="font-mono text-xs"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddObjOpen(false)} disabled={addingObj}>Cancel</Button>
+            <Button onClick={() => void handleAddObject()} disabled={addingObj}>{addingObj ? "Queuing..." : "Add Instance"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -285,28 +419,39 @@ function FlatTable({
   rows,
   sort,
   order,
-  onSort
+  onSort,
+  refreshingPath,
+  onRefreshParam,
+  onEditParam,
+  onAddObject
 }: {
   rows: Parameter[];
   sort: SortKey;
   order: SortOrder;
   onSort: (key: SortKey) => void;
+  refreshingPath: string | null;
+  onRefreshParam: (path: string) => void;
+  onEditParam: (param: Parameter) => void;
+  onAddObject: (prefillPath: string) => void;
 }) {
   return (
     <div className="max-h-[68vh] overflow-auto">
-      <table className="w-full min-w-[980px] table-fixed text-left text-xs">
+      <table className="w-full min-w-[1040px] table-fixed text-left text-xs">
         <thead className="sticky top-0 z-10 border-b bg-background shadow-sm">
           <tr>
-            <SortableHeader className="w-[44%]" label="Parameter path" field="path" sort={sort} order={order} onSort={onSort} />
-            <SortableHeader className="w-[25%]" label="Current value" field="value" sort={sort} order={order} onSort={onSort} />
+            <SortableHeader className="w-[40%]" label="Parameter path" field="path" sort={sort} order={order} onSort={onSort} />
+            <SortableHeader className="w-[23%]" label="Current value" field="value" sort={sort} order={order} onSort={onSort} />
             <SortableHeader className="w-[10%]" label="Type" field="type" sort={sort} order={order} onSort={onSort} />
-            <SortableHeader className="w-[10%]" label="Access" field="access" sort={sort} order={order} onSort={onSort} />
-            <SortableHeader className="w-[8%]" label="Source" field="source" sort={sort} order={order} onSort={onSort} />
-            <th className="w-12 p-3"><span className="sr-only">Actions</span></th>
+            <SortableHeader className="w-[9%]" label="Access" field="access" sort={sort} order={order} onSort={onSort} />
+            <SortableHeader className="w-[7%]" label="Source" field="source" sort={sort} order={order} onSort={onSort} />
+            <th className="w-[11%] p-3 text-right">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y">
-          {rows.map((row, index) => (
+          {rows.map((row, index) => {
+            const isEntriesCount = row.path.endsWith("NumberOfEntries");
+            const parentObjectPath = isEntriesCount ? row.path.replace(/NumberOfEntries$/, "") : "";
+            return (
             <tr key={row.path} className={index % 2 ? "bg-muted/10 hover:bg-indigo-500/5" : "hover:bg-indigo-500/5"}>
               <td className="p-3 align-top">
                 <div className="break-all font-mono font-medium text-foreground" title={row.path}>{row.path}</div>
@@ -325,12 +470,53 @@ function FlatTable({
               </td>
               <td className="p-3 align-top"><span className="whitespace-nowrap text-[10px] font-semibold text-muted-foreground">{row.source}</span></td>
               <td className="p-2 align-top">
-                <Button variant="ghost" size="icon" onClick={() => void navigator.clipboard.writeText(row.path)} title="Copy parameter path">
-                  <Copy className="size-3.5" />
-                </Button>
+                <div className="flex items-center justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    disabled={refreshingPath === row.path}
+                    onClick={() => onRefreshParam(row.path)}
+                    title="Refresh parameter value from CPE"
+                  >
+                    <RefreshCw className={`size-3.5 ${refreshingPath === row.path ? "animate-spin text-primary" : ""}`} />
+                  </Button>
+                  {row.writable && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => onEditParam(row)}
+                      title="Edit / Set parameter value"
+                    >
+                      <Pencil className="size-3.5 text-amber-600" />
+                    </Button>
+                  )}
+                  {isEntriesCount && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => onAddObject(parentObjectPath)}
+                      title={`Add instance under ${parentObjectPath}`}
+                    >
+                      <Plus className="size-3.5 text-emerald-600" />
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => { void navigator.clipboard.writeText(row.path); toast.success("Path copied"); }}
+                    title="Copy parameter path"
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
+                </div>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

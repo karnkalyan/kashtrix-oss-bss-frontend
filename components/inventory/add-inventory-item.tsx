@@ -31,6 +31,10 @@ export function AddInventoryItem() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [branches, setBranches] = useState<any[]>([])
   const [vendors, setVendors] = useState<any[]>([])
+  const [catalogItems, setCatalogItems] = useState<any[]>([])
+  const [catalogSearch, setCatalogSearch] = useState("")
+  const [useCustomName, setUseCustomName] = useState(false)
+  const [selectedCatalogMeta, setSelectedCatalogMeta] = useState<any>(null)
   const [loadingBranches, setLoadingBranches] = useState(true)
   
   const [formData, setFormData] = useState({
@@ -50,7 +54,17 @@ export function AddInventoryItem() {
     async function fetchBranches() {
       try {
         const data = await apiRequest("/branches/my-access") // Hierarchical branches
-        setBranches(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])
+        const list = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : []
+        setBranches(list)
+        if (list.length > 0) {
+          const savedBranch = typeof window !== "undefined" ? localStorage.getItem("selected-branch-id") : null
+          const matchedSaved = savedBranch && savedBranch !== "all" ? list.find((b: any) => String(b.id) === String(savedBranch)) : null
+          if (matchedSaved) {
+            setFormData(prev => prev.branchId === "none" ? { ...prev, branchId: String(matchedSaved.id) } : prev)
+          } else if (list.length === 1 || list.some((b: any) => b.isReseller)) {
+            setFormData(prev => prev.branchId === "none" ? { ...prev, branchId: String(list[0].id) } : prev)
+          }
+        }
       } catch (err: any) {
         console.error("Failed to load branches:", err)
         // Fallback to all branches if my-access fails or not implemented
@@ -67,14 +81,90 @@ export function AddInventoryItem() {
     apiRequest("/vendors").then(data => {
       setVendors(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])
     }).catch(() => setVendors([]))
+
+    apiRequest("/inventory?page=1&limit=200").then(data => {
+      const list = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : []
+      // Deduplicate by normalized item name, preferring accounting-synced items
+      const byName = new Map<string, any>()
+      for (const item of list) {
+        const cleanName = String(item?.name || "").trim()
+        if (!cleanName) continue
+        const key = cleanName.toLowerCase()
+        const existing = byName.get(key)
+        if (!existing || (!existing.accountingItemId && item.accountingItemId) || (!existing.itemGroup && item.itemGroup)) {
+          byName.set(key, item)
+        }
+      }
+      setCatalogItems(Array.from(byName.values()).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""))))
+    }).catch(() => setCatalogItems([]))
   }, [])
 
+  const filteredCatalogItems = catalogItems.filter((item) => {
+    const t = String(item?.type || "").toUpperCase()
+    const g = String(item?.itemGroup || "").toLowerCase()
+    const n = String(item?.name || "").toLowerCase()
+    if (formData.type === "ONT" || formData.type === "ROUTE") {
+      return t === "ONT" || t === "ROUTE" || /router|ont|onu|cpe/i.test(g) || /router|ont|onu/i.test(n)
+    }
+    if (formData.type === "DROPWIRE") {
+      return t === "DROPWIRE" || /drop\s*wire|cable|wire|fiber|patch/i.test(g) || /drop\s*wire|dropwire|cable|apc\/upc|fiber/i.test(n)
+    }
+    if (formData.type === "OLT") {
+      return t === "OLT" || /olt/i.test(g) || /olt/i.test(n)
+    }
+    if (formData.type === "SWITCH") {
+      return t === "SWITCH" || /switch/i.test(g) || /switch/i.test(n)
+    }
+    return true
+  })
+
+  const visibleCatalogItems = filteredCatalogItems.length > 0 ? filteredCatalogItems : catalogItems
+  const searchedCatalogItems = catalogSearch.trim()
+    ? visibleCatalogItems.filter((item) =>
+        `${item.name || ""} ${item.itemCode || ""} ${item.itemGroup || ""}`
+          .toLowerCase()
+          .includes(catalogSearch.trim().toLowerCase())
+      )
+    : visibleCatalogItems
+
   const handleChange = (field: string, value: string | boolean) => {
+    if (field === "type") {
+      setUseCustomName(false)
+      setSelectedCatalogMeta(null)
+      setCatalogSearch("")
+      setFormData((prev) => ({ ...prev, type: String(value), name: "" }))
+      return
+    }
     setFormData((prev) => ({ ...prev, [field]: field === "macAddress" ? formatEponMacAddress(String(value)) : value }))
+  }
+
+  const handleSelectCatalogItem = (itemName: string) => {
+    if (itemName === "__custom__") {
+      setUseCustomName(true)
+      setSelectedCatalogMeta(null)
+      setFormData((prev) => ({ ...prev, name: "" }))
+      return
+    }
+    const matched = catalogItems.find((i) => String(i.name || "").trim() === itemName)
+    setUseCustomName(false)
+    setSelectedCatalogMeta(matched || null)
+    setFormData((prev) => ({
+      ...prev,
+      name: itemName,
+      model: prev.model || (matched?.model ? String(matched.model) : ""),
+    }))
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!formData.name.trim()) {
+      toast({
+        title: "Validation Error",
+        description: "Please select or enter an Item Name.",
+        variant: "destructive",
+      })
+      return
+    }
     setIsSubmitting(true)
 
     try {
@@ -84,6 +174,17 @@ export function AddInventoryItem() {
         qty: isSerialized ? 1 : parseInt(formData.qty) || 1,
         branchId: formData.branchId === "none" ? null : formData.branchId,
         vendorId: formData.vendorId === "none" ? null : formData.vendorId,
+        ...(selectedCatalogMeta ? {
+          itemGroup: selectedCatalogMeta.itemGroup || undefined,
+          itemCode: selectedCatalogMeta.itemCode || undefined,
+          accountingItemId: selectedCatalogMeta.accountingItemId || undefined,
+          accountingItemKey: selectedCatalogMeta.accountingItemKey || undefined,
+          accountingProvider: selectedCatalogMeta.accountingProvider || undefined,
+          unit: selectedCatalogMeta.unit || undefined,
+          unitSymbol: selectedCatalogMeta.unitSymbol || undefined,
+          salesRate: selectedCatalogMeta.salesRate ?? undefined,
+          purchaseRate: selectedCatalogMeta.purchaseRate ?? undefined,
+        } : {}),
       }
 
       await apiRequest("/inventory", {
@@ -134,17 +235,71 @@ export function AddInventoryItem() {
           </div>
 
           <div className="space-y-2">
-            <Label>Item Name</Label>
-            <div className="relative">
-              <Tag className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder={formData.type === "DROPWIRE" ? "e.g., 2-Core Drop Wire 100m" : "e.g., Nokia G-140W-C ONT"}
-                className="pl-9 bg-white dark:bg-slate-950"
-                value={formData.name}
-                onChange={(e) => handleChange("name", e.target.value)}
-                required
-              />
+            <div className="flex items-center justify-between">
+              <Label>Item Name</Label>
+              {visibleCatalogItems.length > 0 && useCustomName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUseCustomName(false)
+                    setFormData((prev) => ({ ...prev, name: "" }))
+                  }}
+                  className="text-xs text-primary hover:underline"
+                >
+                  Select from inventory list
+                </button>
+              )}
             </div>
+            {!useCustomName && visibleCatalogItems.length > 0 ? (
+              <div className="relative">
+                <Tag className="absolute left-3 top-3 h-4 w-4 text-muted-foreground z-10 pointer-events-none" />
+                <Select value={formData.name || ""} onValueChange={handleSelectCatalogItem}>
+                  <SelectTrigger className="pl-9 bg-white dark:bg-slate-950">
+                    <SelectValue
+                      placeholder={
+                        formData.type === "DROPWIRE"
+                          ? "Select Drop Wire item from inventory list"
+                          : "Select item name from inventory list"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-72">
+                    <div className="p-2 sticky top-0 bg-popover z-10 border-b">
+                      <Input
+                        placeholder="Search item name or code..."
+                        value={catalogSearch}
+                        onChange={(e) => setCatalogSearch(e.target.value)}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        className="h-8 text-xs"
+                      />
+                    </div>
+                    {searchedCatalogItems.map((item) => {
+                      const cleanName = String(item.name || "").trim()
+                      return (
+                        <SelectItem key={item.id || cleanName} value={cleanName}>
+                          <span className="font-medium">{cleanName}</span>
+                          {item.itemCode ? <span className="ml-2 text-xs text-muted-foreground">({item.itemCode})</span> : null}
+                        </SelectItem>
+                      )
+                    })}
+                    <SelectItem value="__custom__" className="text-primary font-medium border-t mt-1">
+                      + Enter custom item name
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="relative">
+                <Tag className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder={formData.type === "DROPWIRE" ? "e.g., 2-Core Drop Wire 100m" : "e.g., Nokia G-140W-C ONT"}
+                  className="pl-9 bg-white dark:bg-slate-950"
+                  value={formData.name}
+                  onChange={(e) => handleChange("name", e.target.value)}
+                  required
+                />
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

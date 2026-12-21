@@ -333,22 +333,27 @@ export default function TR069DevicePage({ params }: PageProps) {
           </div>
         </div>
 
-        {/* Mobile Fallback Tab Bar */}
-        <div className="border-b border-border lg:hidden">
-          <div className="flex gap-2 overflow-x-auto pb-2 text-xs font-bold scrollbar-thin">
+        {/* Top Horizontal Tab Menu */}
+        <div className="rounded-xl border bg-card p-1.5 shadow-sm">
+          <div className="flex items-center gap-1 overflow-x-auto scrollbar-thin" role="tablist">
             {tabs.map((tab) => {
               const Icon = tab.icon
+              const isActive = activeTab === tab.key
               return (
                 <button
                   key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  data-state={isActive ? "active" : "inactive"}
                   onClick={() => setActiveTab(tab.key)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap transition-all ${
-                    activeTab === tab.key
-                      ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                      : "bg-card text-muted-foreground border-border hover:bg-accent"
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                    isActive
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span>{tab.label}</span>
                 </button>
               )
@@ -356,62 +361,19 @@ export default function TR069DevicePage({ params }: PageProps) {
           </div>
         </div>
 
-        {/* Main Side-by-Side Layout: Dedicated Device Management Sidebar + Active Tab Workspace */}
-        <div className="flex flex-col lg:flex-row gap-6 items-start">
-          {/* Dedicated Device Management Sidebar */}
-          <div className="hidden lg:block w-72 xl:w-80 flex-shrink-0 space-y-4">
-            <div className="rounded-2xl border bg-card/70 backdrop-blur-md p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border-slate-100/90 dark:border-slate-800/90 space-y-3">
-              <div className="flex items-center gap-3 border-b pb-3 border-border/80">
-                <div className="p-2 bg-indigo-500/10 rounded-xl border border-indigo-500/20">
-                  <SlidersHorizontal className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                </div>
-                <div>
-                  <span className="text-xs font-extrabold block tracking-wider uppercase text-slate-800 dark:text-slate-200">Device Menu</span>
-                  <span className="text-[10px] text-muted-foreground font-semibold">TR-069 Configuration &amp; Control</span>
-                </div>
-              </div>
-
-              {/* Vertical Navigation Items */}
-              <nav className="space-y-1 py-1">
-                {tabs.map((tab) => {
-                  const Icon = tab.icon
-                  const isActive = activeTab === tab.key
-                  return (
-                    <button
-                      key={tab.key}
-                      onClick={() => setActiveTab(tab.key)}
-                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200 group ${
-                        isActive
-                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/20 font-bold"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Icon className={`h-4 w-4 flex-shrink-0 ${isActive ? "text-white" : "text-slate-400 group-hover:text-indigo-500"}`} />
-                        <span className="truncate">{tab.label}</span>
-                      </div>
-                      <ChevronRight className={`h-3.5 w-3.5 opacity-60 transition-transform ${isActive ? "translate-x-0.5 text-white" : "group-hover:translate-x-0.5"}`} />
-                    </button>
-                  )
-                })}
-              </nav>
-            </div>
-          </div>
-
-          {/* Active Tab Workspace */}
-          <div className="flex-1 min-w-0 w-full space-y-6">
-            {activeTab === "overview" && <TR069DeviceDetails deviceId={id} deviceInfo={deviceInfo} />}
-            {activeTab === "wan" && <TR069DeviceWanConnections deviceId={id} />}
-            {activeTab === "wifi" && <TR069DeviceWifi deviceId={id} />}
-            {activeTab === "wifi-map" && <WifiClientTopology deviceId={id} />}
-            {activeTab === "lan" && <TR069DeviceLanInfo deviceId={id} />}
-            {activeTab === "connected" && <TR069DeviceNeighbors deviceId={id} />}
-            {activeTab === "firmware" && <TR069DeviceFirmware deviceId={id} />}
-            {activeTab === "operations" && <TR069DeviceDetails deviceId={id} deviceInfo={deviceInfo} />}
-            {activeTab === "diagnostics" && <TR069DeviceDiagnostics deviceId={id} />}
-            {activeTab === "parameters" && <TR069DeviceParameters deviceId={id} />}
-            {activeTab === "config" && <TR069DeviceDetails deviceId={id} deviceInfo={deviceInfo} />}
-          </div>
+        {/* Full-Width Active Tab Workspace */}
+        <div className="w-full min-w-0 space-y-6">
+          {activeTab === "overview" && <TR069DeviceDetails deviceId={id} deviceInfo={deviceInfo} />}
+          {activeTab === "wan" && <TR069DeviceWanConnections deviceId={id} />}
+          {activeTab === "wifi" && <TR069DeviceWifi deviceId={id} />}
+          {activeTab === "wifi-map" && <WifiClientTopology deviceId={id} />}
+          {activeTab === "lan" && <TR069DeviceLanInfo deviceId={id} />}
+          {activeTab === "connected" && <TR069DeviceNeighbors deviceId={id} />}
+          {activeTab === "firmware" && <TR069DeviceFirmware deviceId={id} />}
+          {activeTab === "operations" && <TR069DeviceDetails deviceId={id} deviceInfo={deviceInfo} />}
+          {activeTab === "diagnostics" && <TR069DeviceDiagnostics deviceId={id} />}
+          {activeTab === "parameters" && <TR069DeviceParameters deviceId={id} />}
+          {activeTab === "config" && <TR069DeviceDetails deviceId={id} deviceInfo={deviceInfo} />}
         </div>
       </div>
     </DashboardLayout>

@@ -1,0 +1,480 @@
+/* ============================================================================
+   GLOBAL TABLE, CHECKBOX & WIDGET POLISH (APPLIES ACROSS ALL PAGES)
+   ============================================================================ */
+#main-content table {
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  width: 100%;
+}
+#main-content thead {
+  background: hsl(var(--muted) / 0.78) !important;
+}
+#main-content th {
+  height: 40px !important;
+  color: hsl(var(--muted-foreground)) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  border-bottom: 1px solid hsl(var(--border)) !important;
+}
+#main-content tbody tr {
+  background: hsl(var(--card)) !important;
+  transition: background-color 140ms ease !important;
+}
+#main-content tbody tr:nth-child(even) {
+  background: hsl(var(--muted) / 0.28) !important;
+}
+#main-content tbody tr:hover {
+  background: hsl(var(--primary) / 0.06) !important;
+}
+#main-content tbody td {
+  border-bottom: 1px solid hsl(var(--border) / 0.78) !important;
+}
+#main-content tbody tr:last-child td {
+  border-bottom: none !important;
+}
+#main-content [role="checkbox"] {
+  border-color: hsl(var(--border-strong)) !important;
+  background-color: hsl(var(--card)) !important;
+}
+#main-content [role="checkbox"][data-state="checked"] {
+  border-color: hsl(var(--primary)) !important;
+  background-color: hsl(var(--primary)) !important;
+}
+
+/* ============================================================================
+   KASHTRIX 10 FULL-UI DESIGN SYSTEM ARCHITECTURES
+   Transforms cards, buttons, inputs, tabs, badges, tables, sidebar, navbar,
+   page canvas, shadows, borders, radius, and typography across the entire app.
+   ============================================================================ */
+
+/* ==================== 1. MATERIALIZE (MATERIAL DESIGN) ==================== */
+html[data-ui-style="materialize"] body {
+  font-family: "Roboto", "Inter", sans-serif !important;
+}
+html[data-ui-style="materialize"] [data-ui="card"],
+html[data-ui-style="materialize"] .card,
+html[data-ui-style="materialize"] .card-container {
+  border-radius: 4px !important;
+  border: none !important;
+  box-shadow: 0 2px 5px 0 rgba(0, 0, 0, 0.14), 0 1px 10px 0 rgba(0, 0, 0, 0.08), 0 2px 4px -1px rgba(0, 0, 0, 0.16) !important;
+}
+html[data-ui-style="materialize"] [data-ui="card"]:hover,
+html[data-ui-style="materialize"] .card:hover {
+  box-shadow: 0 6px 14px 0 rgba(0, 0, 0, 0.18), 0 2px 18px 0 rgba(0, 0, 0, 0.1) !important;
+}
+html[data-ui-style="materialize"] [data-ui="button"],
+html[data-ui-style="materialize"] button[type="submit"] {
+  border-radius: 4px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  font-weight: 500 !important;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22) !important;
+}
+html[data-ui-style="materialize"] [data-ui="input"],
+html[data-ui-style="materialize"] textarea,
+html[data-ui-style="materialize"] select {
+  border: none !important;
+  border-bottom: 2px solid hsl(var(--border-strong)) !important;
+  border-radius: 4px 4px 0 0 !important;
+  background: color-mix(in srgb, hsl(var(--muted)) 55%, hsl(var(--card))) !important;
+  box-shadow: none !important;
+}
+html[data-ui-style="materialize"] [data-ui="input"]:focus,
+html[data-ui-style="materialize"] textarea:focus {
+  border-bottom-color: hsl(var(--primary)) !important;
+  box-shadow: 0 1px 0 0 hsl(var(--primary)) !important;
+}
+html[data-ui-style="materialize"] [data-ui="tabs-list"],
+html[data-ui-style="materialize"] [role="tablist"] {
+  background: transparent !important;
+  border-bottom: 1px solid hsl(var(--border)) !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+html[data-ui-style="materialize"] [data-ui="tabs-trigger"],
+html[data-ui-style="materialize"] [role="tab"] {
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  font-weight: 600 !important;
+  border-radius: 0 !important;
+}
+html[data-ui-style="materialize"] [role="tab"][data-state="active"] {
+  border-bottom: 3px solid hsl(var(--primary)) !important;
+  color: hsl(var(--primary)) !important;
+  background: color-mix(in srgb, hsl(var(--primary)) 6%, transparent) !important;
+}
+html[data-ui-style="materialize"] .glass-navbar {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14) !important;
+  border-bottom: none !important;
+}
+html[data-ui-style="materialize"] .kashtrix-sidebar {
+  border-right: none !important;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1) !important;
+}
+html[data-ui-style="materialize"] .kashtrix-sidebar [aria-current="page"] {
+  border-radius: 0 9999px 9999px 0 !important;
+  margin-right: 10px !important;
+}
+html[data-ui-style="materialize"] [data-ui="badge"] {
+  border-radius: 4px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+}
+
+/* ==================== 2. LIQUID GLASS (APPLE macOS / iOS) ==================== */
+html[data-ui-style="liquid-glass"] body,
+html[data-ui-style="liquid-glass"] .app-page-frame,
+html[data-ui-style="liquid-glass"] .page-background {
+  background:
+    radial-gradient(at 10% 10%, rgba(129, 140, 248, 0.24) 0px, transparent 50%),
+    radial-gradient(at 88% 15%, rgba(56, 189, 248, 0.22) 0px, transparent 48%),
+    radial-gradient(at 50% 90%, rgba(232, 121, 249, 0.18) 0px, transparent 55%),
+    hsl(var(--background)) !important;
+  background-attachment: fixed !important;
+}
+html.dark[data-ui-style="liquid-glass"] body,
+html.dark[data-ui-style="liquid-glass"] .app-page-frame,
+html.dark[data-ui-style="liquid-glass"] .page-background {
+  background:
+    radial-gradient(at 10% 10%, rgba(99, 102, 241, 0.28) 0px, transparent 50%),
+    radial-gradient(at 88% 15%, rgba(14, 165, 233, 0.22) 0px, transparent 50%),
+    radial-gradient(at 50% 90%, rgba(192, 38, 211, 0.18) 0px, transparent 55%),
+    #090d1f !important;
+  background-attachment: fixed !important;
+}
+html[data-ui-style="liquid-glass"] [data-ui="card"],
+html[data-ui-style="liquid-glass"] .card,
+html[data-ui-style="liquid-glass"] .card-container {
+  background: color-mix(in srgb, hsl(var(--card)) 62%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  box-shadow: 0 12px 36px rgba(31, 38, 135, 0.12), inset 0 1px 1px rgba(255, 255, 255, 0.85) !important;
+  border-radius: 1.35rem !important;
+}
+html.dark[data-ui-style="liquid-glass"] [data-ui="card"],
+html.dark[data-ui-style="liquid-glass"] .card,
+html.dark[data-ui-style="liquid-glass"] .card-container {
+  background: rgba(17, 24, 54, 0.62) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+html[data-ui-style="liquid-glass"] [role="dialog"] {
+  background: color-mix(in srgb, hsl(var(--popover)) 94%, transparent) !important;
+  backdrop-filter: blur(28px) saturate(170%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  border-radius: 1.35rem !important;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.25) !important;
+}
+html[data-ui-style="liquid-glass"] .kashtrix-sidebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(235, 241, 255, 0.48) 100%) !important;
+  backdrop-filter: blur(28px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.65) !important;
+  box-shadow: 4px 0 28px rgba(31, 38, 135, 0.1), inset -1px 0 0 rgba(255, 255, 255, 0.6) !important;
+}
+html.dark[data-ui-style="liquid-glass"] .kashtrix-sidebar {
+  background: linear-gradient(180deg, rgba(15, 23, 52, 0.7) 0%, rgba(9, 13, 31, 0.65) 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 4px 0 32px rgba(0, 0, 0, 0.45) !important;
+}
+html[data-ui-style="liquid-glass"] .kashtrix-sidebar a,
+html[data-ui-style="liquid-glass"] .kashtrix-sidebar button {
+  border-radius: 9999px !important;
+}
+html[data-ui-style="liquid-glass"] .kashtrix-sidebar [aria-current="page"] {
+  background: rgba(255, 255, 255, 0.78) !important;
+  box-shadow: 0 2px 10px rgba(31, 38, 135, 0.1) !important;
+}
+html.dark[data-ui-style="liquid-glass"] .kashtrix-sidebar [aria-current="page"] {
+  background: rgba(129, 140, 248, 0.22) !important;
+}
+html[data-ui-style="liquid-glass"] .glass-navbar {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.6) 0%, rgba(238, 242, 255, 0.55) 100%) !important;
+  backdrop-filter: blur(28px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.65) !important;
+}
+html.dark[data-ui-style="liquid-glass"] .glass-navbar {
+  background: rgba(15, 23, 52, 0.68) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+html[data-ui-style="liquid-glass"] [data-ui="button"],
+html[data-ui-style="liquid-glass"] [data-ui="input"],
+html[data-ui-style="liquid-glass"] [role="tablist"],
+html[data-ui-style="liquid-glass"] [role="tab"] {
+  border-radius: 9999px !important;
+}
+html[data-ui-style="liquid-glass"] [data-ui="input"] {
+  background: color-mix(in srgb, hsl(var(--card)) 58%, transparent) !important;
+  backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.6) !important;
+}
+
+/* ==================== 3. NEUMORPHISM (SOFT EMBOSSED UI) ==================== */
+html[data-ui-style="neumorphism"] [data-ui="card"],
+html[data-ui-style="neumorphism"] .card,
+html[data-ui-style="neumorphism"] .card-container {
+  background: hsl(var(--background)) !important;
+  border: none !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 8px 8px 18px rgba(163, 177, 198, 0.62), -8px -8px 18px rgba(255, 255, 255, 0.92) !important;
+}
+html.dark[data-ui-style="neumorphism"] [data-ui="card"],
+html.dark[data-ui-style="neumorphism"] .card,
+html.dark[data-ui-style="neumorphism"] .card-container {
+  box-shadow: 8px 8px 18px rgba(0, 0, 0, 0.62), -6px -6px 14px rgba(255, 255, 255, 0.045) !important;
+}
+html[data-ui-style="neumorphism"] [data-ui="input"],
+html[data-ui-style="neumorphism"] textarea,
+html[data-ui-style="neumorphism"] select {
+  background: hsl(var(--background)) !important;
+  border: none !important;
+  border-radius: 0.875rem !important;
+  box-shadow: inset 4px 4px 8px rgba(163, 177, 198, 0.58), inset -4px -4px 8px rgba(255, 255, 255, 0.9) !important;
+}
+html.dark[data-ui-style="neumorphism"] [data-ui="input"],
+html.dark[data-ui-style="neumorphism"] textarea,
+html.dark[data-ui-style="neumorphism"] select {
+  box-shadow: inset 4px 4px 8px rgba(0, 0, 0, 0.6), inset -3px -3px 7px rgba(255, 255, 255, 0.04) !important;
+}
+html[data-ui-style="neumorphism"] [data-ui="button"] {
+  border: none !important;
+  border-radius: 0.875rem !important;
+  box-shadow: 4px 4px 9px rgba(163, 177, 198, 0.55), -4px -4px 9px rgba(255, 255, 255, 0.88) !important;
+}
+html[data-ui-style="neumorphism"] [data-ui="button"]:active {
+  box-shadow: inset 3px 3px 6px rgba(163, 177, 198, 0.55), inset -3px -3px 6px rgba(255, 255, 255, 0.85) !important;
+}
+html.dark[data-ui-style="neumorphism"] [data-ui="button"] {
+  box-shadow: 4px 4px 9px rgba(0, 0, 0, 0.55), -3px -3px 7px rgba(255, 255, 255, 0.04) !important;
+}
+html[data-ui-style="neumorphism"] .kashtrix-sidebar {
+  background: hsl(var(--background)) !important;
+  border-right: none !important;
+  box-shadow: 6px 0 16px rgba(163, 177, 198, 0.45) !important;
+}
+html[data-ui-style="neumorphism"] .glass-navbar {
+  background: hsl(var(--background)) !important;
+  border-bottom: none !important;
+  box-shadow: 0 4px 12px rgba(163, 177, 198, 0.42) !important;
+}
+html[data-ui-style="neumorphism"] [role="tablist"] {
+  background: hsl(var(--background)) !important;
+  border: none !important;
+  border-radius: 9999px !important;
+  padding: 4px !important;
+  box-shadow: inset 3px 3px 6px rgba(163, 177, 198, 0.5), inset -3px -3px 6px rgba(255, 255, 255, 0.85) !important;
+}
+html[data-ui-style="neumorphism"] [role="tab"][data-state="active"] {
+  border-radius: 9999px !important;
+  background: hsl(var(--background)) !important;
+  box-shadow: 3px 3px 6px rgba(163, 177, 198, 0.5), -3px -3px 6px rgba(255, 255, 255, 0.85) !important;
+}
+
+/* ==================== 4. METRONIC ENTERPRISE ==================== */
+html[data-ui-style="metronic"] body {
+  font-family: "Poppins", "Inter", sans-serif !important;
+}
+html[data-ui-style="metronic"] .kashtrix-sidebar {
+  background: #1e1e2d !important;
+  color: #a2a3b7 !important;
+  border-right: 1px solid #2b2b40 !important;
+}
+html[data-ui-style="metronic"] .kashtrix-sidebar .text-adaptive,
+html[data-ui-style="metronic"] .kashtrix-sidebar .sidebar-category {
+  color: #9899ac !important;
+}
+html[data-ui-style="metronic"] .kashtrix-sidebar [aria-current="page"] {
+  background: #1b1b28 !important;
+  color: #ffffff !important;
+}
+html[data-ui-style="metronic"] [data-ui="card"],
+html[data-ui-style="metronic"] .card,
+html[data-ui-style="metronic"] .card-container {
+  border-radius: 0.625rem !important;
+  border: 1px solid hsl(var(--border)) !important;
+  box-shadow: 0 0 20px 0 rgba(76, 87, 125, 0.04) !important;
+}
+html[data-ui-style="metronic"] [data-ui="input"],
+html[data-ui-style="metronic"] textarea,
+html[data-ui-style="metronic"] select {
+  background: hsl(var(--muted)) !important;
+  border-color: transparent !important;
+  border-radius: 0.475rem !important;
+  box-shadow: none !important;
+}
+html[data-ui-style="metronic"] [data-ui="button"] {
+  border-radius: 0.475rem !important;
+  font-weight: 600 !important;
+}
+html[data-ui-style="metronic"] .glass-navbar {
+  box-shadow: 0 10px 30px 0 rgba(82, 63, 105, 0.05) !important;
+}
+
+/* ==================== 5. ADMINLTE CLASSIC ==================== */
+html[data-ui-style="adminlte"] .kashtrix-sidebar {
+  background: #343a40 !important;
+  color: #c2c7d0 !important;
+  border-right: 1px solid #4b545c !important;
+}
+html[data-ui-style="adminlte"] .kashtrix-sidebar .text-adaptive,
+html[data-ui-style="adminlte"] .kashtrix-sidebar .sidebar-category {
+  color: #c2c7d0 !important;
+}
+html[data-ui-style="adminlte"] .kashtrix-sidebar [aria-current="page"] {
+  background: #007bff !important;
+  color: #ffffff !important;
+  border-radius: 4px !important;
+}
+html[data-ui-style="adminlte"] [data-ui="card"],
+html[data-ui-style="adminlte"] .card,
+html[data-ui-style="adminlte"] .card-container {
+  border-radius: 4px !important;
+  border: 1px solid hsl(var(--border)) !important;
+  border-top: 3px solid hsl(var(--primary)) !important;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.125), 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+}
+html[data-ui-style="adminlte"] [data-ui="button"],
+html[data-ui-style="adminlte"] [data-ui="input"],
+html[data-ui-style="adminlte"] select,
+html[data-ui-style="adminlte"] textarea {
+  border-radius: 4px !important;
+}
+html[data-ui-style="adminlte"] [role="tab"][data-state="active"] {
+  background: hsl(var(--card)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  border-bottom-color: transparent !important;
+  border-radius: 4px 4px 0 0 !important;
+}
+html[data-ui-style="adminlte"] th,
+html[data-ui-style="adminlte"] td {
+  padding-top: 0.45rem !important;
+  padding-bottom: 0.45rem !important;
+}
+
+/* ==================== 6. NEO-BRUTALIST BOLD ==================== */
+html[data-ui-style="neobrutal"] * {
+  border-radius: 0px !important;
+}
+html[data-ui-style="neobrutal"] [data-ui="card"],
+html[data-ui-style="neobrutal"] .card,
+html[data-ui-style="neobrutal"] .card-container,
+html[data-ui-style="neobrutal"] [role="dialog"] {
+  border: 2.5px solid hsl(var(--foreground)) !important;
+  box-shadow: 5px 5px 0px hsl(var(--foreground)) !important;
+}
+html[data-ui-style="neobrutal"] [data-ui="button"] {
+  border: 2px solid hsl(var(--foreground)) !important;
+  box-shadow: 3px 3px 0px hsl(var(--foreground)) !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+}
+html[data-ui-style="neobrutal"] [data-ui="button"]:hover {
+  transform: translate(-1px, -1px) !important;
+  box-shadow: 5px 5px 0px hsl(var(--foreground)) !important;
+}
+html[data-ui-style="neobrutal"] [data-ui="input"],
+html[data-ui-style="neobrutal"] textarea,
+html[data-ui-style="neobrutal"] select {
+  border: 2px solid hsl(var(--foreground)) !important;
+  box-shadow: 2px 2px 0px hsl(var(--foreground)) !important;
+}
+html[data-ui-style="neobrutal"] .kashtrix-sidebar {
+  border-right: 3px solid hsl(var(--foreground)) !important;
+}
+html[data-ui-style="neobrutal"] .glass-navbar {
+  border-bottom: 3px solid hsl(var(--foreground)) !important;
+}
+
+/* ==================== 7. CYBERPUNK / NOC HUD ==================== */
+html[data-ui-style="cyber"] body,
+html[data-ui-style="cyber"] .app-page-frame,
+html[data-ui-style="cyber"] .page-background {
+  background:
+    linear-gradient(rgba(6, 182, 212, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(6, 182, 212, 0.05) 1px, transparent 1px),
+    hsl(var(--background)) !important;
+  background-size: 28px 28px !important;
+  font-family: "JetBrains Mono", monospace !important;
+}
+html[data-ui-style="cyber"] [data-ui="card"],
+html[data-ui-style="cyber"] .card,
+html[data-ui-style="cyber"] .card-container,
+html[data-ui-style="cyber"] [role="dialog"] {
+  border-radius: 2px !important;
+  border: 1px solid color-mix(in srgb, hsl(var(--primary)) 65%, transparent) !important;
+  box-shadow: 0 0 18px color-mix(in srgb, hsl(var(--primary)) 22%, transparent), inset 0 0 10px color-mix(in srgb, hsl(var(--primary)) 6%, transparent) !important;
+}
+html[data-ui-style="cyber"] [data-ui="button"] {
+  border-radius: 2px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.08em !important;
+  box-shadow: 0 0 12px color-mix(in srgb, hsl(var(--primary)) 30%, transparent) !important;
+}
+html[data-ui-style="cyber"] [data-ui="input"],
+html[data-ui-style="cyber"] textarea {
+  border-radius: 2px !important;
+  border: 1px solid color-mix(in srgb, hsl(var(--primary)) 45%, hsl(var(--border))) !important;
+}
+html[data-ui-style="cyber"] th,
+html[data-ui-style="cyber"] td {
+  padding-top: 0.4rem !important;
+  padding-bottom: 0.4rem !important;
+  font-size: 12px !important;
+}
+
+/* ==================== 8. EDITORIAL LUXURY SERIF ==================== */
+html[data-ui-style="editorial"] h1,
+html[data-ui-style="editorial"] h2,
+html[data-ui-style="editorial"] h3,
+html[data-ui-style="editorial"] .font-heading {
+  font-family: "Playfair Display", Georgia, serif !important;
+  letter-spacing: -0.01em !important;
+}
+html[data-ui-style="editorial"] [data-ui="card"],
+html[data-ui-style="editorial"] .card,
+html[data-ui-style="editorial"] .card-container {
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  border: 1px solid hsl(var(--border)) !important;
+  border-top: 2px solid hsl(var(--primary)) !important;
+}
+html[data-ui-style="editorial"] [data-ui="button"] {
+  border-radius: 2px !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  font-size: 11px !important;
+}
+html[data-ui-style="editorial"] [data-ui="input"] {
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}
+
+/* ==================== 9. SUNSET CORAL PILL STUDIO ==================== */
+html[data-ui-style="rounded-pill"] [data-ui="card"],
+html[data-ui-style="rounded-pill"] .card,
+html[data-ui-style="rounded-pill"] .card-container,
+html[data-ui-style="rounded-pill"] [role="dialog"] {
+  border-radius: 1.75rem !important;
+  box-shadow: 0 12px 32px color-mix(in srgb, hsl(var(--primary)) 10%, transparent) !important;
+}
+html[data-ui-style="rounded-pill"] [data-ui="button"],
+html[data-ui-style="rounded-pill"] [data-ui="input"],
+html[data-ui-style="rounded-pill"] [data-ui="badge"],
+html[data-ui-style="rounded-pill"] [role="tablist"],
+html[data-ui-style="rounded-pill"] [role="tab"],
+html[data-ui-style="rounded-pill"] .kashtrix-sidebar a,
+html[data-ui-style="rounded-pill"] .kashtrix-sidebar button {
+  border-radius: 9999px !important;
+}
+
+/* ==================== 10. KASHTRIX DEFAULT SOFT PLUM ==================== */
+html[data-ui-style="soft"] [data-ui="card"],
+html[data-ui-style="soft"] .card,
+html[data-ui-style="soft"] .card-container {
+  border-radius: 1rem !important;
+  box-shadow: 0 8px 28px color-mix(in srgb, hsl(var(--primary)) 7%, transparent) !important;
+}

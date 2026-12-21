@@ -63,13 +63,13 @@ const SYNC_SERVICES: SyncService[] = [
     successMessage: "TR-069 ACS devices synced successfully!"
   },
   {
-    id: "yeastar-voip",
-    name: "Yeastar VoIP PBX",
-    description: "Synchronize voice extensions, call details, and logs from the Yeastar PBX server.",
+    id: "voip-pbx",
+    name: "VoIP / PBX Service",
+    description: "Synchronize voice extensions, active calls, and logs from the active enabled VoIP PBX server.",
     icon: Phone,
-    endpoint: "/yeaster/sync/all",
+    endpoint: "/voip/sync/all",
     method: "POST",
-    successMessage: "Yeastar PBX data synced successfully!"
+    successMessage: "VoIP PBX data synced successfully!"
   }
 ]
 

@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=DM+Sans:wght@400;500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&family=Sora:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
 @import "leaflet/dist/leaflet.css";
 @tailwind base;
 @tailwind components;
@@ -113,8 +113,10 @@
   .card, .card-container, .glass-card, .glass { border: 1px solid hsl(var(--border)); background: hsl(var(--card)); color: hsl(var(--card-foreground)); border-radius: 16px; box-shadow: 0 1px 2px rgba(24,12,36,.04), 0 10px 30px rgba(74,27,122,.055); }
   .card:hover, .card-container:hover, .glass-card:hover { border-color: #cfc2dc; box-shadow: 0 2px 4px rgba(24,12,36,.04), 0 16px 38px rgba(74,27,122,.09); }
   /* Existing pages may still attach legacy gradient utilities to Card. Keep
-     every application card on the standard Kashtrix surface. */
-  .card[class*="bg-gradient"], .card[class*="from-"], .dashboard-card[class*="bg-gradient"] { background: hsl(var(--card)) !important; background-image: none !important; }
+     every application card on the standard Kashtrix surface with readable foreground text. */
+  .card[class*="bg-gradient"], .card[class*="from-"], .dashboard-card[class*="bg-gradient"] { background: hsl(var(--card)) !important; background-image: none !important; color: hsl(var(--card-foreground)) !important; }
+  .card[class*="bg-gradient"] > .text-white, .card[class*="from-"] > .text-white, .dashboard-card[class*="bg-gradient"] > .text-white { color: hsl(var(--card-foreground)) !important; }
+  .card[class*="bg-gradient"] > [class*="text-white/"], .card[class*="from-"] > [class*="text-white/"], .dashboard-card[class*="bg-gradient"] > [class*="text-white/"] { color: hsl(var(--muted-foreground)) !important; }
   .card > [class*="absolute"][class*="bg-gradient"] { display: none; }
   .glass, .glass-card { backdrop-filter: none; }
   .glass-navbar { background: color-mix(in srgb, hsl(var(--card)) 96%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid hsl(var(--border)); box-shadow: var(--shadow-sm); }
@@ -170,9 +172,10 @@
 @keyframes chat-vibrate { 0%,90%,100% { transform: rotate(0); } 92% { transform: rotate(-7deg) scale(1.04); } 94% { transform: rotate(7deg) scale(1.04); } 96% { transform: rotate(-5deg); } 98% { transform: rotate(5deg); } }
 .animate-chat-vibrate { animation: chat-vibrate 2.8s ease-in-out infinite; }
 
-/* Eliminate legacy decorative gradients from page chrome and cards. */
-#main-content :where([class*="bg-gradient"], [class*="gradient-to-"]) { background-image: none !important; }
-#main-content [style*="gradient"] { background: hsl(var(--card)) !important; background-image: none !important; }
+/* Keep card surfaces clean; allow buttons, badges, avatars, and modals to render gradients with readable contrast. */
+#main-content .card:where([class*="bg-gradient"], [class*="gradient-to-"]) { background-image: none !important; }
+#main-content [style*="gradient"] { background: hsl(var(--card)) !important; background-image: none !important; color: hsl(var(--card-foreground)) !important; }
+#main-content [style*="gradient"] .text-white { color: hsl(var(--card-foreground)) !important; }
 #main-content :where(.card, [class*="Card"], [class*="card"])::before,
 #main-content :where(.card, [class*="Card"], [class*="card"])::after { background-image: none !important; box-shadow: none !important; }
 
@@ -192,8 +195,6 @@
 .dark :where(.text-blue-500,.text-blue-600,.text-green-500,.text-green-600,.text-emerald-500,.text-indigo-500,.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
 :where(.from-blue-500,.from-green-500,.from-emerald-500,.from-indigo-500,.from-violet-500,.from-purple-500) { --tw-gradient-from: hsl(var(--primary)) var(--tw-gradient-from-position) !important; --tw-gradient-to: hsl(var(--primary) / 0) var(--tw-gradient-to-position) !important; }
 :where(.to-blue-500,.to-green-500,.to-emerald-500,.to-indigo-500,.to-violet-500,.to-purple-500) { --tw-gradient-to: hsl(var(--accent)) var(--tw-gradient-to-position) !important; }
-:where(.bg-gradient-to-r,.bg-gradient-to-l,.bg-gradient-to-t,.bg-gradient-to-b,.bg-gradient-to-tr,.bg-gradient-to-tl,.bg-gradient-to-br,.bg-gradient-to-bl) { background-image: none !important; background-color: hsl(var(--card)) !important; }
-:where([style*="linear-gradient"],[style*="radial-gradient"]) { background-image: none !important; }
 :where(.bg-clip-text,.text-transparent) { background-image: none !important; color: hsl(var(--primary)) !important; }
 :where(.bg-blue-50,.bg-cyan-50,.bg-indigo-50,.bg-violet-50,.bg-purple-50,.bg-pink-50) { background-color: hsl(var(--secondary)) !important; }
 .dark :where(.dark\:bg-blue-900\/20,.dark\:bg-cyan-900\/20,.dark\:bg-indigo-900\/20,.dark\:bg-violet-900\/20,.dark\:bg-purple-900\/20,.dark\:bg-pink-900\/20) { background-color: hsl(var(--secondary)) !important; }
@@ -307,7 +308,7 @@
   .card, .card-container, .glass-card, .glass {
     border-radius: 10px !important;
     border-color: hsl(var(--border)) !important;
-    background: hsl(var(--card)) !important;
+    background: hsl(var(--card));
     box-shadow: 0 2px 5px rgb(31 20 43 / .05), 0 14px 34px rgb(31 20 43 / .075) !important;
     transition: transform 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out, background-color 180ms ease-out;
   }
@@ -358,7 +359,7 @@
 }
 #main-content :where([class*="border-slate-"], [class*="border-gray-"]) { border-color: hsl(var(--border)) !important; }
 #main-content :where(.rounded-xl, .rounded-2xl, .rounded-3xl) { border-radius: 10px; }
-#main-content :where(.shadow, .shadow-sm, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl) { box-shadow: none !important; }
+/* Shadows preserved for crisp widget & card depth */
 #main-content :where(.bg-blue-500,.bg-blue-600,.bg-green-500,.bg-green-600,.bg-emerald-500,.bg-indigo-500,.bg-violet-500,.bg-purple-500) { background-color: hsl(var(--primary)) !important; }
 #main-content :where(.text-blue-500,.text-blue-600,.text-indigo-500,.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
 #main-content :where(.text-green-500,.text-green-600,.text-emerald-500) { color: var(--status-success) !important; }
@@ -369,8 +370,8 @@
 #main-content tbody tr { min-height: 54px; background: hsl(var(--card)); transition: background-color 120ms ease; }
 #main-content tbody tr:hover { background: hsl(var(--muted)); transform: none; box-shadow: none; }
 #main-content td { border-bottom-color: hsl(var(--border)); }
-.dark .oss-dashboard .card { background: hsl(var(--card)) !important; }
-html:not(.dark) .oss-dashboard .card { background: hsl(var(--card)) !important; }
+.dark .oss-dashboard .card { background: hsl(var(--card)); }
+html:not(.dark) .oss-dashboard .card { background: hsl(var(--card)); }
 .oss-dashboard .card:hover { border-color: hsl(var(--border-strong)) !important; }
 .oss-dashboard :where(.font-data, [class*="font-data"]) { font-variant-numeric: tabular-nums; }
 

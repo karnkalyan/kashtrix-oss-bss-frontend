@@ -3,7 +3,7 @@
 import {useEffect,useMemo,useState} from "react"
 import Link from "next/link"
 import {useRouter} from "next/navigation"
-import {Activity,ArrowRight,Bot,CheckCircle2,Clock3,Coins,Edit3,MessagesSquare,MoreHorizontal,Plus,Save,Search,Settings2,ShieldCheck} from "lucide-react"
+import {Activity,AlertCircle,ArrowRight,Bot,CheckCircle2,Clock3,Coins,Edit3,Layers,MessagesSquare,MoreHorizontal,Play,Plus,Save,Search,Settings2,ShieldCheck,Terminal,Trash2} from "lucide-react"
 import {DashboardLayout} from "@/components/layout/dashboard-layout"
 import {PageHeader} from "@/components/ui/page-header"
 import {Card,CardContent,CardHeader,CardTitle} from "@/components/ui/card"
@@ -12,6 +12,8 @@ import {Input} from "@/components/ui/input"
 import {Textarea} from "@/components/ui/textarea"
 import {Label} from "@/components/ui/label"
 import {Badge} from "@/components/ui/badge"
+import {Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle} from "@/components/ui/dialog"
+import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from "@/components/ui/select"
 import {Table,TableBody,TableCell,TableHead,TableHeader,TableRow} from "@/components/ui/table"
 import {OrchestrationConsole} from "@/components/ui/orchestration-console"
 import {AgentAvatar} from "./agent-avatar"
@@ -96,12 +98,318 @@ function progressFor(task:any){
   if(task.status==="IN_PROGRESS")return 6
   return 2
 }
-function TaskList({tasks,reload}:{tasks:any[];reload:()=>void}){
-  const [expanded,setExpanded]=useState<number|null>(null)
-  return <div className="space-y-4">{tasks.map(task=>{const progress=progressFor(task);const missingStoredSecret=/shared secret was not available|secure ai task storage/i.test(String(task.error||task.output?.summary||""));return <Card key={task.id}><CardContent className="p-5"><div className="flex flex-wrap items-start gap-3"><div className="flex size-10 items-center justify-center rounded-xl bg-secondary text-primary"><Bot className="size-5"/></div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{task.title}</h3><Badge variant={task.status==="COMPLETED"?"default":"outline"}>{task.status.replace(/_/g," ")}</Badge><Badge variant="secondary">{task.priority}</Badge></div><p className="mt-1 text-sm text-muted-foreground">{task.agent?.name||"Assigned AI agent"} · {task.taskType.replace(/_/g," ")}</p></div><Button variant="outline" size="sm" onClick={()=>setExpanded(expanded===task.id?null:task.id)}>{expanded===task.id?"Hide details":"View process"}</Button></div>
-    <div className="mt-5 grid grid-cols-4 gap-2 lg:grid-cols-8">{taskSteps.map((step,index)=><div key={step} className={"rounded-lg border px-2 py-2 text-center text-[10px] font-medium "+(index<progress?"border-primary/25 bg-primary/10 text-primary":"bg-muted/35 text-muted-foreground")}><span className="mx-auto mb-1 flex size-5 items-center justify-center rounded-full border">{index<progress?<CheckCircle2 className="size-3"/>:index+1}</span>{step}</div>)}</div>
-    {expanded===task.id&&<div className="mt-4 grid gap-4 rounded-xl border bg-muted/25 p-4 lg:grid-cols-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Requested work</p><p className="mt-2 whitespace-pre-wrap text-sm">{task.description||"No description provided."}</p><dl className="mt-4 grid grid-cols-2 gap-2 text-xs"><div><dt className="text-muted-foreground">Created</dt><dd>{new Date(task.createdAt).toLocaleString()}</dd></div><div><dt className="text-muted-foreground">Started</dt><dd>{task.startedAt?new Date(task.startedAt).toLocaleString():task.status==="WAITING_APPROVAL"?"Waiting for approval":"Worker will start shortly"}</dd></div><div><dt className="text-muted-foreground">Approval</dt><dd>{task.approval?.status||"Not required"}</dd></div><div><dt className="text-muted-foreground">Executor</dt><dd>{task.action?.actionType||task.output?.provider||"Agent runtime"}</dd></div></dl>{task.logs?.length>0&&<div className="mt-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Process log</p><div className="mt-2 space-y-2">{task.logs.map((log:any)=><div key={log.id} className="flex gap-2 rounded-lg border bg-card p-2.5 text-xs"><span className="mt-1 size-2 shrink-0 rounded-full bg-primary"/><div><p className="font-medium">{String(log.metadata?.stage||log.eventType).replace(/^TASK_STAGE_/,"").replace(/_/g," ")}</p><p className="mt-0.5 text-muted-foreground">{log.description}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</p></div></div>)}</div></div>}</div><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Outcome and next step</p><p className="mt-2 whitespace-pre-wrap text-sm">{task.error||task.output?.summary||(task.status==="PENDING"?"The task is queued and the worker checks for approved work every five seconds.":task.status==="WAITING_APPROVAL"?"Please approve this network change. It will start automatically after approval.":"The assigned specialist is working on this now.")}</p>{task.status==="BLOCKED"&&<p className="mt-3 rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">{missingStoredSecret?"This task cannot be retried because the original secret was never stored. Start a new AI chat request and provide the secret again; it will now be encrypted.":"The task stopped safely and the reason is shown above. Correct that item, then choose Retry / start."}</p>}<div className="mt-4 flex flex-wrap gap-2">{missingStoredSecret&&<Button asChild size="sm"><Link href="/ai-agents/chat">Start a new request</Link></Button>}{!missingStoredSecret&&["BLOCKED","FAILED"].includes(task.status)&&<Button size="sm" variant="outline" onClick={async()=>{try{await AiAgentsAPI.updateTask(task.id,{status:"IN_PROGRESS"});toast.success("Thanks — the task is queued to start again.");reload()}catch(error:any){toast.error(error.message||"I couldn't restart the task yet.")}}}>Retry / start</Button>}</div></div></div>}
-  </CardContent></Card>})}</div>
+function statusBadgeClass(status:string){
+  const s=String(status||"").toUpperCase()
+  if(s==="COMPLETED"||s==="VERIFIED")return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+  if(s==="IN_PROGRESS")return "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300"
+  if(s==="PENDING"||s==="WAITING_APPROVAL")return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+  if(s==="WARNING"||s==="PARTIAL")return "border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300"
+  if(s==="FAILED"||s==="BLOCKED"||s==="CANCELLED")return "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
+  return ""
+}
+
+type QueueDraft={agentId:string;title:string;description:string;priority:string;createTicket:boolean}
+const emptyQueueDraft=():QueueDraft=>({agentId:"auto",title:"",description:"",priority:"HIGH",createTicket:false})
+
+function TaskList({tasks,agents,reload}:{tasks:any[];agents:Agent[];reload:()=>void}){
+  const [expanded,setExpanded]=useState<number|null>(tasks[0]?.id??null)
+  const [statusFilter,setStatusFilter]=useState<string>("ALL")
+  const [agentFilter,setAgentFilter]=useState<string>("ALL")
+  const [queueOpen,setQueueOpen]=useState(false)
+  const [drafts,setDrafts]=useState<QueueDraft[]>([emptyQueueDraft()])
+  const [autoApprove,setAutoApprove]=useState(true)
+  const [submitting,setSubmitting]=useState(false)
+  const [busyTaskId,setBusyTaskId]=useState<number|null>(null)
+
+  const activeAgents=useMemo(()=>agents.filter(a=>a.status==="ACTIVE"&&a.slug!=="manager"),[agents])
+  const counts=useMemo(()=>{
+    const c={total:tasks.length,pending:0,running:0,waiting:0,completed:0,failed:0}
+    for(const t of tasks){
+      if(t.status==="PENDING")c.pending++
+      else if(t.status==="IN_PROGRESS")c.running++
+      else if(t.status==="WAITING_APPROVAL")c.waiting++
+      else if(t.status==="COMPLETED")c.completed++
+      else if(t.status==="FAILED"||t.status==="BLOCKED")c.failed++
+    }
+    return c
+  },[tasks])
+
+  const visibleTasks=useMemo(()=>tasks.filter(t=>{
+    if(statusFilter!=="ALL"&&t.status!==statusFilter)return false
+    if(agentFilter!=="ALL"&&String(t.agentId)!==agentFilter)return false
+    return true
+  }),[tasks,statusFilter,agentFilter])
+
+  const addPreset=(preset:QueueDraft)=>{
+    setDrafts(current=>{
+      const hasOnlyEmpty=current.length===1&&!current[0].title.trim()&&!current[0].description.trim()
+      return hasOnlyEmpty?[preset]:[...current,preset]
+    })
+  }
+
+  const findAgentId=(slug:string)=>String(activeAgents.find(a=>a.slug===slug)?.id||"auto")
+
+  const submitQueue=async()=>{
+    const valid=drafts.filter(d=>d.title.trim()||d.description.trim())
+    if(!valid.length)return toast.error("Add at least one task with a title or instruction")
+    setSubmitting(true)
+    try{
+      const payload=valid.map(d=>({
+        agentId:d.agentId==="auto"?undefined:Number(d.agentId),
+        title:(d.title.trim()||d.description.trim()).slice(0,180),
+        description:d.description.trim()||d.title.trim(),
+        priority:d.priority||"HIGH",
+        createTicket:d.createTicket
+      }))
+      const res=await AiAgentsAPI.createBatchTasks(payload,{autoApprove})
+      toast.success(res.message||`Queued ${payload.length} task(s) for AI execution`)
+      setQueueOpen(false)
+      setDrafts([emptyQueueDraft()])
+      await reload()
+      if(res.data?.tasks?.[0]?.id)setExpanded(res.data.tasks[0].id)
+    }catch(error:any){
+      toast.error(error.message||"Unable to queue tasks")
+    }finally{
+      setSubmitting(false)
+    }
+  }
+
+  const approveAndRun=async(task:any)=>{
+    if(!task.approval?.id)return
+    setBusyTaskId(task.id)
+    try{
+      await AiAgentApprovalsAPI.decide(task.approval.id,"approve","Approved from AI Agent Tasks queue")
+      toast.success(`Task #${task.id} approved and queued for immediate execution`)
+      await reload()
+    }catch(error:any){
+      toast.error(error.message||"Failed to approve task")
+    }finally{
+      setBusyTaskId(null)
+    }
+  }
+
+  const rejectTask=async(task:any)=>{
+    if(!task.approval?.id)return
+    setBusyTaskId(task.id)
+    try{
+      await AiAgentApprovalsAPI.decide(task.approval.id,"reject","Rejected from AI Agent Tasks queue")
+      toast.success(`Task #${task.id} rejected`)
+      await reload()
+    }catch(error:any){
+      toast.error(error.message||"Failed to reject task")
+    }finally{
+      setBusyTaskId(null)
+    }
+  }
+
+  return <div className="space-y-5">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      {[
+        ["Total Tasks",counts.total,"ALL"],
+        ["Queued",counts.pending,"PENDING"],
+        ["Running",counts.running,"IN_PROGRESS"],
+        ["Waiting Approval",counts.waiting,"WAITING_APPROVAL"],
+        ["Completed",counts.completed,"COMPLETED"],
+        ["Failed / Blocked",counts.failed,"FAILED"]
+      ].map(([label,val,code]:any)=><button key={label} type="button" onClick={()=>setStatusFilter(statusFilter===code?"ALL":code)} className={"rounded-xl border bg-card p-3.5 text-left transition hover:border-primary/40 "+(statusFilter===code?"border-primary ring-1 ring-primary/30":"")}>
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="mt-1 text-2xl font-semibold">{val}</p>
+      </button>)}
+    </div>
+
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={agentFilter} onValueChange={setAgentFilter}>
+          <SelectTrigger className="h-9 w-[220px]"><SelectValue placeholder="All AI Agents"/></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All AI Agents</SelectItem>
+            {agents.map(a=><SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {statusFilter!=="ALL"&&<Button size="sm" variant="ghost" onClick={()=>setStatusFilter("ALL")}>Clear filter ({statusFilter.replace(/_/g," ")})</Button>}
+      </div>
+      <div className="ml-auto flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" onClick={()=>reload()}><Activity className="size-3.5"/>Refresh queue</Button>
+        <Button size="sm" onClick={()=>setQueueOpen(true)}><Layers className="size-3.5"/>Queue / Assign Tasks</Button>
+      </div>
+    </div>
+
+    {!visibleTasks.length?<Card><CardContent className="flex min-h-48 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground">
+      <p>No agent tasks match this filter yet.</p>
+      <Button size="sm" onClick={()=>setQueueOpen(true)}><Plus className="size-3.5"/>Queue your first AI task</Button>
+    </CardContent></Card>:<div className="space-y-4">{visibleTasks.map(task=>{
+      const progress=progressFor(task)
+      const missingStoredSecret=/shared secret was not available|secure ai task storage/i.test(String(task.error||task.output?.summary||""))
+      const steps:any[]=Array.isArray(task.output?.steps)?task.output.steps:[]
+      const rawOutput=typeof task.output?.rawOutput==="string"?task.output.rawOutput:""
+      const roleLabel=task.output?.role||task.agent?.role||"AI Specialist"
+      const queuePos=task.input?.queuePosition&&task.input?.queueTotal?`Queue #${task.input.queuePosition}/${task.input.queueTotal}`:null
+      return <Card key={task.id} className="overflow-hidden"><CardContent className="p-5">
+        <div className="flex flex-wrap items-start gap-3">
+          <AgentAvatar icon={task.agent?.avatar} active={task.status==="IN_PROGRESS"} className="size-10"/>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs text-muted-foreground">#{task.id}</span>
+              <h3 className="font-semibold">{task.title}</h3>
+              <Badge variant="outline" className={statusBadgeClass(task.status)}>{task.status.replace(/_/g," ")}</Badge>
+              <Badge variant="secondary">{task.priority}</Badge>
+              {queuePos&&<Badge variant="outline" className="border-primary/30 bg-primary/5 text-primary"><Layers className="mr-1 size-3"/>{queuePos}</Badge>}
+              {task.output?.verified===true&&<Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="mr-1 size-3"/>Verified</Badge>}
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">{task.agent?.name||"Assigned AI agent"} · {roleLabel} · {task.taskType.replace(/_/g," ")}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {task.status==="WAITING_APPROVAL"&&task.approval?.id&&<>
+              <Button size="sm" disabled={busyTaskId===task.id} onClick={()=>approveAndRun(task)}><Play className="size-3.5"/>Approve & Run</Button>
+              <Button size="sm" variant="outline" disabled={busyTaskId===task.id} onClick={()=>rejectTask(task)}>Reject</Button>
+            </>}
+            <Button variant="outline" size="sm" onClick={()=>setExpanded(expanded===task.id?null:task.id)}>{expanded===task.id?"Hide output":"View output"}</Button>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-4 gap-2 lg:grid-cols-8">{taskSteps.map((step,index)=><div key={step} className={"rounded-lg border px-2 py-1.5 text-center text-[10px] font-medium "+(index<progress?"border-primary/25 bg-primary/10 text-primary":"bg-muted/35 text-muted-foreground")}><span className="mx-auto mb-1 flex size-4 items-center justify-center rounded-full border">{index<progress?<CheckCircle2 className="size-3"/>:index+1}</span>{step}</div>)}</div>
+
+        {expanded!==task.id&&(task.output?.summary||task.error)&&<div className="mt-3 rounded-lg border bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground line-clamp-2">
+          <span className="font-semibold text-foreground">{roleLabel} Response: </span>{task.error||task.output?.summary}
+        </div>}
+
+        {expanded===task.id&&<div className="mt-4 space-y-4 rounded-xl border bg-muted/20 p-4">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Requested task</p>
+                <p className="mt-1.5 whitespace-pre-wrap text-sm">{task.description||"No description provided."}</p>
+              </div>
+              <dl className="grid grid-cols-2 gap-2 rounded-lg border bg-card p-3 text-xs">
+                <div><dt className="text-muted-foreground">Created</dt><dd className="font-medium">{new Date(task.createdAt).toLocaleString()}</dd></div>
+                <div><dt className="text-muted-foreground">Started</dt><dd className="font-medium">{task.startedAt?new Date(task.startedAt).toLocaleString():task.status==="WAITING_APPROVAL"?"Waiting for approval":"Queued — worker runs every 5s"}</dd></div>
+                <div><dt className="text-muted-foreground">Approval</dt><dd className="font-medium">{task.approval?.status||"Auto-approved"}</dd></div>
+                <div><dt className="text-muted-foreground">Executor</dt><dd className="font-medium">{task.action?.actionType||task.output?.provider||"Agent runtime"}</dd></div>
+              </dl>
+              {task.logs?.length>0&&<div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Process log</p>
+                <div className="mt-2 max-h-56 space-y-2 overflow-y-auto pr-1">{task.logs.map((log:any)=><div key={log.id} className="flex gap-2 rounded-lg border bg-card p-2.5 text-xs"><span className="mt-1 size-2 shrink-0 rounded-full bg-primary"/><div className="min-w-0 flex-1"><p className="font-medium">{String(log.metadata?.stage||log.eventType).replace(/^TASK_STAGE_/,"").replace(/_/g," ")}</p><p className="mt-0.5 text-muted-foreground">{log.description}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</p></div></div>)}</div>
+              </div>}
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{roleLabel} Report & Outcome</p>
+                {task.output?.artifacts?.ticketNumber&&<Badge variant="secondary">Ticket {task.output.artifacts.ticketNumber}</Badge>}
+                {task.output?.artifacts?.deviceId&&<Badge variant="secondary">Device #{task.output.artifacts.deviceId}</Badge>}
+                {task.output?.artifacts?.campaignId&&<Badge variant="secondary">Campaign #{task.output.artifacts.campaignId}</Badge>}
+              </div>
+              <div className="rounded-lg border bg-card p-3.5 text-sm leading-6 whitespace-pre-wrap">
+                {task.error||task.output?.summary||(task.status==="PENDING"?"Queued for execution — the background AI task worker will pick this up within 5 seconds.":task.status==="WAITING_APPROVAL"?"Waiting for staff approval. Click 'Approve & Run' to execute immediately.":"The assigned specialist is currently executing this task...")}
+              </div>
+              {task.status==="BLOCKED"&&<p className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"><AlertCircle className="mr-1.5 inline size-3.5"/>{missingStoredSecret?"This task cannot be retried because the original secret was never stored. Start a new request and provide the credential again; it will now be encrypted.":"The task stopped safely. Review the reason above, then choose Retry / start."}</p>}
+              <div className="flex flex-wrap gap-2">
+                {missingStoredSecret&&<Button asChild size="sm"><Link href="/ai-agents/chat">Start a new request</Link></Button>}
+                {!missingStoredSecret&&["BLOCKED","FAILED","PENDING"].includes(task.status)&&<Button size="sm" variant="outline" onClick={async()=>{try{await AiAgentsAPI.updateTask(task.id,{status:"IN_PROGRESS"});toast.success(`Task #${task.id} queued to run now.`);reload()}catch(error:any){toast.error(error.message||"Unable to restart task.")}}}><Play className="size-3.5"/>{task.status==="PENDING"?"Run now":"Retry / start"}</Button>}
+              </div>
+            </div>
+          </div>
+
+          {steps.length>0&&<div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Execution Steps & Exact Responses ({steps.length})</p>
+            <div className="grid gap-2.5 md:grid-cols-2">
+              {steps.map((s:any,idx:number)=><div key={idx} className="rounded-lg border bg-card p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-foreground">{s.step||idx+1}. {s.title||s.action||"Step"}</p>
+                  <Badge variant="outline" className={"text-[10px] "+statusBadgeClass(s.status)}>{String(s.status||"DONE")}</Badge>
+                </div>
+                {s.command&&<p className="mt-1.5 rounded bg-muted px-2 py-1 font-mono text-[11px] text-foreground break-all">$ {s.command}</p>}
+                {s.response&&<p className="mt-1.5 whitespace-pre-wrap text-muted-foreground">{s.response}</p>}
+              </div>)}
+            </div>
+          </div>}
+
+          {rawOutput&&<div>
+            <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><Terminal className="size-3.5"/>Raw Task Output / Command Transcript</p>
+            <pre className="max-h-72 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-[11px] leading-5 text-slate-100 whitespace-pre-wrap">{rawOutput}</pre>
+          </div>}
+        </div>}
+      </CardContent></Card>
+    })}</div>}
+
+    <Dialog open={queueOpen} onOpenChange={setQueueOpen}>
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Queue Multi-Agent Tasks</DialogTitle>
+          <DialogDescription>Assign one or multiple tasks across different AI agents (NOC, Marketing, Support, Sales, Billing, Inventory). Each agent executes according to its role and logs full step-by-step command responses.</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Quick presets:</span>
+            <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={()=>addPreset({agentId:findAgentId("noc"),title:"Add MikroTik 10.10.100.6 and verify connectivity",description:"Add new mikrotik device 10.10.100.6 username admin password @@kisan@@ and verify RouterOS API / SSH connectivity.",priority:"HIGH",createTicket:false})}>+ NOC: Add MikroTik</Button>
+            <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={()=>addPreset({agentId:findAgentId("noc"),title:"Create VLAN 528 and check BNG to MikroTik connectivity",description:"Create VLAN 528 on mikrotik 10.10.100.6 and check connectivity with Nokia BNG 10.1.6.2 (ping & ARP).",priority:"HIGH",createTicket:false})}>+ NOC: VLAN & BNG Check</Button>
+            <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={()=>addPreset({agentId:findAgentId("marketing"),title:"Launch renewal & upgrade SMS campaign",description:"Create a targeted marketing campaign for expiring and inactive fiber customers with 200 Mbps monsoon upgrade offer.",priority:"MEDIUM",createTicket:false})}>+ Marketing Campaign</Button>
+            <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={()=>addPreset({agentId:findAgentId("support"),title:"Open customer connectivity support ticket",description:"Create a high-priority support ticket for fiber LOS / slow speed investigation and assign for NOC follow-up.",priority:"HIGH",createTicket:true})}>+ Support Ticket</Button>
+          </div>
+
+          <div className="space-y-3">
+            {drafts.map((draft,idx)=><div key={idx} className="space-y-3 rounded-xl border bg-muted/25 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-primary">Queue Item #{idx+1}</span>
+                {drafts.length>1&&<Button type="button" size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-destructive" onClick={()=>setDrafts(rows=>rows.filter((_,i)=>i!==idx))}><Trash2 className="size-3.5"/></Button>}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label className="text-xs">Assigned AI Agent</Label>
+                  <Select value={draft.agentId} onValueChange={val=>setDrafts(rows=>rows.map((r,i)=>i===idx?{...r,agentId:val}:r))}>
+                    <SelectTrigger className="h-9"><SelectValue/></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto">Auto-route by task role (Manager AI)</SelectItem>
+                      {activeAgents.map(a=><SelectItem key={a.id} value={String(a.id)}>{a.name} · {a.department}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Priority</Label>
+                  <Select value={draft.priority} onValueChange={val=>setDrafts(rows=>rows.map((r,i)=>i===idx?{...r,priority:val}:r))}>
+                    <SelectTrigger className="h-9"><SelectValue/></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="LOW">Low</SelectItem>
+                      <SelectItem value="MEDIUM">Medium</SelectItem>
+                      <SelectItem value="HIGH">High</SelectItem>
+                      <SelectItem value="CRITICAL">Critical</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Task title</Label>
+                <Input value={draft.title} onChange={e=>setDrafts(rows=>rows.map((r,i)=>i===idx?{...r,title:e.target.value}:r))} placeholder="e.g., Add MikroTik 10.10.100.6 and verify live connectivity"/>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Detailed instructions (IP, VLAN ID, credentials, campaign brief, etc.)</Label>
+                <Textarea className="min-h-20" value={draft.description} onChange={e=>setDrafts(rows=>rows.map((r,i)=>i===idx?{...r,description:e.target.value}:r))} placeholder="e.g., Add new mikrotik 10.10.100.6 username admin password @@kisan@@ and verify connectivity..."/>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input type="checkbox" checked={draft.createTicket} onChange={e=>setDrafts(rows=>rows.map((r,i)=>i===idx?{...r,createTicket:e.target.checked}:r))}/>
+                Also create a linked Support Ticket for this task
+              </label>
+            </div>)}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button type="button" variant="outline" size="sm" onClick={()=>setDrafts(rows=>[...rows,emptyQueueDraft()])}><Plus className="size-3.5"/>Add another task to queue</Button>
+            <label className="flex items-center gap-2 text-xs font-medium">
+              <input type="checkbox" checked={autoApprove} onChange={e=>setAutoApprove(e.target.checked)}/>
+              Auto-approve & execute queued tasks immediately
+            </label>
+          </div>
+          <p className="rounded-lg bg-muted p-2.5 text-[11px] text-muted-foreground"><ShieldCheck className="mr-1 inline size-3.5 text-primary"/>Device credentials supplied in tasks are encrypted into secure vault storage before execution and stripped from plain-text logs.</p>
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={()=>setQueueOpen(false)}>Cancel</Button>
+          <Button type="button" loading={submitting} onClick={submitQueue}><Play className="size-3.5"/>Queue & Run ({drafts.filter(d=>d.title.trim()||d.description.trim()).length}) Task(s)</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </div>
 }
 
 function AgentAnalytics({analytics,agents}:{analytics:any;agents:Agent[]}){
@@ -128,7 +436,7 @@ function AgentSettings({agents}:{agents:Agent[]}){
 function RealOperational({view,data,agents,reload}:{view:string;data:any;agents:Agent[];reload:()=>void}){
   if(view==="analytics")return <AgentAnalytics analytics={data||{}} agents={agents}/>
   if(view==="settings")return <AgentSettings agents={agents}/>
-  if(view==="tasks")return data.length?<TaskList tasks={data} reload={reload}/>:<Card><CardContent className="flex min-h-48 items-center justify-center text-sm text-muted-foreground">No persisted agent tasks.</CardContent></Card>
+  if(view==="tasks")return <TaskList tasks={Array.isArray(data)?data:[]} agents={agents} reload={reload}/>
   if(view==="tools"||view==="permissions"){const rows=agents.flatMap(a=>(view==="tools"?a.tools:a.permissions||[]).map((x:any)=>({agent:a,...x})));return <Table><TableHeader><TableRow><TableHead>Agent</TableHead><TableHead>{view==="tools"?"Tool":"Module"}</TableHead><TableHead>Access</TableHead><TableHead>Approval</TableHead></TableRow></TableHeader><TableBody>{rows.map((x:any)=><TableRow key={x.agent.id+"-"+x.id}><TableCell>{x.agent.name}</TableCell><TableCell>{x.toolName||x.module}</TableCell><TableCell><Badge variant="secondary">{view==="tools"?(x.enabled?"Enabled":"Disabled"):[x.canRead&&"Read",x.canCreate&&"Create",x.canUpdate&&"Update",x.canExecute&&"Execute"].filter(Boolean).join(" · ")||"None"}</Badge></TableCell><TableCell>{x.requiresApproval?"Required":"No"}</TableCell></TableRow>)}</TableBody></Table>}
   if(!data.length)return <Card><CardContent className="flex min-h-48 items-center justify-center text-sm text-muted-foreground">No persisted {view.replace("-"," ")} records.</CardContent></Card>
   if(view==="activity"||view==="audit-logs")return <OrchestrationConsole title="AI Agent Orchestration Output Console" logs={data.map((x:any)=>({...x,action:x.eventType,details:x.metadata,timestamp:x.createdAt}))}/>

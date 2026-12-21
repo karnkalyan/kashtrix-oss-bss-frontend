@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { CreditCard, FileText, Loader2, Package, Plus, RefreshCw, Search, Trash2, Users, Eye, Pencil } from "lucide-react"
 import { ServicesAPI } from "@/lib/api/service"
+import { apiRequest } from "@/lib/api"
 import { CardContainer } from "@/components/ui/card-container"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -13,10 +14,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "react-hot-toast"
 
-type Provider = "TSHUL" | "NEPURIX"
+import Link from "next/link"
+type Provider = string
 type Resource = "customers" | "items" | "sales-invoices"
 
 const valueOf = (row: any, keys: string[], fallback = "—") => {
@@ -90,6 +93,12 @@ interface FieldDef {
 }
 
 const getCustomerFields = (provider: Provider): FieldDef[] => {
+  if (provider === "NEPURIX") {
+    return [
+      { key: "Name", label: "Customer Name", type: "text", placeholder: "Full customer name" },
+      { key: "Username", label: "Username", type: "text", placeholder: "RADIUS / PPPoE username" },
+    ]
+  }
   const common: FieldDef[] = [
     { key: provider === "TSHUL" ? "Name" : "name", label: "Name", type: "text", placeholder: "Customer name" },
     { key: provider === "TSHUL" ? "PanNo" : "panNo", label: "PAN No", type: "text", placeholder: "PAN number" },
@@ -592,7 +601,10 @@ function InvoiceForm({
 }
 
 // ========== Main Dashboard ==========
-export function AccountingDashboard({ provider }: { provider: Provider }) {
+export function AccountingDashboard({ provider }: { provider?: Provider }) {
+  const [resolvedProvider, setResolvedProvider] = useState<string>(provider ? String(provider).toUpperCase() : "")
+  const [providerName, setProviderName] = useState<string>("")
+  const [notConfiguredMessage, setNotConfiguredMessage] = useState<string>("")
   const [data, setData] = useState<any>({ totals: {}, customers: [], items: [], salesInvoices: [] })
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
@@ -607,18 +619,132 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<any>(null)
   const [deleting, setDeleting] = useState(false)
+  const [revalidatingId, setRevalidatingId] = useState<string | number | null>(null)
+  const [bulkSyncingCustomers, setBulkSyncingCustomers] = useState(false)
+  const [bulkCustomerProgress, setBulkCustomerProgress] = useState<{ processed: number; total: number } | null>(null)
+
+  const handleRevalidateCustomer = async (row: any) => {
+    const id = rowId(row)
+    if (id === undefined || id === null) {
+      toast.error("This customer has no accounting ID")
+      return
+    }
+    setRevalidatingId(id)
+    try {
+      const res = await apiRequest<any>("/accounting/customers/revalidate", {
+        method: "POST",
+        body: JSON.stringify({
+          accountingCustomerId: String(id),
+          accountingName: row?.Name ?? row?.name ?? "",
+          accountingUsername: row?.Username ?? row?.UserName ?? row?.username ?? "",
+          accountingPhone: row?.Phone ?? row?.phone ?? row?.Mobile ?? row?.mobile ?? "",
+        }),
+      })
+      toast.success(`Synced ${res?.name || "customer"} (${res?.username || id})`)
+      await load()
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to revalidate customer")
+    } finally {
+      setRevalidatingId(null)
+    }
+  }
+
+  const [syncPreviewOpen, setSyncPreviewOpen] = useState(false)
+  const [syncPreviewLoading, setSyncPreviewLoading] = useState(false)
+  const [syncPreviewRows, setSyncPreviewRows] = useState<any[]>([])
+  const [syncPreviewStats, setSyncPreviewStats] = useState<{ totalNepurix: number; totalLocal: number; unmatchedCount: number } | null>(null)
+  const [selectedSyncIds, setSelectedSyncIds] = useState<string[]>([])
+
+  const handleBulkSyncAllCustomers = async () => {
+    setSyncPreviewLoading(true)
+    setSyncPreviewOpen(true)
+    try {
+      const preview = await apiRequest<any>("/accounting/customers/revalidate", {
+        method: "POST",
+        body: JSON.stringify({ bulk: true, dryRun: true, includePreview: true }),
+      })
+      const rows = Array.isArray(preview?.preview) ? preview.preview : []
+      setSyncPreviewRows(rows)
+      setSyncPreviewStats({
+        totalNepurix: Number(preview?.totalNepurix || rows.length),
+        totalLocal: Number(preview?.totalLocal || 0),
+        unmatchedCount: Number(preview?.unmatchedCount || 0),
+      })
+      setSelectedSyncIds(rows.filter((r: any) => !r.alreadySynced).map((r: any) => String(r.accountingCustomerId)))
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to fetch sync preview")
+      setSyncPreviewOpen(false)
+    } finally {
+      setSyncPreviewLoading(false)
+    }
+  }
+
+  const handleConfirmSyncSelected = async () => {
+    const selectedSet = new Set(selectedSyncIds)
+    const itemsToPush = syncPreviewRows.filter((r) => selectedSet.has(String(r.accountingCustomerId)))
+    if (itemsToPush.length === 0) {
+      toast.error("Select at least one customer to update")
+      return
+    }
+    setBulkSyncingCustomers(true)
+    setBulkCustomerProgress({ processed: 0, total: itemsToPush.length })
+    try {
+      const batchSize = 20
+      let offset = 0
+      let processed = 0
+      let succeeded = 0
+      let failed = 0
+
+      while (offset < itemsToPush.length) {
+        const chunk = itemsToPush.slice(offset, offset + batchSize)
+        const batchRes = await apiRequest<any>("/accounting/customers/revalidate", {
+          method: "POST",
+          body: JSON.stringify({ bulk: true, items: chunk }),
+        })
+        processed += Number(batchRes?.processed || chunk.length)
+        succeeded += Number(batchRes?.succeeded || 0)
+        failed += Number(batchRes?.failed || 0)
+        setBulkCustomerProgress({ processed, total: itemsToPush.length })
+        offset += batchSize
+      }
+
+      toast.success(`Synced ${succeeded} customer(s) (${failed} failed)`)
+      setSyncPreviewOpen(false)
+      await load()
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to update selected customers")
+    } finally {
+      setBulkSyncingCustomers(false)
+      setBulkCustomerProgress(null)
+    }
+  }
 
   // Pagination states
   const [page, setPage] = useState(1)
   const limit = 10
 
+  const activeProvider = (resolvedProvider || provider || "NEPURIX").toUpperCase()
+
   const load = async () => {
     setLoading(true)
+    setNotConfiguredMessage("")
     try {
       const response = await ServicesAPI.getAccountingDashboard(provider)
+      const detectedProvider = response.provider || response.data?.provider || provider || ""
+      const detectedName = response.providerName || response.data?.providerName || detectedProvider
+      if (detectedProvider) setResolvedProvider(String(detectedProvider).toUpperCase())
+      if (detectedName) setProviderName(String(detectedName))
       setData(response.data || { totals: {}, customers: [], items: [], salesInvoices: [] })
-    } catch (error: any) { toast.error(error.message || `Failed to load ${provider}`) }
-    finally { setLoading(false) }
+    } catch (error: any) {
+      const msg = error?.message || "Failed to load accounting service"
+      if (/no active accounting service|not configured|not enabled|404/i.test(msg)) {
+        setNotConfiguredMessage(msg)
+      } else {
+        toast.error(msg)
+      }
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { load() }, [provider])
@@ -640,7 +766,7 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
   }, [filtered, page])
 
   // Get fields for current resource and provider
-  const currentFields = resource === "customers" ? getCustomerFields(provider) : resource === "items" ? getItemFields(provider) : []
+  const currentFields = resource === "customers" ? getCustomerFields(activeProvider) : resource === "items" ? getItemFields(activeProvider) : []
   const isInvoice = resource === "sales-invoices"
 
   const handleFormChange = (key: string, value: any) => {
@@ -651,7 +777,7 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
     setEditingId(null)
     setUseFormEditor(true)
     if (isInvoice) {
-      const template = provider === "TSHUL"
+      const template = activeProvider === "TSHUL"
         ? { InvoiceType: "Cash", PaymentMode: "Cash", Date: "", CustomerReferenceId: "", SubTotal: 0, TaxableAmount: 0, NetAmount: 0, Detail: [] }
         : { invoiceType: "Cash", paymentMode: "Cash", customer: "", date: "", remarks: "", subTotal: 0, taxableAmount: 0, discount: null, netAmount: 0, package: "", packageAmount: 0, activationDate: "", deactivationDate: "", detail: [], finTagDetail: [] }
       setInvoicePayload(template)
@@ -667,7 +793,7 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
     if (id === undefined || id === null) return toast.error("This record has no editable ID")
     setUseFormEditor(true)
     try {
-      const response = await ServicesAPI.getAccountingResource(provider, resource, id)
+      const response = await ServicesAPI.getAccountingResource(activeProvider, resource, id)
       const rawData = response.data?.Data ?? response.data?.data ?? response.data ?? {}
       setEditingId(id)
       if (isInvoice) {
@@ -677,6 +803,16 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
         // Map API response to form data using field keys
         const mapped: Record<string, any> = {}
         for (const field of currentFields) {
+          if (activeProvider === "NEPURIX" && resource === "customers") {
+            if (field.key === "Name") {
+              mapped[field.key] = rawData.Name ?? rawData.name ?? row?.Name ?? row?.name ?? ""
+              continue
+            }
+            if (field.key === "Username") {
+              mapped[field.key] = rawData.Username ?? rawData.UserName ?? rawData.username ?? row?.Username ?? row?.UserName ?? row?.username ?? ""
+              continue
+            }
+          }
           mapped[field.key] = rawData[field.key] ?? ""
         }
         setFormData(mapped)
@@ -695,7 +831,7 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
       }
 
       // Check required fields for invoice payload
-      const isTshul = provider === "TSHUL"
+      const isTshul = activeProvider === "TSHUL"
       const details = payload[isTshul ? "Detail" : "detail"] || []
       const cust = isTshul ? payload.CustomerReferenceId : payload.customer
       const dt = isTshul ? payload.Date : payload.date
@@ -708,8 +844,8 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
     }
     setSaving(true)
     try {
-      if (editingId === null) await ServicesAPI.createAccountingResource(provider, resource, payload)
-      else await ServicesAPI.updateAccountingResource(provider, resource, editingId, payload)
+      if (editingId === null) await ServicesAPI.createAccountingResource(activeProvider, resource, payload)
+      else await ServicesAPI.updateAccountingResource(activeProvider, resource, editingId, payload)
       toast.success(`${resource.replace("-", " ")} ${editingId === null ? "created" : "updated"}`)
       setEditorOpen(false)
       await load()
@@ -723,12 +859,34 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
     if (id === undefined || id === null) return toast.error("This record has no ID to delete")
     setDeleting(true)
     try {
-      await ServicesAPI.deleteAccountingResource(provider, resource, id)
+      await ServicesAPI.deleteAccountingResource(activeProvider, resource, id)
       toast.success(`${resource.replace("-", " ")} deleted successfully`)
       setDeleteTarget(null)
       await load()
     } catch (error: any) { toast.error(error.message || "Delete failed") }
     finally { setDeleting(false) }
+  }
+
+  if (notConfiguredMessage && !loading) {
+    return (
+      <CardContainer
+        title="Accounting Service"
+        description="Connect and enable an accounting provider (e.g. Nepurix, Tshul, or another accounting integration) to view customers, items, and sales invoices."
+      >
+        <div className="flex flex-col items-start gap-4 py-4">
+          <p className="text-sm text-muted-foreground">{notConfiguredMessage}</p>
+          <div className="flex gap-2">
+            <Button asChild>
+              <Link href="/services">Configure Accounting Service</Link>
+            </Button>
+            <Button variant="outline" onClick={load}>
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Retry
+            </Button>
+          </div>
+        </div>
+      </CardContainer>
+    )
   }
 
   return (
@@ -750,8 +908,8 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
 
       {/* Main Data Table */}
       <CardContainer
-        title={`${provider === "TSHUL" ? "Tshul" : "Nepurix"} Accounting`}
-        description="Customers, catalog items, and sales invoices from the accounting service"
+        title={providerName ? `${providerName}` : "Accounting"}
+        description="Customers, catalog items, and sales invoices from the active enabled accounting service"
         actions={[{ label: "Refresh", onClick: load, icon: <RefreshCw className="h-4 w-4"/>, variant: "outline" }]}
       >
         <Tabs value={resource} onValueChange={value => setResource(value as Resource)}>
@@ -766,6 +924,22 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
                 <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/>
                 <Input className="pl-9" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search records..."/>
               </div>
+              {resource === "customers" && (
+                <Button
+                  variant="outline"
+                  onClick={handleBulkSyncAllCustomers}
+                  disabled={bulkSyncingCustomers || loading}
+                >
+                  {bulkSyncingCustomers ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="mr-2 h-4 w-4" />
+                  )}
+                  {bulkCustomerProgress
+                    ? `Updating (${bulkCustomerProgress.processed}/${bulkCustomerProgress.total})...`
+                    : "Sync & Preview Customers"}
+                </Button>
+              )}
               <Button onClick={startCreate}><Plus className="mr-2 h-4 w-4"/>Add</Button>
             </div>
           </div>
@@ -802,6 +976,21 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
                             <Button size="sm" variant="ghost" onClick={() => setSelected(row)} title="View Details">
                               <Eye className="h-4 w-4" />
                             </Button>
+                            {tab === "customers" && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleRevalidateCustomer(row)}
+                                disabled={revalidatingId === rowId(row) || bulkSyncingCustomers}
+                                title="Revalidate & Push Username / Full Name from DB"
+                              >
+                                {revalidatingId === rowId(row) ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <RefreshCw className="h-4 w-4" />
+                                )}
+                              </Button>
+                            )}
                             <Button size="sm" variant="ghost" onClick={() => startEdit(row)} title="Edit">
                               <Pencil className="h-4 w-4" />
                             </Button>
@@ -902,7 +1091,7 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
 
               {useFormEditor ? (
                 <InvoiceForm
-                  provider={provider}
+                  provider={activeProvider}
                   customers={data.customers || []}
                   items={data.items || []}
                   payload={invoicePayload}
@@ -944,11 +1133,107 @@ export function AccountingDashboard({ provider }: { provider: Provider }) {
         open={!!deleteTarget}
         onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}
         title={`Delete ${resource === "customers" ? "Customer" : "Item"}`}
-        description={`Are you sure you want to delete "${valueOf(deleteTarget, ["Name", "name"])}"? This action cannot be undone and will remove the record from ${provider}.`}
+        description={`Are you sure you want to delete "${valueOf(deleteTarget, ["Name", "name"])}"? This action cannot be undone and will remove the record from ${providerName || activeProvider}.`}
         onConfirm={() => handleDelete()}
         confirmLabel={deleting ? "Deleting..." : "Delete"}
         variant="destructive"
       />
+
+      {/* Sync & Preview Customers Dialog */}
+      <Dialog open={syncPreviewOpen} onOpenChange={(o) => { if (!bulkSyncingCustomers) setSyncPreviewOpen(o) }}>
+        <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Sync &amp; Match Accounting Customers</DialogTitle>
+            <DialogDescription>
+              Review matched Accounting and local DB customers before updating. Confirming will link <code>accountingCustomerId</code> in our DB and push <code>Username</code> &amp; full <code>Name</code> to {providerName || activeProvider}.
+            </DialogDescription>
+          </DialogHeader>
+
+          {syncPreviewStats && (
+            <div className="flex flex-wrap gap-2 text-xs">
+              <Badge variant="outline">Accounting: {syncPreviewStats.totalNepurix}</Badge>
+              <Badge className="bg-emerald-600 text-white">Matched: {syncPreviewRows.length}</Badge>
+              <Badge variant="secondary">Unmatched: {syncPreviewStats.unmatchedCount}</Badge>
+              <Badge variant="outline">Selected: {selectedSyncIds.length}</Badge>
+            </div>
+          )}
+
+          <div className="flex-1 overflow-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[40px]">
+                    <Checkbox
+                      checked={syncPreviewRows.length > 0 && selectedSyncIds.length === syncPreviewRows.length}
+                      onCheckedChange={(val) =>
+                        setSelectedSyncIds(val ? syncPreviewRows.map((r) => String(r.accountingCustomerId)) : [])
+                      }
+                    />
+                  </TableHead>
+                  <TableHead>Accounting Customer</TableHead>
+                  <TableHead>Matched By</TableHead>
+                  <TableHead>Local DB Customer (Will Push)</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {syncPreviewLoading ? (
+                  <TableRow><TableCell colSpan={5} className="py-10 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>
+                ) : syncPreviewRows.length === 0 ? (
+                  <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">No matched customers found.</TableCell></TableRow>
+                ) : syncPreviewRows.map((r) => {
+                  const accId = String(r.accountingCustomerId)
+                  const checked = selectedSyncIds.includes(accId)
+                  return (
+                    <TableRow key={accId}>
+                      <TableCell>
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(val) =>
+                            setSelectedSyncIds((prev) =>
+                              val ? [...prev, accId] : prev.filter((id) => id !== accId)
+                            )
+                          }
+                        />
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <div className="font-medium">{r.currentName || "—"}</div>
+                        <div className="text-muted-foreground font-mono">ID #{accId} · User: {r.currentUsername || "—"}</div>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <Badge variant="outline">{r.matchedBy}</Badge>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <div className="font-medium">{r.targetName}</div>
+                        <div className="text-muted-foreground font-mono">DB #{r.localCustomerId} · User: {r.targetUsername}</div>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {r.alreadySynced ? (
+                          <Badge variant="secondary">Already Synced</Badge>
+                        ) : (
+                          <Badge className="bg-amber-600 text-white">Needs Update</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSyncPreviewOpen(false)} disabled={bulkSyncingCustomers}>
+              Cancel
+            </Button>
+            <Button onClick={handleConfirmSyncSelected} disabled={bulkSyncingCustomers || syncPreviewLoading || selectedSyncIds.length === 0}>
+              {bulkSyncingCustomers && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {bulkCustomerProgress
+                ? `Updating (${bulkCustomerProgress.processed}/${bulkCustomerProgress.total})...`
+                : `Confirm & Update Selected (${selectedSyncIds.length})`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

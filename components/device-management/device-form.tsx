@@ -18,16 +18,17 @@ const recommended = (type: DeviceType, version?: string, restUrl?: string): Devi
             ? 'AUTO'
             : 'SSH'
 
-const legacyMethod = (protocol: DeviceProtocol, definition: typeof DEVICE_TYPES[DeviceType]): CommunicationMethod =>
-    protocol === 'TELNET' ? 'telnet' : protocol === 'SSH' ? 'ssh' : ['AUTO', 'NETCONF', 'GNMI', 'SNMP'].includes(protocol) ? (definition.defaultMethod as CommunicationMethod) : 'web_api'
+const legacyMethod = (protocol: DeviceProtocol, definition?: typeof DEVICE_TYPES[DeviceType]): CommunicationMethod =>
+    protocol === 'TELNET' ? 'telnet' : protocol === 'SSH' ? 'ssh' : ['AUTO', 'NETCONF', 'GNMI', 'SNMP'].includes(protocol) ? ((definition?.defaultMethod || 'ssh') as CommunicationMethod) : 'web_api'
 
-const blank = (type: DeviceType): DevicePayload => {
-    const definition = DEVICE_TYPES[type]
-    const preferredProtocol = recommended(type)
+const blank = (type?: DeviceType): DevicePayload => {
+    const validKey = type && DEVICE_TYPES[type] ? type : 'linux-server'
+    const definition = DEVICE_TYPES[validKey] || { label: 'Generic Device', vendor: 'Linux', defaultMethod: 'ssh' }
+    const preferredProtocol = recommended(validKey)
     return {
         name: '',
         displayName: '',
-        deviceType: type,
+        deviceType: validKey,
         vendor: definition.vendor,
         host: '',
         managementPort: definition.defaultMethod === 'ssh' ? 22 : definition.defaultMethod === 'telnet' ? 23 : 443,
@@ -35,9 +36,9 @@ const blank = (type: DeviceType): DevicePayload => {
         defaultCommunicationMethod: definition.defaultMethod as CommunicationMethod,
         protocolMode: 'AUTO',
         preferredProtocol,
-        fallbackProtocols: type === 'mikrotik' ? ['ROUTEROS_API_TLS', 'ROUTEROS_API', 'SSH'] : ['SSH'],
-        apiPort: type === 'mikrotik' ? 8728 : undefined,
-        apiTlsPort: type === 'mikrotik' ? 8729 : undefined,
+        fallbackProtocols: validKey === 'mikrotik' ? ['ROUTEROS_API_TLS', 'ROUTEROS_API', 'SSH'] : ['SSH'],
+        apiPort: validKey === 'mikrotik' ? 8728 : undefined,
+        apiTlsPort: validKey === 'mikrotik' ? 8729 : undefined,
         restPort: 443,
         sshPort: 22,
         netconfPort: 830,
@@ -58,7 +59,7 @@ const blank = (type: DeviceType): DevicePayload => {
     }
 }
 
-export function DeviceForm({ deviceType, device, onSaved, onCancel }: { deviceType: DeviceType; device?: ManagedDevice | null; onSaved: (device: ManagedDevice) => void; onCancel: () => void }) {
+export function DeviceForm({ deviceType, device, onSaved, onCancel }: { deviceType?: DeviceType; device?: ManagedDevice | null; onSaved: (device: ManagedDevice) => void; onCancel: () => void }) {
     const [form, setForm] = useState<DevicePayload>(blank(deviceType))
     const [initialSnapshot, setInitialSnapshot] = useState('')
     const [saving, setSaving] = useState(false)
@@ -230,8 +231,8 @@ export function DeviceForm({ deviceType, device, onSaved, onCancel }: { deviceTy
                     <Field label="Management IP or hostname" error={errors.host}>
                         <Input value={form.host} onChange={e => set('host', e.target.value)} />
                     </Field>
-                    <Field label="Management port" error={errors.managementPort}>
-                        <Input type="number" value={form.managementPort} onChange={e => set('managementPort', Number(e.target.value))} />
+                    <Field label="Management port (Optional)" error={errors.managementPort}>
+                        <Input type="number" placeholder="Default (22 for SSH)" value={form.managementPort || ''} onChange={e => set('managementPort', e.target.value === '' ? 22 : Number(e.target.value))} />
                     </Field>
                     <Field label="Protocol mode">
                         <Select value={form.protocolMode || 'AUTO'} onValueChange={value => set('protocolMode', value)}>

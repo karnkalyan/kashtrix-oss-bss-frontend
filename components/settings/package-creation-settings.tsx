@@ -809,7 +809,8 @@ export function PackageCreationSettings() {
                 <TableHead>Duration</TableHead>
                 <TableHead>Base Price</TableHead>
                 <TableHead>Addons</TableHead>
-                <TableHead>Total Est.</TableHead>
+                <TableHead>Initial Total</TableHead>
+                <TableHead>Renewal Total</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -817,20 +818,29 @@ export function PackageCreationSettings() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-6">
+                  <TableCell colSpan={8} className="text-center py-6">
                     <span className="text-sm text-muted-foreground animate-pulse">Loading Packages...</span>
                   </TableCell>
                 </TableRow>
               ) : packages.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-6 text-muted-foreground">
                     No packages created yet.
                   </TableCell>
                 </TableRow>
               ) : (
                 paginatedPackages.map((pkg) => {
-                  const addonSum = (pkg.oneTimeCharges || []).reduce((s, a) => s + a.amount, 0)
-                  const withTax = Math.round((pkg.price + addonSum) * 1.13 * 100) / 100
+                  const addons = pkg.oneTimeCharges || []
+                  const addonSum = addons.reduce((s, a) => s + a.amount, 0)
+                  const recurringSum = addons.filter(a => a.isRenewal).reduce((s, a) => s + a.amount, 0)
+                  const computedInitial = Math.round((pkg.price + (addons.length > 0 ? addonSum : 0)) * 1.13 * 100) / 100
+                  const computedRenewal = Math.round((recurringSum > 0 ? recurringSum : pkg.price) * 1.13 * 100) / 100
+                  const initialTotal = (pkg as any).initialTotalWithTax !== null && (pkg as any).initialTotalWithTax !== undefined
+                    ? (pkg as any).initialTotalWithTax
+                    : computedInitial
+                  const renewalTotal = (pkg as any).renewAmountWithTax !== null && (pkg as any).renewAmountWithTax !== undefined
+                    ? (pkg as any).renewAmountWithTax
+                    : computedRenewal
                   return (
                     <TableRow key={pkg.id}>
                       <TableCell className="font-semibold text-slate-800 dark:text-slate-200">
@@ -862,7 +872,10 @@ export function PackageCreationSettings() {
                         )}
                       </TableCell>
                       <TableCell className="font-bold text-slate-900 dark:text-slate-100">
-                        Rs. {withTax}
+                        Rs. {initialTotal}
+                      </TableCell>
+                      <TableCell className="font-bold text-emerald-700 dark:text-emerald-400">
+                        Rs. {renewalTotal}
                       </TableCell>
                       <TableCell>
                         <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium ${pkg.isActive ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400" : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400"}`}>

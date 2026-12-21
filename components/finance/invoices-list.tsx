@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react"
 import { CardContainer } from "@/components/ui/card-container"
 import { StatusBadge } from "@/components/ui/status-badge"
-import { MoreHorizontal, FileText, Loader2, Printer, Search, Trash, Plus, ExternalLink } from "lucide-react"
+import { MoreHorizontal, FileText, Loader2, Printer, Search, Trash, Plus, ExternalLink, AlertTriangle, Percent, Tag, SlidersHorizontal, CheckCircle2, MinusCircle, Sparkles, Pencil, Check, X } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,9 +15,16 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
+import { Switch } from "@/components/ui/switch"
+import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
+import { useAuth } from "@/contexts/AuthContext"
 import { apiRequest } from "@/lib/api"
+import { allocateLineDiscountsUI } from "@/lib/discount-calc"
 import { toast } from "react-hot-toast"
+import { AccountingApiLogsDialog } from "@/components/finance/accounting-api-logs-dialog"
+import { InvoiceItemSelector } from "@/components/finance/invoice-item-selector"
 
 const numberToWords = (amount: number) => {
   const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"]
@@ -33,17 +40,25 @@ const numberToWords = (amount: number) => {
   return `${toWords(Math.round(amount)) || "Zero"} Only`
 }
 
-const getDisplayPaymentMethod = (pm: string) => {
+const getDisplayPaymentMethod = (pm: string): string => {
   if (!pm) return "Payment"
-  const cleaned = String(pm).toUpperCase()
-  if (cleaned.includes("STRIPE") || cleaned.includes("CARD")) return "Card Payment (Stripe)"
-  if (cleaned.includes("PAYPAL")) return "PayPal Global"
-  if (cleaned.includes("RAZORPAY")) return "Razorpay"
-  if (cleaned.includes("INSTAPAY")) return "InstaPay"
+  const raw = String(pm).trim()
+  const resellerMatch = raw.match(/^(reseller)\s*-\s*(.+)$/i)
+  if (resellerMatch) {
+    const inner: string = getDisplayPaymentMethod(resellerMatch[2])
+    return `Reseller - ${inner}`
+  }
+  const cleaned = raw.toUpperCase()
+  if (cleaned === "CREDIT") return "Credit"
+  if (cleaned.includes("FONEPAY")) return "Fonepay"
+  if (cleaned.includes("NEPALPAY")) return "NepalPay"
+  if (cleaned.includes("CONNECTIPS")) return "ConnectIPS"
+  if (cleaned.includes("IMEPAY") || cleaned.includes("IME_PAY")) return "IME Pay"
   if (cleaned.includes("ESEWA")) return "eSewa"
   if (cleaned.includes("KHALTI")) return "Khalti"
   if (cleaned.includes("EPAY")) return "ePay"
-  return String(pm).replaceAll("_", " ")
+  if (cleaned === "CASH") return "Cash"
+  return raw.replaceAll("_", " ")
 }
 
 function PrintableInvoice({
@@ -58,11 +73,40 @@ function PrintableInvoice({
   tscPercentage?: number
 }) {
   const tscPct = Number(tscPercentage || 10)
+  const isTaxDetailLine = (name?: string | null) => {
+    const cleaned = String(name || "").trim().toLowerCase()
+    return cleaned === "taxes & vat" || cleaned === "tax & vat" || cleaned === "vat" || cleaned === "tax" || cleaned === "taxes" || /^taxes\s*&\s*vat/i.test(cleaned)
+  }
+  const isCancelAuditLine = (item: any) => {
+    return String(item?.referenceId || "").trim().toUpperCase() === "CANCELLED" || /^cancelled:/i.test(String(item?.itemName || "").trim())
+  }
+  const actualOrderItems = Array.isArray(invoice?.items)
+    ? invoice.items.filter((item: any) => !isTaxDetailLine(item?.itemName) && !isCancelAuditLine(item))
+    : []
   const hasConfiguredPackageItems = Array.isArray(invoice?.packageItems) && invoice.packageItems.length > 0
-  const configuredByReference = new Map((invoice?.packageItems || []).filter((item: any) => item.referenceId).map((item: any) => [item.referenceId, item]))
-  const hasActualOrderItems = Array.isArray(invoice?.items) && invoice.items.length > 0
+  const configuredByReference = new Map((invoice?.packageItems || []).filter((item: any) => item.referenceId).map((item: any) => [String(item.referenceId).trim().toUpperCase(), item]))
+  const isLegacySinglePackageRow =
+    actualOrderItems.length === 1 &&
+    hasConfiguredPackageItems &&
+    !(actualOrderItems[0]?.referenceId && configuredByReference.has(String(actualOrderItems[0].referenceId).trim().toUpperCase())) &&
+    (
+      (invoice?.packagePrice?.referenceId && String(actualOrderItems[0]?.referenceId || "").trim().toUpperCase() === String(invoice.packagePrice.referenceId).trim().toUpperCase()) ||
+      (invoice?.packageName && String(actualOrderItems[0]?.itemName || "").trim().toLowerCase() === String(invoice.packageName).trim().toLowerCase())
+    )
+  const hasActualOrderItems = actualOrderItems.length > 0 && !isLegacySinglePackageRow
   const items = invoice?.isTrialInvoice
     ? [{ itemName: invoice?.packageName || "Trial Package", description: "Trial subscription", referenceId: null, itemPrice: 0, isTaxable: false, isTscApplicable: false }]
+    : hasActualOrderItems
+    ? actualOrderItems.map((item: any) => {
+        const refKey = item.referenceId ? String(item.referenceId).trim().toUpperCase() : ""
+        const configured: any = refKey ? configuredByReference.get(refKey) : null
+        const isExtraAdjustment = refKey === "ADJUSTMENT" || (hasConfiguredPackageItems && !configured && !refKey && Number(item.itemPrice || 0) > 0)
+        return {
+          ...item,
+          isTaxable: isExtraAdjustment ? false : (configured ? (configured.isTaxable !== false && configured.IsTaxable !== false) : (item.isTaxable !== false)),
+          isTscApplicable: isExtraAdjustment ? false : (configured ? (configured.isTscApplicable === true || configured.IsExcisable === true) : (item.isTscApplicable === true || (Number(item.itemPrice || 0) > 0 && /internet/i.test(String(item.itemName || ""))))),
+        }
+      })
     : hasConfiguredPackageItems
     ? invoice.packageItems.map((item: any) => ({
         id: `package-${item.id}`,
@@ -73,16 +117,7 @@ function PrintableInvoice({
         isTaxable: item.isTaxable !== false,
         isTscApplicable: item.isTscApplicable === true,
       }))
-    : hasActualOrderItems
-    ? invoice.items.map((item: any) => {
-        const configured: any = item.referenceId ? configuredByReference.get(item.referenceId) : null
-        return {
-          ...item,
-          isTaxable: configured ? (configured.isTaxable !== false && configured.IsTaxable !== false) : (item.isTaxable !== false),
-          isTscApplicable: configured ? (configured.isTscApplicable === true || configured.IsExcisable === true) : (item.isTscApplicable === true),
-        }
-      })
-    : [{ itemName: invoice?.packageName || "Internet Package", referenceId: null, itemPrice: Number(invoice?.amount || 0), isTaxable: true, isTscApplicable: invoice?.isTscApplicable || false }]
+    : [{ itemName: "Internet", referenceId: null, itemPrice: Number(invoice?.amount || 0), isTaxable: true, isTscApplicable: invoice?.isTscApplicable || false }]
   
   const itemsSum = items.reduce((sum: number, item: any) => sum + Number(item.itemPrice || 0), 0)
   const invoiceTotalAmount = Number(invoice?.amount || 0)
@@ -108,7 +143,7 @@ function PrintableInvoice({
     return found || null
   }
 
-  const isLegacy = !invoice?.isTrialInvoice && !hasConfiguredPackageItems && Math.abs(itemsSum - invoiceTotalAmount) < 1
+  const isLegacy = !invoice?.isTrialInvoice && !hasActualOrderItems && !hasConfiguredPackageItems && Math.abs(itemsSum - invoiceTotalAmount) < 1
 
   if (isLegacy) {
     total = invoiceTotalAmount
@@ -155,8 +190,6 @@ function PrintableInvoice({
         isTscApplicable = false
       }
 
-
-
       const itemTsc = isTscApplicable ? (price * tscPct) / 100 : 0
 
       return {
@@ -178,6 +211,26 @@ function PrintableInvoice({
     }, 0)
     vat = Math.round(taxableAmount * 0.13 * 100) / 100
     total = Math.round((subtotal + totalTsc + vat) * 100) / 100
+  }
+
+  const grossSubtotal = displayItems.filter((i: any) => Number(i.preTaxPrice) > 0).reduce((sum: number, item: any) => sum + Number(item.preTaxPrice), 0)
+  const discountTotal = displayItems.filter((i: any) => Number(i.preTaxPrice) < 0).reduce((sum: number, item: any) => sum + Math.abs(Number(item.preTaxPrice)), 0)
+  const positiveDisplayItems = displayItems.filter((i: any) => Number(i.preTaxPrice) >= 0 && String(i.referenceId || "").toUpperCase() !== "DISCOUNT")
+  const printAlloc = allocateLineDiscountsUI(
+    positiveDisplayItems.map((it: any) => ({
+      ...it,
+      total: Number(it.preTaxPrice || 0),
+      discountAmount: Number(it.discountAmount || 0),
+    })),
+    discountTotal,
+    tscPct
+  )
+  if (discountTotal > 0 && !isLegacy) {
+    subtotal = printAlloc.subTotal
+    totalTsc = printAlloc.tscTotal
+    taxableAmount = printAlloc.taxableAmount
+    vat = printAlloc.vatAmount
+    total = Number(invoice?.amount ?? printAlloc.netTotal)
   }
 
   const printedAt = new Date()
@@ -239,15 +292,26 @@ function PrintableInvoice({
         <table className="mt-8 w-full border-collapse text-sm">
           <thead>
             <tr>
-              {["S.N", "HS Code", "Particulars", "Description", "Qty", "Rate", "Amount (Rs.)"].map((head) => (
+              {["S.N", "HS Code", "Particulars", "Description", "Qty", "Rate", ...(discountTotal > 0 ? ["Discount"] : []), "Amount (Rs.)"].map((head) => (
                 <th key={head} className="border border-black p-1 text-left">{head}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {displayItems.map((item: any, index: number) => {
-              const price = item.preTaxPrice
-              const isInternet = !item.referenceId || item.itemName?.toUpperCase().includes('INTERNET');
+            {(discountTotal > 0 ? printAlloc.lines : positiveDisplayItems).map((item: any, index: number) => {
+              const rateVal = Number(item.rate ?? item.preTaxPrice ?? 0)
+              const discVal = Number(item.lineDiscount || 0)
+              const amountVal = discountTotal > 0 ? Number(item.discountedTotal ?? (rateVal - discVal)) : rateVal
+              const normPkg = (s?: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "")
+              const itemNorm = normPkg(item.itemName)
+              const isPkgNameItem = Boolean(
+                itemNorm && (
+                  (invoice?.packageName && itemNorm === normPkg(invoice.packageName)) ||
+                  (invoice?.planName && itemNorm === normPkg(invoice.planName))
+                )
+              )
+              const isInternet = !item.referenceId || item.itemName?.toUpperCase().includes('INTERNET') || isPkgNameItem;
+              const displayParticulars = isPkgNameItem ? "Internet" : (item.itemName || "Internet");
               const itemDesc = isInternet && invoice?.packageStart && invoice?.packageEnd
                 ? `INTERNET CHARGE FOR ${invoice.planName || invoice.packageName || "Internet"} EFFECTIVE FROM ${invoice.packageStart} TO ${invoice.packageEnd}`
                 : (item.description || item.itemName || "Internet service package");
@@ -256,15 +320,18 @@ function PrintableInvoice({
                 <tr key={item.id || index}>
                   <td className="border-x border-black p-1 align-top">{index + 1}</td>
                   <td className="border-x border-black p-1 align-top"></td>
-                  <td className="border-x border-black p-1 align-top">{item.itemName || invoice?.packageName || "Internet"}</td>
+                  <td className="border-x border-black p-1 align-top">{displayParticulars}</td>
                   <td className="border-x border-black p-1 align-top">{itemDesc}</td>
                   <td className="border-x border-black p-1 align-top">1</td>
-                  <td className="border-x border-black p-1 text-right align-top">{price.toFixed(2)}</td>
-                  <td className="border-x border-black p-1 text-right align-top">{price.toFixed(2)}</td>
+                  <td className="border-x border-black p-1 text-right align-top">{rateVal.toFixed(2)}</td>
+                  {discountTotal > 0 && (
+                    <td className="border-x border-black p-1 text-right align-top">{discVal > 0 ? discVal.toFixed(2) : "-"}</td>
+                  )}
+                  <td className="border-x border-black p-1 text-right align-top">{amountVal.toFixed(2)}</td>
                 </tr>
               )
             })}
-            <tr><td colSpan={7} className="h-10 border-x border-b border-black"></td></tr>
+            <tr><td colSpan={discountTotal > 0 ? 8 : 7} className="h-10 border-x border-b border-black"></td></tr>
           </tbody>
         </table>
 
@@ -272,7 +339,11 @@ function PrintableInvoice({
           <div className="border-x border-b border-black p-5">
             <div className="font-bold underline">Payment Mode#</div>
             <div className="mt-3 font-semibold text-xs">
-              <div>{invoice?.status === "paid" ? getDisplayPaymentMethod(invoice?.paymentMethod) : "Unpaid"}</div>
+              <div>
+                {invoice?.status === "paid" || invoice?.status === "credit" || invoice?.isCredit || String(invoice?.paymentMethod || "").toUpperCase().includes("CREDIT")
+                  ? getDisplayPaymentMethod(invoice?.paymentMethod || "Credit")
+                  : "Unpaid"}
+              </div>
               {invoice?.status === "paid" && invoice?.paymentTransactionCode && (
                 <div className="mt-1 font-mono text-[10px] text-slate-700 font-normal">
                   Txn ID: {invoice.paymentTransactionCode}
@@ -283,8 +354,8 @@ function PrintableInvoice({
           <table className="border-collapse text-sm">
             <tbody>
               {[
-                ["Total", subtotal],
-                ["Discount", 0],
+                ["Total", grossSubtotal > 0 && discountTotal > 0 ? grossSubtotal : subtotal],
+                ["Discount", discountTotal],
                 ["TSC", totalTsc],
                 ["Taxable Amount", taxableAmount],
                 ["Vat 13 %", vat],
@@ -388,13 +459,135 @@ function PrintableReceipt({
   )
 }
 
-export function InvoicesList() {
+export function InvoicesList({
+  externalFilters,
+  onExternalFiltersChange,
+}: {
+  externalFilters?: {
+    search?: string
+    status?: string
+    startDate?: string
+    endDate?: string
+  }
+  onExternalFiltersChange?: (patch: { search?: string; status?: string }) => void
+} = {}) {
+  const { user, hasPermission } = useAuth()
+  const currentRoleLower = String(typeof user?.role === "string" ? user.role : (user?.role as any)?.name || "").toLowerCase()
+  const isAdminUser = ["administrator", "admin", "isp_admin", "super_admin", "super admin", "global admin", "global_admin"].includes(currentRoleLower)
+  const isAdminOrGlobal = isAdminUser || currentRoleLower === "global manager" || currentRoleLower === "global support" || currentRoleLower === "global_support" || currentRoleLower.startsWith("global ") || currentRoleLower.startsWith("global_")
+  const canViewAccountingUrl = isAdminOrGlobal || hasPermission("billing_view_accounting_url")
+  const [apiLogsTarget, setApiLogsTarget] = useState<{ orderId: number; label: string } | null>(null)
+  const canCancelInvoice = isAdminUser || hasPermission("finance_cancel_invoice") || hasPermission("sub_revert_cancel_invoice")
+  const canEnableDiscount =
+    isAdminUser ||
+    hasPermission("finance_enable_discount_in_invoice") ||
+    hasPermission("finance_discount_up_to_50") ||
+    hasPermission("finance_discount_up_to_60") ||
+    hasPermission("finance_discount_up_to_70") ||
+    hasPermission("finance_discount_up_to_80") ||
+    hasPermission("finance_discount_up_to_90") ||
+    hasPermission("finance_discount_100_no_invoice")
+  const maxAllowedDiscountPct = isAdminUser
+    ? 100
+    : hasPermission("finance_discount_100_no_invoice")
+    ? 100
+    : hasPermission("finance_discount_up_to_90")
+    ? 90
+    : hasPermission("finance_discount_up_to_80")
+    ? 80
+    : hasPermission("finance_discount_up_to_70")
+    ? 70
+    : hasPermission("finance_discount_up_to_60")
+    ? 60
+    : hasPermission("finance_discount_up_to_50")
+    ? 50
+    : hasPermission("finance_enable_discount_in_invoice")
+    ? 49.99
+    : 0
+
   const [loading, setLoading] = useState(true)
   const [invoices, setInvoices] = useState<any[]>([])
-  const [search, setSearch] = useState("")
-  const [debouncedSearch, setDebouncedSearch] = useState("")
-  const [status, setStatus] = useState("all")
+  const [cancelTargetInvoice, setCancelTargetInvoice] = useState<any | null>(null)
+  const [cancelReason, setCancelReason] = useState("")
+  const [cancelReleaseInvoiceNo, setCancelReleaseInvoiceNo] = useState(true)
+  const [cancelSubmitting, setCancelSubmitting] = useState(false)
+  const [cancelPreview, setCancelPreview] = useState<any | null>(null)
+  const [cancelDeductionAmount, setCancelDeductionAmount] = useState<string>("0")
+  const [cancelAdjustNextDates, setCancelAdjustNextDates] = useState(true)
+  const [cancelNextStartDate, setCancelNextStartDate] = useState("")
+  const [cancelNextEndDate, setCancelNextEndDate] = useState("")
+
+  const toNepalDateInput = (val: any): string => {
+    if (!val) return ""
+    const d = new Date(val)
+    if (Number.isNaN(d.getTime())) return ""
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kathmandu",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(d)
+    } catch {
+      return d.toISOString().slice(0, 10)
+    }
+  }
+
+  useEffect(() => {
+    if (!cancelTargetInvoice?.id) {
+      setCancelPreview(null)
+      setCancelDeductionAmount("0")
+      setCancelAdjustNextDates(true)
+      setCancelNextStartDate("")
+      setCancelNextEndDate("")
+      return
+    }
+    let alive = true
+    apiRequest<any>(`/billing/orders/${cancelTargetInvoice.id}/cancel-preview`)
+      .then((res) => {
+        if (!alive) return
+        setCancelPreview(res)
+        setCancelDeductionAmount(String(res?.suggestedDeduction ?? 0))
+        if (res?.nextActiveOrder) {
+          setCancelAdjustNextDates(true)
+          setCancelNextStartDate(toNepalDateInput(res.nextActiveOrder.suggestedStart || res.nextActiveOrder.currentPackageStart))
+          setCancelNextEndDate(toNepalDateInput(res.nextActiveOrder.suggestedEnd || res.nextActiveOrder.currentPackageEnd))
+        } else {
+          setCancelNextStartDate("")
+          setCancelNextEndDate("")
+        }
+      })
+      .catch(() => {
+        if (!alive) return
+        setCancelPreview(null)
+        setCancelDeductionAmount("0")
+        setCancelNextStartDate("")
+        setCancelNextEndDate("")
+      })
+    return () => { alive = false }
+  }, [cancelTargetInvoice?.id])
+  const [search, setSearch] = useState(externalFilters?.search ?? "")
+  const [debouncedSearch, setDebouncedSearch] = useState(externalFilters?.search ?? "")
+  const [status, setStatus] = useState(externalFilters?.status ?? "all")
   const [page, setPage] = useState(1)
+
+  useEffect(() => {
+    if (externalFilters?.search !== undefined && externalFilters.search !== search) {
+      setSearch(externalFilters.search)
+      setPage(1)
+    }
+  }, [externalFilters?.search])
+
+  useEffect(() => {
+    if (externalFilters?.status !== undefined && externalFilters.status !== status) {
+      setStatus(externalFilters.status)
+      setPage(1)
+    }
+  }, [externalFilters?.status])
+
+  useEffect(() => {
+    setPage(1)
+  }, [externalFilters?.startDate, externalFilters?.endDate])
   const [totalPages, setTotalPages] = useState(1)
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null)
   const [paymentInvoice, setPaymentInvoice] = useState<any>(null)
@@ -402,15 +595,29 @@ export function InvoicesList() {
   const [paymentSubmitting, setPaymentSubmitting] = useState(false)
   const [isp, setIsp] = useState<any>(null)
   const [adjustingInvoice, setAdjustingInvoice] = useState<any>(null)
+  const [discountingInvoice, setDiscountingInvoice] = useState<any>(null)
+  const [discountType, setDiscountType] = useState<"percentage" | "flat">("percentage")
+  const [discountValue, setDiscountValue] = useState("")
+  const [discountReason, setDiscountReason] = useState("")
+  const [discountTargetItemId, setDiscountTargetItemId] = useState<string>("all")
+  const [discountSubmitting, setDiscountSubmitting] = useState(false)
   const [newItemName, setNewItemName] = useState("")
   const [newItemPrice, setNewItemPrice] = useState("")
+  const [newItemRef, setNewItemRef] = useState<string | null>(null)
   const [adjustmentSubmitting, setAdjustmentSubmitting] = useState(false)
+  const [editingItemId, setEditingItemId] = useState<number | null>(null)
+  const [editingItemName, setEditingItemName] = useState("")
+  const [editingItemPrice, setEditingItemPrice] = useState("")
   const [addonCharges, setAddonCharges] = useState<any[]>([])
   const [tscPercentage, setTscPercentage] = useState(10)
   const [paymentMethods, setPaymentMethods] = useState<any[]>([])
   const [newPaymentMethodId, setNewPaymentMethodId] = useState("")
   const [dialogView, setDialogView] = useState<"invoice" | "receipt">("invoice")
   const [accountingSyncingId, setAccountingSyncingId] = useState<number | null>(null)
+  const [accountingRepushingId, setAccountingRepushingId] = useState<number | null>(null)
+  const [billingSyncingId, setBillingSyncingId] = useState<number | null>(null)
+  const [creditMarkingId, setCreditMarkingId] = useState<number | null>(null)
+  const [accountingStatus, setAccountingStatus] = useState<string>("all")
 
   const fetchInvoices = useCallback(async () => {
     setLoading(true)
@@ -418,6 +625,9 @@ export function InvoicesList() {
       let url = `/billing/invoices?page=${page}&limit=10`
       if (debouncedSearch.trim()) url += `&search=${encodeURIComponent(debouncedSearch.trim())}`
       if (status !== "all") url += `&status=${status}`
+      if (accountingStatus !== "all") url += `&accountingStatus=${encodeURIComponent(accountingStatus)}`
+      if (externalFilters?.startDate) url += `&startDate=${encodeURIComponent(externalFilters.startDate)}`
+      if (externalFilters?.endDate) url += `&endDate=${encodeURIComponent(externalFilters.endDate)}`
       
       const res = await apiRequest(url)
       if (res.success) {
@@ -430,7 +640,7 @@ export function InvoicesList() {
     } finally {
       setLoading(false)
     }
-  }, [page, debouncedSearch, status])
+  }, [page, debouncedSearch, status, accountingStatus, externalFilters?.startDate, externalFilters?.endDate])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 350)
@@ -527,6 +737,64 @@ export function InvoicesList() {
     }
   }
 
+  const handleRepushToAccounting = async (invoice: any) => {
+    if (!invoice?.id || !invoice?.accountingInvoiceId) return
+    try {
+      setAccountingRepushingId(invoice.id)
+      toast.loading("Updating synced invoice in accounting...", { id: "accounting-repush" })
+      const res = await apiRequest<{ success?: boolean; results?: Array<{ success?: boolean; error?: string }> }>(
+        "/secure-settings/accounting/revalidate",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            orderId: invoice.id,
+            accountingInvoiceId: invoice.accountingInvoiceId,
+            apiPath: "/api/v1/update-sales-invoices",
+            method: "POST"
+          })
+        }
+      )
+      const firstResult = res?.results?.[0]
+      if (firstResult && firstResult.success === false) {
+        throw new Error(firstResult.error || "Failed to update accounting invoice")
+      }
+      toast.success(`Updated Accounting #${invoice.accountingInvoiceId}`, { id: "accounting-repush" })
+      await fetchInvoices()
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to update invoice in accounting", { id: "accounting-repush" })
+    } finally {
+      setAccountingRepushingId(null)
+    }
+  }
+
+  const handleMarkAsCredit = async (invoice: any) => {
+    try {
+      setCreditMarkingId(invoice.id)
+      toast.loading("Marking invoice as Credit & syncing to accounting...", { id: "mark-credit" })
+      await apiRequest(`/billing/invoices/${invoice.id}/mark-credit`, { method: "POST" })
+      toast.success("Marked as Credit invoice & synced to accounting", { id: "mark-credit" })
+      await fetchInvoices()
+    } catch (error: any) {
+      toast.error(error.message || "Failed to mark invoice as credit", { id: "mark-credit" })
+    } finally {
+      setCreditMarkingId(null)
+    }
+  }
+
+  const handleSyncBilling = async (invoice: any) => {
+    try {
+      setBillingSyncingId(invoice.id)
+      toast.loading("Syncing billing, plan, status & expiration...", { id: "billing-sync" })
+      await apiRequest(`/billing/orders/${invoice.id}/sync-billing`, { method: "POST" })
+      toast.success("Customer status, package, expiration & RADIUS synced", { id: "billing-sync" })
+      await fetchInvoices()
+    } catch (error: any) {
+      toast.error(error.message || "Failed to sync billing", { id: "billing-sync" })
+    } finally {
+      setBillingSyncingId(null)
+    }
+  }
+
   const formatNpr = (val: number) => {
     return new Intl.NumberFormat("en-NP", { style: "currency", currency: "NPR", maximumFractionDigits: 0 }).format(val)
   }
@@ -620,6 +888,54 @@ export function InvoicesList() {
     }
   }
 
+  const handleApplyDiscount = async () => {
+    if (!discountingInvoice) return
+    if (!canEnableDiscount || maxAllowedDiscountPct <= 0) {
+      toast.error("Your role does not have permission to apply discounts")
+      return
+    }
+    const val = parseFloat(discountValue)
+    if (isNaN(val) || val <= 0) {
+      toast.error("Please enter a valid positive discount value")
+      return
+    }
+    if (discountType === "percentage" && val > 100) {
+      toast.error("Percentage discount cannot exceed 100%")
+      return
+    }
+    if (discountType === "percentage" && val > maxAllowedDiscountPct) {
+      toast.error(`Discount exceeds your allowed limit (${Math.floor(maxAllowedDiscountPct)}%)`)
+      return
+    }
+
+    try {
+      setDiscountSubmitting(true)
+      const payload: any = {
+        orderId: discountingInvoice.id,
+        discountType,
+        discountValue: val,
+        reason: discountReason.trim() || undefined,
+        applyToItemId: discountTargetItemId !== "all" ? Number(discountTargetItemId) : undefined
+      }
+
+      await apiRequest("/billing/invoices/discount", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      })
+
+      toast.success("Discount applied successfully")
+      setDiscountingInvoice(null)
+      setDiscountValue("")
+      setDiscountReason("")
+      setDiscountTargetItemId("all")
+      fetchInvoices()
+    } catch (err: any) {
+      toast.error(err.message || "Failed to apply discount")
+    } finally {
+      setDiscountSubmitting(false)
+    }
+  }
+
   const handleAddAdjustment = async () => {
     if (!adjustingInvoice || !newItemName.trim() || !newItemPrice.trim()) {
       toast.error("Item name and price are required")
@@ -630,6 +946,10 @@ export function InvoicesList() {
       toast.error("Price must be a number")
       return
     }
+    if (priceNum < 0 && !canEnableDiscount) {
+      toast.error("Your role does not have permission to apply discounts")
+      return
+    }
     try {
       setAdjustmentSubmitting(true)
       const res = await apiRequest("/billing/adjustments/add", {
@@ -637,7 +957,8 @@ export function InvoicesList() {
         body: JSON.stringify({
           orderId: adjustingInvoice.id,
           itemName: newItemName.trim(),
-          itemPrice: priceNum
+          itemPrice: priceNum,
+          ...(newItemRef ? { referenceId: newItemRef } : {}),
         })
       })
       toast.success("Adjustment added successfully")
@@ -650,6 +971,7 @@ export function InvoicesList() {
       }))
       setNewItemName("")
       setNewItemPrice("")
+      setNewItemRef(null)
       fetchInvoices()
     } catch (err: any) {
       toast.error(err.message || "Failed to add adjustment")
@@ -667,7 +989,7 @@ export function InvoicesList() {
           detailId
         })
       })
-      toast.success("Adjustment removed successfully")
+      toast.success("Adjustment removed & taxes recalculated")
       
       // Update adjustingInvoice details
       setAdjustingInvoice((prev: any) => ({
@@ -683,6 +1005,44 @@ export function InvoicesList() {
     }
   }
 
+  const handleUpdateAdjustment = async (detailId: number) => {
+    const nextPrice = parseFloat(editingItemPrice)
+    const nextName = editingItemName.trim()
+    if (!nextName) {
+      toast.error("Please enter an item name")
+      return
+    }
+    if (isNaN(nextPrice)) {
+      toast.error("Please enter a valid amount")
+      return
+    }
+    try {
+      setAdjustmentSubmitting(true)
+      const res = await apiRequest("/billing/adjustments/update", {
+        method: "POST",
+        body: JSON.stringify({
+          detailId,
+          itemName: nextName,
+          itemPrice: nextPrice
+        })
+      })
+      toast.success("Item updated & taxes recalculated")
+      setAdjustingInvoice((prev: any) => ({
+        ...prev,
+        amount: res.totalAmount,
+        items: res.items
+      }))
+      setEditingItemId(null)
+      setEditingItemName("")
+      setEditingItemPrice("")
+      fetchInvoices()
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update item")
+    } finally {
+      setAdjustmentSubmitting(false)
+    }
+  }
+
   return (
     <CardContainer title="Recent Invoices" description="Latest customer invoices and payments">
       <div className="flex flex-col md:flex-row gap-4 mb-6 items-center justify-between">
@@ -690,23 +1050,56 @@ export function InvoicesList() {
           <Input
             placeholder="Search by invoice number or name..."
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            onChange={(e) => {
+              const val = e.target.value
+              setSearch(val)
+              setPage(1)
+              onExternalFiltersChange?.({ search: val })
+            }}
             className="rounded-lg border-slate-300 bg-white pl-9 text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         </div>
         <div className="flex gap-2 items-center w-full md:w-auto">
-          <Select value={status} onValueChange={(val) => { setStatus(val); setPage(1); }}>
+          <Select
+            value={status}
+            onValueChange={(val) => {
+              setStatus(val)
+              setPage(1)
+              onExternalFiltersChange?.({ status: val })
+            }}
+          >
             <SelectTrigger className="w-full border-slate-300 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:w-40">
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
             <SelectContent className="border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
               <SelectItem value="all">All Statuses</SelectItem>
               <SelectItem value="paid">Paid</SelectItem>
+              <SelectItem value="credit">Credit</SelectItem>
               <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="overdue">Overdue</SelectItem>
+              <SelectItem value="cancelled">Cancelled</SelectItem>
             </SelectContent>
           </Select>
+          {canViewAccountingUrl && (
+            <Select
+              value={accountingStatus}
+              onValueChange={(val) => {
+                setAccountingStatus(val)
+                setPage(1)
+              }}
+            >
+              <SelectTrigger className="w-full border-slate-300 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:w-44">
+                <SelectValue placeholder="Accounting sync" />
+              </SelectTrigger>
+              <SelectContent className="border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
+                <SelectItem value="all">All Accounting</SelectItem>
+                <SelectItem value="failed">Sync Failed</SelectItem>
+                <SelectItem value="not_synced">Not Synced (Paid)</SelectItem>
+                <SelectItem value="synced">Synced</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
         </div>
       </div>
 
@@ -731,7 +1124,7 @@ export function InvoicesList() {
                 <th className="text-left p-4 text-sm font-semibold text-muted-foreground">Amount</th>
                 <th className="text-left p-4 text-sm font-semibold text-muted-foreground">Status</th>
                 <th className="text-left p-4 text-sm font-semibold text-muted-foreground">Payment Mode</th>
-                <th className="text-left p-4 text-sm font-semibold text-muted-foreground">Accounting</th>
+                {canViewAccountingUrl && <th className="text-left p-4 text-sm font-semibold text-muted-foreground">Accounting</th>}
                 <th className="text-right p-4 text-sm font-semibold text-muted-foreground"></th>
               </tr>
             </thead>
@@ -757,9 +1150,21 @@ export function InvoicesList() {
                   <td className="p-4 text-sm text-foreground/80">{invoice.packageName}</td>
                   <td className="p-4 text-sm font-semibold text-foreground">{formatNpr(invoice.amount)}</td>
                   <td className="p-4">
-                    <StatusBadge status={invoice.status as any} />
+                    {invoice.status === "cancelled" || invoice.isCancelled ? (
+                      <div className="space-y-1">
+                        <Badge variant="destructive" className="bg-red-600 text-white">Cancelled</Badge>
+                        {invoice.cancelNote && (
+                          <div className="max-w-[200px] truncate text-[11px] text-red-600 dark:text-red-400" title={invoice.cancelNote}>
+                            {invoice.cancelNote}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <StatusBadge status={invoice.status as any} />
+                    )}
                   </td>
                   <td className="p-4 text-sm font-medium text-foreground">{invoice.paymentMethod ? getDisplayPaymentMethod(invoice.paymentMethod) : "—"}</td>
+                  {canViewAccountingUrl && (
                   <td className="p-4 text-sm">
                     {invoice.accountingInvoiceId ? (
                       <div className="space-y-1">
@@ -771,9 +1176,21 @@ export function InvoicesList() {
                         )}
                       </div>
                     ) : invoice.accountingSyncError ? (
-                      <span className="text-xs text-red-600" title={invoice.accountingSyncError}>Sync failed</span>
+                      <div
+                        className="flex max-w-xs items-start gap-1.5 text-xs text-red-600"
+                        title={invoice.accountingSyncError}
+                      >
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <div className="space-y-0.5">
+                          <div className="font-semibold">
+                            {invoice.accountingProvider ? `${invoice.accountingProvider} sync failed` : "Accounting sync failed"}
+                          </div>
+                          <div className="break-words leading-4">{invoice.accountingSyncError}</div>
+                        </div>
+                      </div>
                     ) : <span className="text-muted-foreground">—</span>}
                   </td>
+                  )}
                   <td className="p-4 text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -788,14 +1205,30 @@ export function InvoicesList() {
                         <DropdownMenuItem className="cursor-pointer" onClick={() => openInvoiceDetails(invoice)}>
                           View details
                         </DropdownMenuItem>
-                        {invoice.status === "paid" && (
+                        {canViewAccountingUrl && (
+                          <DropdownMenuItem className="cursor-pointer" onClick={() => setApiLogsTarget({ orderId: invoice.id, label: invoice.invoiceId })}>
+                            Accounting API Logs
+                          </DropdownMenuItem>
+                        )}
+                        {(invoice.status === "paid" || invoice.status === "credit" || invoice.isCredit) && (
                           <>
-                            <DropdownMenuItem className="cursor-pointer" onClick={() => { setSelectedInvoice(invoice); setDialogView("receipt"); }}>
-                              Print Cash Receipt
-                            </DropdownMenuItem>
-                            {invoice.accountingInvoiceId && invoice.accountingProvider === "NEPURIX" && invoice.accountingInvoiceUrl && (
+                            {invoice.status === "paid" && (
+                              <DropdownMenuItem className="cursor-pointer" onClick={() => { setSelectedInvoice(invoice); setDialogView("receipt"); }}>
+                                Print Cash Receipt
+                              </DropdownMenuItem>
+                            )}
+                            {canViewAccountingUrl && invoice.accountingInvoiceId && invoice.accountingProvider === "NEPURIX" && invoice.accountingInvoiceUrl && (
                               <DropdownMenuItem className="cursor-pointer text-purple-600 focus:text-purple-600" onClick={() => window.open(invoice.accountingInvoiceUrl, "_blank")}>
                                 Print Nepurix Invoice
+                              </DropdownMenuItem>
+                            )}
+                            {isAdminUser && invoice.accountingInvoiceId && (
+                              <DropdownMenuItem
+                                className="cursor-pointer text-indigo-600 focus:text-indigo-600"
+                                disabled={accountingRepushingId === invoice.id}
+                                onClick={() => handleRepushToAccounting(invoice)}
+                              >
+                                {accountingRepushingId === invoice.id ? "Updating Accounting..." : "Update / Re-Push to Accounting"}
                               </DropdownMenuItem>
                             )}
                             {!invoice.accountingInvoiceId && !invoice.isTrialInvoice && Number(invoice.amount) > 0 && (
@@ -807,17 +1240,75 @@ export function InvoicesList() {
                                 {accountingSyncingId === invoice.id ? "Sending to accounting..." : "Send to Accounting"}
                               </DropdownMenuItem>
                             )}
+                            {invoice.status === "paid" && !invoice.isTrialInvoice && (
+                              <DropdownMenuItem
+                                className="cursor-pointer text-teal-600 focus:text-teal-600"
+                                disabled={billingSyncingId === invoice.id}
+                                onClick={() => handleSyncBilling(invoice)}
+                              >
+                                {billingSyncingId === invoice.id ? "Syncing billing..." : "Sync Billing & Plan"}
+                              </DropdownMenuItem>
+                            )}
                           </>
                         )}
-                        {invoice.status !== "paid" && (
+                        {invoice.status !== "paid" && invoice.status !== "cancelled" && !invoice.isCancelled && (
                           <>
                             <DropdownMenuSeparator className="bg-border" />
-                            <DropdownMenuItem className="text-blue-600 focus:text-blue-600 dark:focus:bg-blue-950 cursor-pointer" onClick={() => setAdjustingInvoice(invoice)}>
-                              Adjust
+                            {canEnableDiscount && (
+                              <DropdownMenuItem 
+                                className="text-amber-600 focus:text-amber-600 dark:focus:bg-amber-950 cursor-pointer flex items-center gap-2" 
+                                onClick={() => {
+                                  setDiscountingInvoice(invoice)
+                                  setDiscountType("percentage")
+                                  setDiscountValue("")
+                                  setDiscountReason("")
+                                  setDiscountTargetItemId("all")
+                                }}
+                              >
+                                <Percent className="h-4 w-4" />
+                                Discount
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem 
+                              className="text-blue-600 focus:text-blue-600 dark:focus:bg-blue-950 cursor-pointer flex items-center gap-2" 
+                              onClick={() => setAdjustingInvoice(invoice)}
+                            >
+                              <SlidersHorizontal className="h-4 w-4" />
+                              Adjust / Items
                             </DropdownMenuItem>
                             <DropdownMenuSeparator className="bg-border" />
-                            <DropdownMenuItem className="text-green-600 focus:text-green-600 focus:bg-green-50 dark:focus:bg-green-950 cursor-pointer" onClick={() => openMarkPaid(invoice)}>
+                            <DropdownMenuItem 
+                              className="text-green-600 focus:text-green-600 focus:bg-green-50 dark:focus:bg-green-950 cursor-pointer flex items-center gap-2" 
+                              onClick={() => openMarkPaid(invoice)}
+                            >
+                              <CheckCircle2 className="h-4 w-4" />
                               Mark as paid
+                            </DropdownMenuItem>
+                            {!invoice.isCredit && invoice.status !== "credit" && (
+                              <DropdownMenuItem
+                                className="text-amber-600 focus:text-amber-600 focus:bg-amber-50 dark:focus:bg-amber-950 cursor-pointer flex items-center gap-2"
+                                disabled={creditMarkingId === invoice.id}
+                                onClick={() => handleMarkAsCredit(invoice)}
+                              >
+                                <Tag className="h-4 w-4" />
+                                {creditMarkingId === invoice.id ? "Marking Credit..." : "Mark as Credit"}
+                              </DropdownMenuItem>
+                            )}
+                          </>
+                        )}
+                        {invoice.status !== "cancelled" && !invoice.isCancelled && canCancelInvoice && (
+                          <>
+                            <DropdownMenuSeparator className="bg-border" />
+                            <DropdownMenuItem
+                              className="text-red-600 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950 cursor-pointer flex items-center gap-2"
+                              onClick={() => {
+                                setCancelTargetInvoice(invoice)
+                                setCancelReason("")
+                                setCancelReleaseInvoiceNo(true)
+                              }}
+                            >
+                              <X className="h-4 w-4" />
+                              Cancel Invoice
                             </DropdownMenuItem>
                           </>
                         )}
@@ -905,49 +1396,349 @@ export function InvoicesList() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!adjustingInvoice} onOpenChange={(open) => { if (!open) { setAdjustingInvoice(null); setNewItemName(""); setNewItemPrice(""); } }}>
+      {/* Discount Modal */}
+      <Dialog open={!!discountingInvoice} onOpenChange={(open) => { if (!open) { setDiscountingInvoice(null); setDiscountValue(""); setDiscountReason(""); } }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Adjust Invoice: {adjustingInvoice?.invoiceId}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2 text-foreground">
+              <Tag className="h-5 w-5 text-amber-500" />
+              Apply Discount - {discountingInvoice?.invoiceId || `INV-${discountingInvoice?.id}`}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 my-2">
+            <div className="bg-muted/40 p-3 rounded-lg flex justify-between items-center text-sm border border-border">
+              <div>
+                <p className="font-semibold text-foreground">{discountingInvoice?.customer || "Customer"}</p>
+                <p className="text-xs text-muted-foreground">{discountingInvoice?.packageName || "Package"}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-muted-foreground">Current Total</p>
+                <p className="font-bold text-base text-foreground">{formatNpr(Number(discountingInvoice?.amount || 0))}</p>
+              </div>
+            </div>
+
+            {/* Discount Type Selector */}
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-muted-foreground">Discount Mode</label>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant={discountType === "percentage" ? "default" : "outline"}
+                  onClick={() => { setDiscountType("percentage"); setDiscountValue(""); }}
+                  className={`gap-2 ${discountType === "percentage" ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}`}
+                >
+                  <Percent className="h-4 w-4" />
+                  Percentage (%)
+                </Button>
+                <Button
+                  type="button"
+                  variant={discountType === "flat" ? "default" : "outline"}
+                  onClick={() => { setDiscountType("flat"); setDiscountValue(""); }}
+                  className={`gap-2 ${discountType === "flat" ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}`}
+                >
+                  <span className="font-bold text-xs">NPR</span>
+                  Flat Amount
+                </Button>
+              </div>
+            </div>
+
+            {/* Target Item Selection (Optional) */}
+            {discountingInvoice?.items && discountingInvoice.items.length > 1 && (
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Apply Discount On</label>
+                <Select value={discountTargetItemId} onValueChange={setDiscountTargetItemId}>
+                  <SelectTrigger className="bg-background border-input text-foreground">
+                    <SelectValue placeholder="Select target item" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-popover border-border text-popover-foreground">
+                    <SelectItem value="all">Entire Invoice / Subtotal</SelectItem>
+                    {discountingInvoice.items.filter((i: any) => Number(i.itemPrice) > 0).map((item: any) => (
+                      <SelectItem key={item.id} value={String(item.id)}>
+                        {item.itemName} ({formatNpr(Number(item.itemPrice))})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {/* Discount Value Input & Presets */}
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-muted-foreground">
+                {discountType === "percentage" ? "Discount Percentage (%)" : "Discount Amount (NPR)"}
+              </label>
+              <Input
+                type="number"
+                min="0"
+                max={discountType === "percentage" ? "100" : undefined}
+                placeholder={discountType === "percentage" ? "e.g. 10" : "e.g. 250"}
+                value={discountValue}
+                onChange={(e) => setDiscountValue(e.target.value)}
+                disabled={discountSubmitting}
+                autoFocus
+              />
+
+              {/* Quick Presets */}
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {discountType === "percentage" ? (
+                  [5, 10, 15, 20, 25, 50, 100].map((pct) => (
+                    <Button
+                      key={pct}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={`h-7 px-2.5 text-xs ${discountValue === String(pct) ? "border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold" : ""}`}
+                      onClick={() => setDiscountValue(String(pct))}
+                    >
+                      {pct}%
+                    </Button>
+                  ))
+                ) : (
+                  [100, 200, 300, 500, 1000].map((amt) => (
+                    <Button
+                      key={amt}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={`h-7 px-2.5 text-xs ${discountValue === String(amt) ? "border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold" : ""}`}
+                      onClick={() => setDiscountValue(String(amt))}
+                    >
+                      NPR {amt}
+                    </Button>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Reason / Notes Input */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">Reason / Description (Optional)</label>
+              <Input
+                placeholder="e.g. Promotional Offer, Customer Retention"
+                value={discountReason}
+                onChange={(e) => setDiscountReason(e.target.value)}
+                disabled={discountSubmitting}
+              />
+              <div className="flex flex-wrap gap-1 pt-1">
+                {["Special Promotion", "Customer Retention", "Management Approval", "Service Compensation"].map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setDiscountReason(tag)}
+                    className="text-[11px] bg-muted hover:bg-muted/80 text-muted-foreground px-2 py-0.5 rounded-md transition-colors border border-border"
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Live Calculation Preview */}
+            {(() => {
+              const val = parseFloat(discountValue)
+              if (isNaN(val) || val <= 0) return null
+
+              let targetBase = Number(discountingInvoice?.amount || 0)
+              if (discountTargetItemId !== "all") {
+                const target = discountingInvoice?.items?.find((i: any) => i.id === Number(discountTargetItemId))
+                if (target) targetBase = Math.max(0, Number(target.itemPrice))
+              }
+              const calcDiscount = discountType === "percentage"
+                ? Math.round((targetBase * val) / 100 * 100) / 100
+                : Math.min(Number(discountingInvoice?.amount || 0), val)
+              const newTotal = Math.max(0, Number(discountingInvoice?.amount || 0) - calcDiscount)
+
+              return (
+                <div className="border border-amber-500/30 bg-amber-500/10 dark:bg-amber-950/30 p-3.5 rounded-lg space-y-1.5 text-sm">
+                  <div className="flex justify-between text-muted-foreground text-xs">
+                    <span>Base Amount:</span>
+                    <span>{formatNpr(Number(discountingInvoice?.amount || 0))}</span>
+                  </div>
+                  <div className="flex justify-between font-medium text-amber-600 dark:text-amber-400">
+                    <span>Calculated Discount:</span>
+                    <span>- {formatNpr(calcDiscount)}</span>
+                  </div>
+                  <div className="border-t border-amber-500/20 pt-1.5 flex justify-between font-bold text-foreground">
+                    <span>New Total Amount:</span>
+                    <span className="text-base text-primary">{formatNpr(newTotal)}</span>
+                  </div>
+                </div>
+              )
+            })()}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setDiscountingInvoice(null)} disabled={discountSubmitting}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleApplyDiscount}
+                disabled={discountSubmitting || !discountValue.trim() || isNaN(parseFloat(discountValue)) || parseFloat(discountValue) <= 0}
+                className="gap-2 bg-amber-600 hover:bg-amber-700 text-white"
+              >
+                {discountSubmitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Percent className="h-4 w-4" />
+                )}
+                Apply Discount
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Adjust Invoice Items Modal */}
+      <Dialog open={!!adjustingInvoice} onOpenChange={(open) => { if (!open) { setAdjustingInvoice(null); setNewItemName(""); setNewItemPrice(""); setEditingItemId(null); setEditingItemPrice(""); } }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <SlidersHorizontal className="h-5 w-5 text-blue-500" />
+              Adjust Invoice Items: {adjustingInvoice?.invoiceId || `INV-${adjustingInvoice?.id}`}
+            </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 my-2">
             <div>
-              <h4 className="text-sm font-semibold mb-2 text-foreground">Current Items</h4>
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="text-sm font-semibold text-foreground">Current Items & Adjustments</h4>
+                <span className="text-[11px] text-muted-foreground">Taxes &amp; VAT recalculate automatically</span>
+              </div>
               {adjustingInvoice?.items && adjustingInvoice.items.length > 0 ? (
-                <div className="border border-border rounded-lg divide-y divide-border overflow-hidden bg-background max-h-48 overflow-y-auto">
-                  {adjustingInvoice.items.map((item: any) => (
-                    <div key={item.id} className="flex justify-between items-center p-3 text-sm">
-                      <div className="flex-1 min-w-0 pr-4">
-                        <p className="font-medium text-foreground truncate">{item.itemName}</p>
-                        <p className="text-xs text-muted-foreground">Price: {formatNpr(item.itemPrice)}</p>
+                <div className="border border-border rounded-lg divide-y divide-border overflow-hidden bg-background max-h-64 overflow-y-auto">
+                  {adjustingInvoice.items.map((item: any) => {
+                    const isDiscount = Number(item.itemPrice) < 0
+                    const isEditing = editingItemId === item.id
+                    return (
+                      <div key={item.id} className="flex justify-between items-center gap-2 p-3 text-sm">
+                        <div className="flex-1 min-w-0 pr-2">
+                          <div className="flex items-center gap-2">
+                            <p className="font-medium text-foreground truncate">{item.itemName}</p>
+                            {isDiscount && (
+                              <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                Discount
+                              </span>
+                            )}
+                          </div>
+                          {isEditing ? (
+                            <div className="space-y-1.5 mt-1.5">
+                              <InvoiceItemSelector
+                                addonCharges={addonCharges}
+                                disabled={adjustmentSubmitting}
+                                onSelectItem={({ itemName, itemPrice }) => {
+                                  setEditingItemName(itemName)
+                                  if (itemPrice && (!editingItemPrice || Number(editingItemPrice) === 0)) {
+                                    setEditingItemPrice(itemPrice)
+                                  }
+                                }}
+                              />
+                              <Input
+                                type="text"
+                                value={editingItemName}
+                                onChange={(e) => setEditingItemName(e.target.value)}
+                                placeholder="Item name"
+                                className="h-7 w-full text-xs"
+                                disabled={adjustmentSubmitting}
+                              />
+                              <div className="flex items-center gap-1.5">
+                                <Input
+                                  type="number"
+                                  step="0.01"
+                                  value={editingItemPrice}
+                                  onChange={(e) => setEditingItemPrice(e.target.value)}
+                                  placeholder="Amount"
+                                  className="h-7 w-28 text-xs"
+                                  disabled={adjustmentSubmitting}
+                                  autoFocus
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs gap-1"
+                                  disabled={adjustmentSubmitting}
+                                  onClick={() => handleUpdateAdjustment(item.id)}
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  Save
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs"
+                                  disabled={adjustmentSubmitting}
+                                  onClick={() => {
+                                    setEditingItemId(null)
+                                    setEditingItemName("")
+                                    setEditingItemPrice("")
+                                  }}
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className={`text-xs ${isDiscount ? "text-amber-600 dark:text-amber-400 font-semibold" : "text-muted-foreground"}`}>
+                              {isDiscount ? `- ${formatNpr(Math.abs(item.itemPrice))}` : formatNpr(item.itemPrice)}
+                            </p>
+                          )}
+                        </div>
+                        {!isEditing && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              disabled={adjustmentSubmitting}
+                              onClick={() => {
+                                setEditingItemId(item.id)
+                                setEditingItemName(String(item.itemName ?? ""))
+                                setEditingItemPrice(String(item.itemPrice ?? 0))
+                              }}
+                              className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+                              title="Edit item"
+                            >
+                              <Pencil className="h-4 w-4" />
+                              <span className="sr-only">Edit Amount</span>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              disabled={adjustmentSubmitting}
+                              onClick={() => handleRemoveAdjustment(item.id)}
+                              className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                              title="Remove item from invoice"
+                            >
+                              <Trash className="h-4 w-4" />
+                              <span className="sr-only">Delete</span>
+                            </Button>
+                          </div>
+                        )}
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        disabled={adjustmentSubmitting}
-                        onClick={() => handleRemoveAdjustment(item.id)}
-                        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                      >
-                        <Trash className="h-4 w-4" />
-                        <span className="sr-only">Delete</span>
-                      </Button>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground italic bg-muted/40 p-4 rounded-lg text-center">No items on this invoice.</p>
               )}
             </div>
 
-            <div className="border-t border-border pt-4">
-              <h4 className="text-sm font-semibold mb-3 text-foreground">Add Custom Adjustment</h4>
+            <div className="border-t border-border pt-4 space-y-3">
+              <h4 className="text-sm font-semibold text-foreground">Add Custom Item / Charge</h4>
+              <InvoiceItemSelector
+                addonCharges={addonCharges}
+                disabled={adjustmentSubmitting}
+                onSelectItem={({ itemName, itemPrice, referenceId }) => {
+                  setNewItemName(itemName)
+                  if (itemPrice) setNewItemPrice(itemPrice)
+                  setNewItemRef(referenceId ?? null)
+                }}
+              />
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">Item Name</label>
                   <Input
-                    placeholder="e.g. Discount, Router Charge"
+                    placeholder="e.g. Router Charge, Setup Fee"
                     value={newItemName}
-                    onChange={(e) => setNewItemName(e.target.value)}
+                    onChange={(e) => { setNewItemName(e.target.value); setNewItemRef(null) }}
                     disabled={adjustmentSubmitting}
                   />
                 </div>
@@ -955,7 +1746,7 @@ export function InvoicesList() {
                   <label className="text-xs font-medium text-muted-foreground">Amount (NPR)</label>
                   <Input
                     type="number"
-                    placeholder="e.g. 150 or -200"
+                    placeholder="e.g. 500 or -200"
                     value={newItemPrice}
                     onChange={(e) => setNewItemPrice(e.target.value)}
                     disabled={adjustmentSubmitting}
@@ -977,8 +1768,8 @@ export function InvoicesList() {
             </div>
 
             <div className="border-t border-border pt-4 flex justify-between items-center text-sm font-semibold">
-              <span className="text-foreground">Updated Total (Excl. VAT):</span>
-              <span className="text-primary text-base">
+              <span className="text-foreground">Updated Total:</span>
+              <span className="text-primary text-base font-bold">
                 {adjustingInvoice && formatNpr(Number(adjustingInvoice.amount))}
               </span>
             </div>
@@ -1045,6 +1836,232 @@ export function InvoicesList() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Cancel Invoice Confirmation Modal */}
+      <Dialog
+        open={Boolean(cancelTargetInvoice)}
+        onOpenChange={(open) => {
+          if (!open && !cancelSubmitting) {
+            setCancelTargetInvoice(null)
+            setCancelReason("")
+            setCancelReleaseInvoiceNo(true)
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-600">
+              <AlertTriangle className="h-5 w-5" />
+              Cancel Invoice {cancelTargetInvoice?.invoiceId}
+            </DialogTitle>
+            <DialogDescription>
+              Confirm cancelling this invoice. This will mark the invoice cancelled and reverse the customer&apos;s subscription expiration date back to the previous expiry date.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm space-y-1">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Customer:</span>
+                <span className="font-medium">{cancelTargetInvoice?.customer}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Order #:</span>
+                <span className="font-mono font-medium">{cancelTargetInvoice?.id}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Used Invoice Number:</span>
+                <span className="font-mono font-semibold">
+                  {cancelTargetInvoice?.rawInvoiceId ? `#${cancelTargetInvoice.rawInvoiceId}` : "Not assigned"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Amount:</span>
+                <span className="font-mono font-semibold">{formatNpr(cancelTargetInvoice?.amount || 0)}</span>
+              </div>
+            </div>
+
+            <div className={`rounded-lg border p-3 space-y-1.5 ${cancelTargetInvoice?.rawInvoiceId ? "border-amber-300 bg-amber-50/70 dark:bg-amber-950/20" : "border-border bg-muted/30"}`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <Label htmlFor="invoices-cancel-release-inv" className="text-sm font-semibold cursor-pointer">
+                    Free Invoice Number for Reuse
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    {cancelTargetInvoice?.rawInvoiceId
+                      ? (cancelReleaseInvoiceNo
+                          ? `ON: Invoice #${cancelTargetInvoice.rawInvoiceId} will be freed so the branch can reuse it on the next recharge.`
+                          : `OFF: Invoice #${cancelTargetInvoice.rawInvoiceId} will stay voided/locked and cannot be reused in this fiscal year.`)
+                      : "No branch invoice number was assigned to this credit/unpaid order."}
+                  </p>
+                </div>
+                <Switch
+                  id="invoices-cancel-release-inv"
+                  checked={Boolean(cancelTargetInvoice?.rawInvoiceId) && cancelReleaseInvoiceNo}
+                  disabled={!cancelTargetInvoice?.rawInvoiceId || cancelSubmitting}
+                  onCheckedChange={(checked) => setCancelReleaseInvoiceNo(Boolean(checked))}
+                />
+              </div>
+            </div>
+
+            {cancelPreview && Number(cancelPreview.originalDeducted || 0) > 0 && (() => {
+              const orig = Number(cancelPreview.originalDeducted || 0)
+              const ded = Math.min(orig, Math.max(0, Number(cancelDeductionAmount || 0) || 0))
+              const refAmt = Math.max(0, Math.round((orig - ded) * 100) / 100)
+              return (
+                <div className="rounded-lg border border-blue-200 bg-blue-50/60 dark:border-blue-800/50 dark:bg-blue-950/20 p-3 space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Wallet Deducted ({cancelPreview.entityType || "BRANCH"}):</span>
+                    <span className="font-mono font-semibold">{formatNpr(orig)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Used Duration (Auto):</span>
+                    <span className="font-mono">{cancelPreview.usedDays} / {cancelPreview.totalDays} days</span>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="invoices-cancel-deduction" className="text-xs font-semibold">
+                      Deduction Amount (NPR) — Auto-calculated, editable
+                    </Label>
+                    <Input
+                      id="invoices-cancel-deduction"
+                      type="number"
+                      min="0"
+                      max={orig}
+                      step="0.01"
+                      value={cancelDeductionAmount}
+                      onChange={(e) => setCancelDeductionAmount(e.target.value)}
+                      disabled={cancelSubmitting}
+                    />
+                  </div>
+                  <div className="flex justify-between border-t pt-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                    <span>Refundable to Wallet:</span>
+                    <span className="font-mono">{formatNpr(refAmt)}</span>
+                  </div>
+                </div>
+              )
+            })()}
+
+            {cancelPreview?.nextActiveOrder && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50/70 dark:border-amber-800/60 dark:bg-amber-950/25 p-3 space-y-2.5 text-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-amber-900 dark:text-amber-200">
+                      Next Active Invoice Date Adjustment (#{cancelPreview.nextActiveOrder.id}{cancelPreview.nextActiveOrder.invoiceId ? ` • Inv ${cancelPreview.nextActiveOrder.invoiceId}` : ""})
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {cancelPreview.nextActiveOrder.packageName || "Active renewal"} currently runs{" "}
+                      {toNepalDateInput(cancelPreview.nextActiveOrder.currentPackageStart) || "—"} to{" "}
+                      {toNepalDateInput(cancelPreview.nextActiveOrder.currentPackageEnd) || "—"}.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={cancelAdjustNextDates}
+                    disabled={cancelSubmitting}
+                    onCheckedChange={(checked) => setCancelAdjustNextDates(Boolean(checked))}
+                  />
+                </div>
+                {cancelAdjustNextDates && (
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <div className="space-y-1">
+                      <Label htmlFor="invoices-cancel-next-start" className="text-xs">New Start Date</Label>
+                      <Input
+                        id="invoices-cancel-next-start"
+                        type="date"
+                        value={cancelNextStartDate}
+                        onChange={(e) => setCancelNextStartDate(e.target.value)}
+                        disabled={cancelSubmitting}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="invoices-cancel-next-end" className="text-xs">New End Date</Label>
+                      <Input
+                        id="invoices-cancel-next-end"
+                        type="date"
+                        value={cancelNextEndDate}
+                        onChange={(e) => setCancelNextEndDate(e.target.value)}
+                        disabled={cancelSubmitting}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="invoices-cancel-reason">Cancellation Reason</Label>
+              <Input
+                id="invoices-cancel-reason"
+                placeholder="e.g. Wrong package / duplicate entry"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                disabled={cancelSubmitting}
+              />
+            </div>
+
+            <div className="rounded-md bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 p-2.5 text-xs text-red-700 dark:text-red-300">
+              {cancelPreview?.nextActiveOrder
+                ? "Remaining active invoice dates and customer RADIUS expiration will be synced safely without wiping newer paid periods."
+                : "Customer's subscription expiration date will be reversed back to its previous expiry date and synced to RADIUS."}
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={cancelSubmitting}
+              onClick={() => setCancelTargetInvoice(null)}
+            >
+              Keep Invoice
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={cancelSubmitting}
+              onClick={async () => {
+                if (!cancelTargetInvoice) return
+                try {
+                  setCancelSubmitting(true)
+                  const res = await apiRequest(`/billing/orders/${cancelTargetInvoice.id}/cancel`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                      reason: cancelReason.trim() || "Cancelled by administrator",
+                      releaseInvoiceNumber: cancelReleaseInvoiceNo,
+                      deductionAmount: Math.max(0, Number(cancelDeductionAmount || 0) || 0),
+                      ...(cancelPreview?.nextActiveOrder ? {
+                        adjustNextInvoiceDates: cancelAdjustNextDates,
+                        nextOrderId: cancelPreview.nextActiveOrder.id,
+                        ...(cancelAdjustNextDates && cancelNextStartDate ? { nextPackageStart: cancelNextStartDate } : {}),
+                        ...(cancelAdjustNextDates && cancelNextEndDate ? { nextPackageEnd: cancelNextEndDate } : {}),
+                      } : {}),
+                    }),
+                  })
+                  const freedMsg = res?.releasedInvoiceNumber ? ` (Invoice #${res.releasedInvoiceNumber} freed for reuse)` : ""
+                  const adjMsg = res?.adjustedNextOrder ? ` • Order #${res.adjustedNextOrder.id} updated` : ""
+                  const refundMsg = res?.walletRefund?.refunded ? ` • Refunded NPR ${Number(res.walletRefund.refundableAmount || 0).toFixed(2)} to wallet` : ""
+                  toast.success(`Invoice cancelled & expiry synced${freedMsg}${adjMsg}${refundMsg}`)
+                  setCancelTargetInvoice(null)
+                  setCancelReason("")
+                  setCancelReleaseInvoiceNo(true)
+                  fetchInvoices()
+                } catch (err: any) {
+                  toast.error(err?.message || "Failed to cancel invoice")
+                } finally {
+                  setCancelSubmitting(false)
+                }
+              }}
+            >
+              {cancelSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
+              Confirm Cancel Invoice
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AccountingApiLogsDialog
+        orderId={apiLogsTarget?.orderId ?? null}
+        invoiceLabel={apiLogsTarget?.label}
+        open={Boolean(apiLogsTarget)}
+        onOpenChange={(open) => { if (!open) setApiLogsTarget(null) }}
+      />
     </CardContainer>
   )
 }

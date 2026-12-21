@@ -7,12 +7,13 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
 import { toast } from "react-hot-toast" // Re-added toast import
-import { Upload } from "lucide-react"
+import { Upload, ShieldCheck } from "lucide-react"
 // import bcrypt from "bcryptjs" // REMOVED: Hashing should happen on backend
 import type { User } from "@/components/admin/user-management"
 import { useRouter } from "next/navigation"
 import { apiRequest } from "@/lib/api" // Adjusted import path for apiRequest
 import { BranchHierarchySelector, type BranchItem } from "@/components/admin/branch-hierarchy-selector"
+import { Badge } from "@/components/ui/badge"
 
 interface Option {
   label: string
@@ -26,10 +27,11 @@ interface EditUserFormProps {
   branches: BranchItem[]
   onComplete: () => void
   onCancel: () => void;
+  onManagePermissions?: () => void
   buildAvatarUrl: (avatarPath?: string | null) => string
 }
 
-export function EditUserForm({ user, roles, departments, branches, onComplete, onCancel, buildAvatarUrl }: EditUserFormProps) {
+export function EditUserForm({ user, roles, departments, branches, onComplete, onCancel, onManagePermissions, buildAvatarUrl }: EditUserFormProps) {
   const router = useRouter()
   const [formData, setFormData] = useState({
     name: user.name,
@@ -337,6 +339,33 @@ export function EditUserForm({ user, roles, departments, branches, onComplete, o
           primaryBranchId={formData.branchId === "none" ? undefined : formData.branchId}
         />
       </div>
+
+      {onManagePermissions && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 bg-muted/30">
+          <div className="space-y-1">
+            <div className="text-sm font-medium flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              User-Wise Permissions
+              {(user.userPermissionOverrides?.grantedPermissionIds?.length || 0) > 0 && (
+                <Badge className="text-[10px] bg-emerald-600 text-white">
+                  +{user.userPermissionOverrides?.grantedPermissionIds?.length} Extra
+                </Badge>
+              )}
+              {(user.userPermissionOverrides?.deniedPermissionIds?.length || 0) > 0 && (
+                <Badge variant="destructive" className="text-[10px]">
+                  -{user.userPermissionOverrides?.deniedPermissionIds?.length} Revoked
+                </Badge>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Add extra permissions or restrict specific actions for this user without changing their role.
+            </p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={onManagePermissions} className="gap-1.5">
+            <ShieldCheck className="h-4 w-4 text-emerald-600" /> Modify User Permissions
+          </Button>
+        </div>
+      )}
 
       {/* Profile Picture */}
       <div className="space-y-1">

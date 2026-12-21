@@ -1,17 +1,16 @@
 "use client"
 
 import React, { useState, useEffect, useMemo } from "react"
+import { useRouter } from "next/navigation"
 import { CardContainer } from "@/components/ui/card-container"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { CalendarDateTimeInput } from "@/components/ui/calendar-datetime-input"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { OrchestrationConsole } from "@/components/ui/orchestration-console"
 import { toast } from "react-hot-toast"
 import { useAuth } from "@/contexts/AuthContext"
 import {
@@ -70,6 +69,7 @@ import {
 } from "lucide-react"
 import { useConfirmToast } from "@/hooks/use-confirm-toast"
 import { apiRequest } from "@/lib/api"
+import { makeVoipCall } from "@/lib/voip"
 import { SearchableSelect, type Option } from "@/components/ui/searchable-select"
 import { Slider } from "@/components/ui/slider"
 
@@ -78,7 +78,7 @@ import dynamic from 'next/dynamic'
 import "leaflet/dist/leaflet.css"
 
 // Dynamically import map components to avoid SSR issues
-const MapContainer = dynamic(() => import('@/components/maps/safe-map-container').then(mod => mod.SafeMapContainer), { ssr: false })
+const MapContainer = dynamic(() => import('react-leaflet').then(mod => mod.MapContainer), { ssr: false })
 const TileLayer = dynamic(() => import('react-leaflet').then(mod => mod.TileLayer), { ssr: false })
 const Marker = dynamic(() => import('react-leaflet').then(mod => mod.Marker), { ssr: false })
 const Popup = dynamic(() => import('react-leaflet').then(mod => mod.Popup), { ssr: false })
@@ -449,7 +449,11 @@ export function ActiveLeads({
     onConvertLead,
     onStatusChange
 }: ActiveLeadsProps) {
-    const { user } = useAuth()
+    const router = useRouter()
+    const { user, hasPermission } = useAuth()
+    const roleLower = String(typeof user?.role === "string" ? user.role : (user?.role as any)?.name || "").toLowerCase()
+    const isAdminUser = ["administrator", "admin", "isp_admin", "isp admin", "super_admin", "super admin", "global admin", "global_admin"].includes(roleLower)
+    const canSendSms = isAdminUser || hasPermission("customer_send_sms")
     const [leads, setLeads] = useState<Lead[]>([])
     const [loading, setLoading] = useState(false)
     const [searchQuery, setSearchQuery] = useState("")
@@ -825,16 +829,7 @@ export function ActiveLeads({
             return
         }
         try {
-            await apiRequest(`/yeaster/calls/make`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    extension,
-                    caller: extension,
-                    callee: phoneNumber,
-                    number: phoneNumber,
-                    autoanswer: "yes",
-                })
-            })
+            await makeVoipCall({ extension, number: phoneNumber })
             toast.success("Calling " + phoneNumber)
         } catch (error: any) {
             console.error("Call error:", error)
@@ -1032,48 +1027,7 @@ export function ActiveLeads({
             toast.error("Only qualified leads can be converted to customers")
             return
         }
-
-        setConvertingLead(lead)
-        const leadLat = lead.metadata?.latitude || ""
-        const leadLon = lead.metadata?.longitude || ""
-
-        setConversionForm({
-            idNumber: "",
-            streetAddress: lead.address || "",
-            city: lead.district || "",
-            state: lead.province || "",
-            zipCode: "",
-            lat: leadLat ? leadLat.toString() : "",
-            lon: leadLon ? leadLon.toString() : "",
-            deviceName: "",
-            deviceMac: "",
-            assignedPkg: lead.interestedPackageId || "",
-            rechargeable: false,
-            membershipId: lead.memberShipId || "",
-            existingISPId: "",
-            isReferenced: false,
-            referencedById: ""
-        })
-
-        // Reset map state
-        setConvertMapPosition([27.7172, 85.3240])
-        setConvertNearestSplitters([])
-        setConvertServiceAvailable(null)
-        setConvertServiceRadius(0.1)
-
-        if (leadLat && leadLon) {
-            const lat = parseFloat(leadLat.toString())
-            const lng = parseFloat(leadLon.toString())
-            if (!isNaN(lat) && !isNaN(lng)) {
-                setConvertMapPosition([lat, lng])
-                const nearest = findNearestSplitters(lat, lng, convertServiceRadius)
-                setConvertNearestSplitters(nearest)
-                const serviceAvailable = nearest.some(splitter => splitter.distance <= convertServiceRadius)
-                setConvertServiceAvailable(serviceAvailable)
-            }
-        }
-
-        setShowConvertDialog(true)
+        router.push(`/customers/new?leadId=${lead.id}`)
     }
 
     const handleConvertLocationSelect = (lat: number, lng: number) => {
@@ -1405,8 +1359,8 @@ export function ActiveLeads({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <Label htmlFor="scheduledAt">Scheduled Date & Time <span className="text-red-500">*</span></Label>
-                                <CalendarDateTimeInput id="scheduledAt" value={followUpForm.scheduledAt}
-                                    onChange={(value) => updateFollowUpField("scheduledAt", value)} />
+                                <Input id="scheduledAt" type="datetime-local" value={followUpForm.scheduledAt}
+                                    onChange={(e) => updateFollowUpField("scheduledAt", e.target.value)} />
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="assignedUserId">Assigned To</Label>
@@ -2029,7 +1983,38 @@ export function ActiveLeads({
                                                 <p className="text-gray-500">No activity logs recorded yet</p>
                                             </div>
                                         ) : (
-                                            <OrchestrationConsole logs={leadAuditLogs} title="Lead Orchestration Output Console" />
+                                            <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+                                                {leadAuditLogs.map((log: any) => {
+                                                    let detailsObj = {};
+                                                    try {
+                                                        detailsObj = typeof log.details === 'string' ? JSON.parse(log.details) : log.details || {};
+                                                    } catch (e) {
+                                                        detailsObj = { message: log.details };
+                                                    }
+                                                    return (
+                                                        <div key={log.id} className="border rounded-lg p-4 hover:bg-muted/50 transition-colors">
+                                                            <div className="flex justify-between items-start mb-2">
+                                                                <div className="space-y-1">
+                                                                    <span className="font-semibold text-sm uppercase text-slate-800 dark:text-slate-200">
+                                                                        {String(log.action).replace(/_/g, ' ')}
+                                                                    </span>
+                                                                    <div className="text-xs text-muted-foreground">
+                                                                        by {log.user?.name || 'System'} ({log.user?.email || 'automated'})
+                                                                    </div>
+                                                                </div>
+                                                                <span className="text-[10px] text-muted-foreground font-mono">
+                                                                    {new Date(log.timestamp).toLocaleString()}
+                                                                </span>
+                                                            </div>
+                                                            <div className="mt-2 text-xs font-mono bg-muted/30 p-2.5 rounded overflow-x-auto">
+                                                                <pre className="text-[11px] font-sans leading-relaxed whitespace-pre-wrap">
+                                                                    {JSON.stringify(detailsObj, null, 2)}
+                                                                </pre>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
                                         )}
                                     </div>
                                 </div>
@@ -2278,7 +2263,7 @@ export function ActiveLeads({
                                                         }} className="h-8 w-8 hover:bg-green-100" title="Convert to Customer">
                                                             <UserPlus className="h-4 w-4 text-green-600" />
                                                         </Button>
-                                                        {smsProviders.length > 0 && (
+                                                        {smsProviders.length > 0 && canSendSms && (
                                                             <Button variant="ghost" size="icon" onClick={() => openSmsDialog(lead)} className="h-8 w-8 hover:bg-blue-100" title="Send SMS">
                                                                 <Send className="h-4 w-4 text-blue-600" />
                                                             </Button>

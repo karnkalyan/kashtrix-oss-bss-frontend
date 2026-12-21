@@ -386,12 +386,13 @@ export function ActiveServicesList() {
         return matchesSearch && matchesStatus;
     });
 
-    const smsServices = filteredServices.filter(s => s.service.code === 'AAKASHSMS' || s.service.code === 'SPARROWSMS');
+    const smsServices = filteredServices.filter(s => s.service.code === 'AAKASHSMS' || s.service.code === 'SPARROWSMS' || s.service.code === 'KASHTRIX_SMS_GATEWAY');
     const voipServices = filteredServices.filter(s => s.service.code === 'YEASTAR' || s.service.code === 'ASTERISK');
     const accountingServices = filteredServices.filter(s => s.service.code === 'TSHUL' || s.service.code === 'NEPURIX');
     const otherServices = filteredServices.filter(s => 
         s.service.code !== 'AAKASHSMS' && 
         s.service.code !== 'SPARROWSMS' && 
+        s.service.code !== 'KASHTRIX_SMS_GATEWAY' &&
         s.service.code !== 'YEASTAR' && 
         s.service.code !== 'ASTERISK' &&
         s.service.code !== 'TSHUL' &&

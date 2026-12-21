@@ -26,14 +26,14 @@ const menuItems = [
   {
     title: "Access Control",
     icon: Users,
-    href: "/users",
+    href: "/admin/users",
     category: "Administration",
     roles: ["Administrator", "Global Manager"]
   },
   {
     title: "Customers",
     icon: Users,
-    href: "/customers/list",
+    href: "/customers/all",
     category: "Administration",
     roles: ["Administrator", "Global Manager", "Branch Admin", "Staff", "Technical", "Field Support"]
   },
@@ -47,7 +47,7 @@ const menuItems = [
   {
     title: "Billing",
     icon: CreditCard,
-    href: "/billing",
+    href: "/finance/invoices",
     category: "Finance",
     roles: ["Administrator", "Global Manager", "Branch Admin", "Staff", "Customer"]
   },
@@ -68,7 +68,7 @@ const menuItems = [
   {
     title: "Support Tickets",
     icon: HelpCircle,
-    href: "/support",
+    href: "/tickets",
     category: "Support",
     roles: ["Administrator", "Global Manager", "Branch Admin", "Staff", "Manager", "Customer", "Technical", "Field Support"]
   },
@@ -89,7 +89,7 @@ const menuItems = [
   {
     title: "My Settings",
     icon: Settings,
-    href: "/settings",
+    href: "/profile",
     category: "System",
     roles: ["Administrator", "Global Manager", "Branch Admin", "Customer"]
   },

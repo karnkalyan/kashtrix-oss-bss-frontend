@@ -4,24 +4,24 @@ import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
-import { User, FileText, Wifi, X, Users } from "lucide-react"
-import { useTheme } from "next-themes"
+import { Users, UserCheck, Router, X, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import { apiRequest } from "@/lib/api"
+
+type SearchCategory = "All" | "Customers" | "Leads" | "Devices"
 
 type SearchResult = {
   id: string
   title: string
   description: string
   url: string
-  category: string
+  category: "Customers" | "Leads" | "Devices"
   avatar?: string
   initials?: string
   status?: "active" | "inactive" | "pending"
 }
-
-
 
 type SearchModalProps = {
   open: boolean
@@ -32,262 +32,217 @@ type SearchModalProps = {
 export function SearchModal({ open, onOpenChange, initialQuery = "" }: SearchModalProps) {
   const [query, setQuery] = useState(initialQuery || "")
   const [results, setResults] = useState<SearchResult[]>([])
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [selectedCategory, setSelectedCategory] = useState<SearchCategory>("All")
   const router = useRouter()
-  const { resolvedTheme } = useTheme()
-  const isDarkMode = resolvedTheme === "dark"
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Dynamic search function - triggered on keyup
-  const performSearch = async (searchQuery: string, category: string | null = null) => {
-    if (!searchQuery.trim()) {
+  const performSearch = async (searchQuery: string, category: SearchCategory) => {
+    const q = searchQuery.trim()
+    if (!q) {
       setResults([])
       return
     }
-
+    setLoading(true)
     try {
-      const response = await apiRequest(`/lead?search=${encodeURIComponent(searchQuery)}`)
-      
-      let dataArray = []
-      if (response && response.data && Array.isArray(response.data)) {
-        dataArray = response.data
-      } else if (Array.isArray(response)) {
-        dataArray = response
-      }
+      const encoded = encodeURIComponent(q)
+      const [custRes, leadRes, devRes] = await Promise.all([
+        category === "All" || category === "Customers"
+          ? apiRequest<any>(`/customer?search=${encoded}&limit=5`, { suppressToast: true }).catch(() => null)
+          : Promise.resolve(null),
+        category === "All" || category === "Leads"
+          ? apiRequest<any>(`/lead?search=${encoded}&limit=5`, { suppressToast: true }).catch(() => null)
+          : Promise.resolve(null),
+        category === "All" || category === "Devices"
+          ? apiRequest<any>(`/devices?search=${encoded}&limit=5`, { suppressToast: true }).catch(() => null)
+          : Promise.resolve(null),
+      ])
 
-      const leadResults: SearchResult[] = dataArray.map((lead: any) => ({
-        id: String(lead.id),
-        title: `${lead.firstName} ${lead.lastName}`,
-        description: `${lead.email || 'No email'} • ${lead.phoneNumber || 'No phone'} • Status: ${lead.status}`,
-        url: `/leads/view/${lead.id}`,
-        category: "Leads",
-        initials: `${lead.firstName[0]}${lead.lastName[0]}`.toUpperCase(),
-        status: lead.status === 'qualified' ? 'active' : lead.status === 'unqualified' ? 'inactive' : 'pending'
-      }))
+      const custArr = Array.isArray(custRes?.data) ? custRes.data : Array.isArray(custRes) ? custRes : []
+      const leadArr = Array.isArray(leadRes?.data) ? leadRes.data : Array.isArray(leadRes) ? leadRes : []
+      const devArr = Array.isArray(devRes?.data) ? devRes.data : Array.isArray(devRes) ? devRes : []
 
-      setResults(leadResults)
-    } catch (error) {
-      console.error("Search failed:", error)
+      const mapped: SearchResult[] = [
+        ...custArr.slice(0, 5).map((c: any) => {
+          const fullName = [c.firstName || c.lead?.firstName, c.lastName || c.lead?.lastName].filter(Boolean).join(" ") || c.customerUniqueId || `Customer #${c.id}`
+          const phone = c.phoneNumber || c.lead?.phoneNumber || ""
+          const username = c.connectionUsers?.[0]?.username || ""
+          return {
+            id: `cust-${c.id}`,
+            title: fullName,
+            description: [c.customerUniqueId, username, phone].filter(Boolean).join(" • ") || "Customer",
+            url: `/customers/${c.id}`,
+            category: "Customers" as const,
+            initials: fullName.slice(0, 2).toUpperCase(),
+            status: String(c.status || "").toLowerCase() === "active" ? "active" : "inactive",
+          }
+        }),
+        ...leadArr.slice(0, 5).map((l: any) => {
+          const fullName = [l.firstName, l.lastName].filter(Boolean).join(" ") || `Lead #${l.id}`
+          return {
+            id: `lead-${l.id}`,
+            title: fullName,
+            description: [l.email, l.phoneNumber, l.status].filter(Boolean).join(" • ") || "Lead",
+            url: `/leads/view/${l.id}`,
+            category: "Leads" as const,
+            initials: fullName.slice(0, 2).toUpperCase(),
+            status: l.status === "qualified" ? "active" : l.status === "unqualified" ? "inactive" : "pending",
+          }
+        }),
+        ...devArr.slice(0, 5).map((d: any) => ({
+          id: `dev-${d.id}`,
+          title: d.name || d.uuid || `Device #${d.id}`,
+          description: [d.deviceType, d.vendor, d.model, d.site].filter(Boolean).join(" • ") || "Managed Device",
+          url: `/network-admin/devices/${d.id}/overview?deviceType=${encodeURIComponent(d.deviceType || "mikrotik")}`,
+          category: "Devices" as const,
+          status: String(d.status || "").toLowerCase() === "online" ? "active" : "inactive",
+        })),
+      ]
+      setResults(mapped)
+    } catch {
+      setResults([])
+    } finally {
+      setLoading(false)
     }
   }
 
-  // Handle input change with debounce
   useEffect(() => {
     const timer = setTimeout(() => {
-      performSearch(query, selectedCategory)
-    }, 300)
-
+      void performSearch(query, selectedCategory)
+    }, 250)
     return () => clearTimeout(timer)
   }, [query, selectedCategory])
 
   const handleSelect = (result: SearchResult) => {
-    router.push(`/leads/view/${result.id}`)
-    if (typeof onOpenChange === "function") {
-      onOpenChange(false)
-    }
+    router.push(result.url)
+    onOpenChange?.(false)
   }
 
-  const handleCloseModal = () => {
-    if (typeof onOpenChange === "function") {
-      onOpenChange(false)
-    }
-  }
-
-  // Reset query when modal closes
   useEffect(() => {
     if (!open) {
       setQuery("")
       setResults([])
-      setSelectedCategory(null)
-    } else if (initialQuery) {
-      setQuery(initialQuery)
-      performSearch(initialQuery)
-    }
-
-    // Focus the input when modal opens
-    if (open && inputRef.current) {
-      setTimeout(() => {
-        inputRef.current?.focus()
-      }, 100)
+      setSelectedCategory("All")
+    } else {
+      if (initialQuery) setQuery(initialQuery)
+      setTimeout(() => inputRef.current?.focus(), 80)
     }
   }, [open, initialQuery])
 
-  const getStatusColor = (status?: string) => {
-    if (!status) return ""
-    switch (status) {
-      case "active":
-        return "bg-green-500"
-      case "inactive":
-        return "bg-red-500"
-      case "pending":
-        return "bg-amber-500"
-      default:
-        return "bg-gray-500"
-    }
+  const getCategoryIcon = (category: SearchResult["category"]) => {
+    if (category === "Customers") return <UserCheck className="h-4 w-4 text-emerald-500" />
+    if (category === "Devices") return <Router className="h-4 w-4 text-sky-500" />
+    return <Users className="h-4 w-4 text-primary" />
   }
 
-  const getCategoryIcon = (category: string) => {
-    switch (category) {
-      case "Leads":
-        return <Users className="h-4 w-4 text-primary" />
-      default:
-        return null
-    }
-  }
-
-  const handleQueryChange = (value: string) => {
-    setQuery(value)
-  }
-
-  const handleCategorySelect = (category: string) => {
-    setSelectedCategory(category === selectedCategory ? null : category)
-  }
+  const categoriesToShow: Array<"Customers" | "Leads" | "Devices"> = ["Customers", "Leads", "Devices"]
 
   return (
-    <Dialog open={open} onOpenChange={handleCloseModal}>
-      <DialogContent
-        className="sm:max-w-[500px] p-0 border-none overflow-hidden rounded-xl"
-        style={{
-          background: isDarkMode
-            ? "linear-gradient(to bottom, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.95))"
-            : "linear-gradient(to bottom, rgba(255, 255, 255, 0.95), rgba(241, 245, 249, 0.95))",
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-          boxShadow: isDarkMode ? "0 10px 25px -5px rgba(0, 0, 0, 0.5)" : "0 10px 25px -5px rgba(0, 0, 0, 0.1)",
-          border: isDarkMode ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(255, 255, 255, 0.8)",
-        }}
-      >
-        <DialogHeader className="sr-only">
-          <DialogTitle>Search leads</DialogTitle>
-          <DialogDescription>Search leads by name, email, or phone number.</DialogDescription>
+    <Dialog open={open} onOpenChange={(v) => onOpenChange?.(v)}>
+      <DialogContent className="sm:max-w-[580px] p-5 gap-3">
+        <DialogHeader className="pb-2 border-b">
+          <DialogTitle className="text-base font-semibold">Quick Search</DialogTitle>
+          <DialogDescription className="text-xs">
+            Search across customers, CRM leads, and network devices.
+          </DialogDescription>
         </DialogHeader>
-        <Command className="rounded-lg bg-transparent" shouldFilter={false}>
-          {/* Search input - properly centered with no duplicate icons */}
-          <div className="flex items-center px-4 py-3 border-b border-border/20">
-            <div className="relative w-full">
-              <CommandInput
-                ref={inputRef}
-                placeholder="Search for leads by name, email or phone..."
-                className="flex h-10 w-full bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 border-none"
-                value={query}
-                onValueChange={handleQueryChange}
-              />
-              {query && (
-                <button
-                  onClick={() => handleQueryChange("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                >
-                  <X className="h-4 w-4" />
-                  <span className="sr-only">Clear search</span>
-                </button>
-              )}
-            </div>
+
+        <Command className="rounded-lg border bg-background/60" shouldFilter={false}>
+          <div className="relative flex items-center border-b">
+            <CommandInput
+              ref={inputRef}
+              placeholder="Type name, username, phone, email, or device..."
+              className="h-11 w-full bg-transparent text-sm outline-none border-none pr-9"
+              value={query}
+              onValueChange={setQuery}
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
-          <CommandList>
-            {query.trim() === "" && results.length === 0 ? (
-              <div className="py-12 text-center">
-                <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-muted/30 mb-4">
-                  <svg
-                    className="h-8 w-8 text-muted-foreground opacity-70"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                    />
-                  </svg>
+          <div className="flex items-center gap-1.5 px-4 py-2 border-b bg-muted/10">
+            {(["All", "Customers", "Leads", "Devices"] as SearchCategory[]).map((cat) => (
+              <Button
+                key={cat}
+                type="button"
+                size="sm"
+                variant={selectedCategory === cat ? "default" : "outline"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setSelectedCategory(cat)}
+              >
+                {cat}
+              </Button>
+            ))}
+          </div>
+
+          <CommandList className="max-h-[320px] overflow-y-auto">
+            {query.trim() === "" ? (
+              <div className="py-10 text-center space-y-2">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+                  <Search className="h-5 w-5 text-muted-foreground" />
                 </div>
-                <p className="text-sm text-muted-foreground">Type to search leads</p>
-                <div className="mt-6 flex flex-wrap justify-center gap-2 px-6">
-                  <Button
-                    variant={selectedCategory === "Leads" ? "default" : "outline"}
-                    size="sm"
-                    className="text-xs"
-                    onClick={() => handleCategorySelect("Leads")}
-                  >
-                    Leads
-                  </Button>
-                </div>
+                <p className="text-sm text-muted-foreground">Type to search customers, leads, or devices</p>
               </div>
+            ) : loading && results.length === 0 ? (
+              <div className="py-10 text-center text-sm text-muted-foreground">Searching...</div>
             ) : results.length === 0 ? (
-              <CommandEmpty>
-                <div className="py-12 text-center">
-                  <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-muted/30 mb-4">
-                    <svg
-                      className="h-8 w-8 text-muted-foreground opacity-50"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                      />
-                    </svg>
-                  </div>
-                  <p className="text-sm text-muted-foreground">No leads found for "{query}"</p>
-                </div>
+              <CommandEmpty className="py-10 text-center text-sm text-muted-foreground">
+                No results found for "{query}"
               </CommandEmpty>
             ) : (
-              <>
-                {["Leads"].map((category) => {
-                  const categoryResults = results.filter((result) => result.category === category)
-                  if (categoryResults.length === 0) return null
-
-                  return (
-                    <CommandGroup key={category} heading={category} className="py-2">
-                      {categoryResults.map((result) => (
-                        <CommandItem
-                          key={result.id}
-                          onSelect={() => handleSelect(result)}
-                          className="mx-2 my-1 rounded-md cursor-pointer transition-all duration-200 hover:bg-primary/10"
-                        >
-                          <div className="flex items-center gap-2 w-full py-1">
-                            {result.category === "Leads" ? (
-                              <Avatar className="h-8 w-8">
-                                <AvatarImage src={result.avatar || "/placeholder.svg"} alt={result.title} />
-                                <AvatarFallback>{result.initials}</AvatarFallback>
-                              </Avatar>
-                            ) : (
-                              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
-                                {getCategoryIcon(result.category)}
-                              </div>
-                            )}
-                            <div className="flex flex-col flex-1 min-w-0">
-                              <div className="flex items-center gap-2">
-                                <p className="font-medium text-sm truncate">{result.title}</p>
-                                {result.status && (
-                                  <span className={`h-2 w-2 rounded-full ${getStatusColor(result.status)}`}></span>
-                                )}
-                              </div>
-                              <p className="text-xs text-muted-foreground truncate">{result.description}</p>
+              categoriesToShow.map((category) => {
+                const items = results.filter((r) => r.category === category)
+                if (!items.length) return null
+                return (
+                  <CommandGroup key={category} heading={category} className="py-1.5">
+                    {items.map((result) => (
+                      <CommandItem
+                        key={result.id}
+                        onSelect={() => handleSelect(result)}
+                        className="mx-2 my-0.5 rounded-lg cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 w-full py-1 min-w-0">
+                          {result.initials ? (
+                            <Avatar className="h-8 w-8 shrink-0">
+                              <AvatarImage src={result.avatar || ""} alt={result.title} />
+                              <AvatarFallback className="text-xs">{result.initials}</AvatarFallback>
+                            </Avatar>
+                          ) : (
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
+                              {getCategoryIcon(result.category)}
                             </div>
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-sm truncate">{result.title}</span>
+                              <Badge variant="outline" className="text-[10px] shrink-0">{result.category}</Badge>
+                            </div>
+                            <p className="text-xs text-muted-foreground truncate">{result.description}</p>
                           </div>
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  )
-                })}
-              </>
+                        </div>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                )
+              })
             )}
           </CommandList>
 
-          <div className="p-2 border-t border-border/20 flex justify-between items-center text-xs text-muted-foreground">
+          <div className="px-4 py-2.5 border-t bg-muted/20 flex justify-between items-center text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
-              <kbd className="px-1.5 py-0.5 bg-muted border rounded text-[10px]">⌘K</kbd>
-              <span>to search</span>
+              <kbd className="px-1.5 py-0.5 bg-muted border rounded text-[10px] font-mono">Ctrl+K</kbd>
+              <span>to open</span>
             </div>
             <div className="flex items-center gap-2">
-              <kbd className="px-1.5 py-0.5 bg-muted border rounded text-[10px]">↵</kbd>
+              <kbd className="px-1.5 py-0.5 bg-muted border rounded text-[10px] font-mono">Enter</kbd>
               <span>to select</span>
             </div>
           </div>
@@ -296,5 +251,3 @@ export function SearchModal({ open, onOpenChange, initialQuery = "" }: SearchMod
     </Dialog>
   )
 }
-
-

@@ -1,7 +1,8 @@
 // components/services/service-configure-dialog.tsx - FIXED VERSION
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { apiRequest } from "@/lib/api";
 import {
     Dialog,
     DialogContent,
@@ -182,6 +183,14 @@ const defaultServiceTemplates: Record<string, { baseUrl: string; apiVersion: str
                 sender_id: ""
             }
         }, null, 2)
+    },
+    KASHTRIX_SMS_GATEWAY: {
+        baseUrl: "http://localhost:3200",
+        apiVersion: "v1",
+        config: JSON.stringify({
+            sim_slot: "",
+            device_id: ""
+        }, null, 2)
     }
 };
 
@@ -199,6 +208,13 @@ export function ServiceConfigureDialog({
     onSuccess,
 }: ServiceConfigureDialogProps) {
     const [loading, setLoading] = useState(false);
+    const [gatewayDevices, setGatewayDevices] = useState<Array<{
+        id: string;
+        name: string;
+        model?: string | null;
+        online?: boolean;
+        sims?: Array<{ slot: number; carrier?: string | null; displayName?: string | null }>;
+    }>>([]);
     
     // Determine the template config based on the service code if service has no baseUrl (catalog view)
     const template = defaultServiceTemplates[service.service.code];
@@ -250,6 +266,48 @@ export function ServiceConfigureDialog({
     const handleInputChange = (field: string, value: any) => {
         setFormData((prev) => ({ ...prev, [field]: value }));
     };
+
+    const isKashtrixSmsGateway = service.service.code === "KASHTRIX_SMS_GATEWAY";
+
+    useEffect(() => {
+        if (!open || !isKashtrixSmsGateway) return;
+        let cancelled = false;
+        apiRequest<{ ok: boolean; devices: typeof gatewayDevices }>("/sms-gateway/devices", { suppressToast: true })
+            .then((res) => {
+                if (!cancelled && res?.ok && Array.isArray(res.devices)) {
+                    setGatewayDevices(res.devices);
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [open, isKashtrixSmsGateway]);
+
+    const gatewayConfig = (() => {
+        try {
+            const parsed = JSON.parse(formData.config || "{}");
+            return {
+                device_id: typeof parsed.device_id === "string" ? parsed.device_id : "",
+                sim_slot: parsed.sim_slot !== undefined && parsed.sim_slot !== null ? String(parsed.sim_slot) : "",
+            };
+        } catch {
+            return { device_id: "", sim_slot: "" };
+        }
+    })();
+
+    const updateGatewayConfig = (patch: Partial<{ device_id: string; sim_slot: string }>) => {
+        try {
+            const parsed = JSON.parse(formData.config || "{}");
+            const next = { ...parsed, ...patch };
+            handleInputChange("config", JSON.stringify(next, null, 2));
+        } catch {
+            toast.error("Fix the configuration JSON before changing device/SIM selection");
+        }
+    };
+
+    const selectedGatewayDevice = gatewayDevices.find((d) => d.id === gatewayConfig.device_id);
+    const availableSims = selectedGatewayDevice?.sims?.length
+        ? selectedGatewayDevice.sims
+        : gatewayDevices.flatMap((d) => d.sims || []);
 
     const accountingService = ["TSHUL", "NEPURIX"].includes(service.service.code);
     const panNecessary = (() => {
@@ -303,6 +361,48 @@ export function ServiceConfigureDialog({
                             </div>
                             <Switch id="panNecessary" checked={Boolean(panNecessary)} onCheckedChange={setPanNecessary} />
                         </div>}
+
+                        {isKashtrixSmsGateway && (
+                            <div className="grid gap-3 rounded-lg border p-3 bg-muted/30">
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="gatewayDeviceSelect">Default Android Device</Label>
+                                    <select
+                                        id="gatewayDeviceSelect"
+                                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
+                                        value={gatewayConfig.device_id}
+                                        onChange={(e) => updateGatewayConfig({ device_id: e.target.value })}
+                                    >
+                                        <option value="">Auto (Any online paired device)</option>
+                                        {gatewayDevices.map((dev) => (
+                                            <option key={dev.id} value={dev.id}>
+                                                {dev.name} {dev.online ? "(Online)" : "(Offline)"} — {dev.id.slice(0, 8)}...
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <p className="text-xs text-muted-foreground">
+                                        Pick a paired handset or leave as Auto to route via any online device.
+                                    </p>
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="gatewaySimSelect">Default SIM Slot</Label>
+                                    <select
+                                        id="gatewaySimSelect"
+                                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
+                                        value={gatewayConfig.sim_slot}
+                                        onChange={(e) => updateGatewayConfig({ sim_slot: e.target.value })}
+                                    >
+                                        <option value="">Auto (Device default SIM)</option>
+                                        {Array.from(new Map(availableSims.map((s) => [String(s.slot), s])).values()).map((sim) => (
+                                            <option key={sim.slot} value={String(sim.slot)}>
+                                                Slot {sim.slot} — {sim.carrier || sim.displayName || "SIM"}
+                                            </option>
+                                        ))}
+                                        {!availableSims.some((s) => String(s.slot) === "1") && <option value="1">Slot 1</option>}
+                                        {!availableSims.some((s) => String(s.slot) === "2") && <option value="2">Slot 2</option>}
+                                    </select>
+                                </div>
+                            </div>
+                        )}
 
                         <div className="grid gap-2">
                             <Label htmlFor="apiVersion">API Version</Label>

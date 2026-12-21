@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import dynamic from "next/dynamic"
+import { useUsernameAvailability, getUsernameStatusClassName } from "@/hooks/use-username-availability"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -56,7 +58,7 @@ import "leaflet/dist/leaflet.css"
 import { useMapEvents, useMap } from 'react-leaflet'
 
 // Dynamically import Leaflet components
-const MapContainer = dynamic(() => import('@/components/maps/safe-map-container').then(mod => mod.SafeMapContainer), { ssr: false })
+const MapContainer = dynamic(() => import('react-leaflet').then(mod => mod.MapContainer), { ssr: false })
 const TileLayer = dynamic(() => import('react-leaflet').then(mod => mod.TileLayer), { ssr: false })
 const Marker = dynamic(() => import('react-leaflet').then(mod => mod.Marker), { ssr: false })
 const Popup = dynamic(() => import('react-leaflet').then(mod => mod.Popup), { ssr: false })
@@ -466,7 +468,6 @@ interface ServiceCatalogItem {
   description: string | null
   category: string
   iconUrl: string | null
-  config?: Record<string, any> | null
 }
 
 interface CustomerDevice {
@@ -554,6 +555,7 @@ interface DeviceDialogProps {
   onOpenChange: (open: boolean) => void
   device?: CustomerDevice
   onSave: (device: CustomerDevice) => void
+  customerBranchId?: number | null
 }
 
 function formatMacAddress(value: string): string {
@@ -569,7 +571,7 @@ function normalizeIdentifier(value?: string | null): string {
   return (value || "").replace(/[^a-fA-F0-9]/g, "").toLowerCase()
 }
 
-function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps) {
+function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: DeviceDialogProps) {
   const { user } = useAuth()
   const [formData, setFormData] = useState<CustomerDevice & { ponSerial?: string }>({
     deviceType: "ONT",
@@ -609,45 +611,88 @@ function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps)
     }
   }, [device, open])
 
-  // Fetch branch stock
+  // Fetch branch / provisioning stock
   useEffect(() => {
     if (open && user?.id) {
       setLoadingInventory(true)
-      apiRequest(`/inventory?type=${encodeURIComponent(formData.deviceType)}&status=ASSIGNED_TO_USER&userId=${user.id}`)
-        .then(data => {
-          const available = (data || []).filter((item: any) =>
-            item.status === "ASSIGNED_TO_USER" && Number(item.userId) === Number(user.id) && !item.customerId
-          )
-          setInventoryItems(available)
+      const selectedBranch =
+        customerBranchId
+          ? String(customerBranchId)
+          : (typeof window !== "undefined" ? localStorage.getItem("selected-branch-id") : null)
+      const branchQuery =
+        selectedBranch && selectedBranch !== "all"
+          ? `&branchId=${encodeURIComponent(selectedBranch)}`
+          : ""
+      const isDropWireType = formData.deviceType === "DROPWIRE"
+      Promise.all([
+        apiRequest(`/inventory?type=${encodeURIComponent(formData.deviceType)}&forProvisioning=true${branchQuery}`).catch(() => []),
+        isDropWireType ? apiRequest<any[]>("/extra-charges", { suppressToast: true }).catch(() => []) : Promise.resolve([])
+      ])
+        .then(([data, extraCharges]) => {
+          const available = (Array.isArray(data) ? data : []).filter((item: any) => !item.customerId)
+          if (!isDropWireType) {
+            setInventoryItems(available)
+            return
+          }
+          const existingNames = new Set(available.map((it: any) => String(it?.name || "").trim().toLowerCase()))
+          const catalogDropWires = (Array.isArray(extraCharges) ? extraCharges : [])
+            .filter((c: any) => {
+              const t = String(c?.itemType || "").toUpperCase()
+              const n = String(c?.name || "").trim()
+              return n && (t === "DROP_WIRE" || /drop\s*wire/i.test(n)) && !existingNames.has(n.toLowerCase())
+            })
+            .map((c: any) => ({
+              id: `catalog-${c.id}`,
+              _isCatalogOnly: true,
+              name: String(c.name).trim(),
+              type: "DROPWIRE",
+              itemGroup: c.inventoryItemGroup || "Drop Wire",
+              itemCode: c.code || c.referenceId || "",
+              serialNumber: null,
+            }))
+          setInventoryItems([...catalogDropWires, ...available])
         })
         .catch(console.error)
         .finally(() => setLoadingInventory(false))
     }
-  }, [open, user?.id, formData.deviceType])
+  }, [open, user?.id, formData.deviceType, customerBranchId])
 
   const handleChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
   const handleInventorySelect = (value: string | string[]) => {
-    const serialNumber = Array.isArray(value) ? value[0] : value
-    const selectedIdentifier = normalizeIdentifier(serialNumber)
+    const selectedVal = Array.isArray(value) ? value[0] : value
+    const selectedIdentifier = normalizeIdentifier(selectedVal)
     const item = inventoryItems.find(i =>
-      i.serialNumber === serialNumber ||
+      String(i.id) === String(selectedVal) ||
+      i.serialNumber === selectedVal ||
       normalizeIdentifier(i.serialNumber) === selectedIdentifier ||
       normalizeIdentifier(i.ponSerialNumber) === selectedIdentifier ||
       normalizeIdentifier(i.macAddress) === selectedIdentifier
     )
     if (item) {
+      const isDw = formData.deviceType === "DROPWIRE" || item.type === "DROPWIRE"
+      const parsedMetersFromName = isDw
+        ? (() => {
+            const m = String(item.name || "").match(/(\d+(?:\.\d+)?)\s*(?:m|mtr|meter|meters)\b/i)
+            return m ? parseFloat(m[1]) : null
+          })()
+        : null
+      const numericInvId = item._isCatalogOnly ? undefined : (Number.isFinite(Number(item.id)) ? Number(item.id) : undefined)
       setFormData(prev => ({
         ...prev,
-        serialNumber: item.serialNumber,
+        serialNumber: isDw ? (item.serialNumber || "") : (item.serialNumber || prev.serialNumber),
         macAddress: item.macAddress || prev.macAddress,
-        ponSerial: item.ponSerialNumber || prev.ponSerial,
+        ponSerial: isDw ? "" : (item.ponSerialNumber || item.serialNumber || prev.ponSerial),
         ponVendorIdIncluded: item.ponVendorIdIncluded !== false,
-        brand: item.name || prev.brand,
-        model: item.model || item.type || prev.model,
-        inventoryItemId: item.id,
+        brand: isDw ? (item.itemGroup || "Drop Wire") : (item.name || prev.brand),
+        model: isDw ? (item.name || "Drop Wire") : (item.model || item.type || prev.model),
+        inventoryItemId: numericInvId,
+        inventoryItemCode: item.itemCode || item.code || null,
+        assignedToName: item.assignedTo?.name || item.branch?.name || null,
+        accountingItemName: item.name || (prev as any).accountingItemName,
+        ...(isDw && parsedMetersFromName && parsedMetersFromName > 0 ? { quantity: parsedMetersFromName } : {}),
       }))
     }
   }
@@ -659,7 +704,13 @@ function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps)
   }
 
   const handleSubmit = () => {
-    if (!formData.brand || !formData.model || !formData.serialNumber) {
+    const isDw = formData.deviceType === "DROPWIRE"
+    if (isDw) {
+      if (!formData.inventoryItemId && !formData.model) {
+        toast.error("Please select a Drop Wire item from stock")
+        return
+      }
+    } else if (!formData.brand || !formData.model || !formData.serialNumber) {
       toast.error("Please fill all required fields")
       return
     }
@@ -684,6 +735,7 @@ function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps)
                 { value: "ONT", label: "ONT (Optical Network Terminal)" },
                 { value: "Router", label: "Router" },
                 { value: "STB", label: "Set-Top Box" },
+                { value: "DROPWIRE", label: "Drop Wire" },
               ]}
               value={formData.deviceType}
               onValueChange={(value) => handleChange("deviceType", Array.isArray(value) ? value[0] : value)}
@@ -695,16 +747,33 @@ function DeviceDialog({ open, onOpenChange, device, onSave }: DeviceDialogProps)
             <Label>Select Available Stock *</Label>
             <SearchableSelect
               options={inventoryItems.map(i => ({
-                value: i.serialNumber,
-                label: `${i.name} (${i.serialNumber})`
+                value: i.serialNumber || String(i.id),
+                label: i.serialNumber
+                  ? `${i.name} (${i.serialNumber})`
+                  : `${i.name}${i.itemCode ? ` (${i.itemCode})` : ""}${i.itemGroup ? ` - ${i.itemGroup}` : ""}`
               }))}
-              value={formData.serialNumber}
+              value={formData.serialNumber || (formData.inventoryItemId ? String(formData.inventoryItemId) : "")}
               onValueChange={handleInventorySelect}
               placeholder={loadingInventory ? "Loading inventory..." : "Select from branch stock"}
               disabled={loadingInventory}
             />
-            <p className="text-[10px] text-muted-foreground">Only showing devices assigned to your user from your active branch.</p>
+            <p className="text-[10px] text-muted-foreground">Showing devices assigned to your user (Admin &amp; Global roles can also access branch and staff stock).</p>
           </div>
+
+          {formData.deviceType === "DROPWIRE" && (
+            <div className="space-y-2">
+              <Label htmlFor="dwQuantity">Drop Wire Length / Quantity (Meters / Units)</Label>
+              <Input
+                id="dwQuantity"
+                type="number"
+                min="1"
+                step="1"
+                value={(formData as any).quantity ?? 1}
+                onChange={(e) => setFormData(prev => ({ ...prev, quantity: Math.max(1, Number(e.target.value) || 1) }))}
+                placeholder="e.g. 25"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -879,6 +948,8 @@ export function NetTVDialog({
   const [packageQty, setPackageQty] = useState(1)
   const [nettvSubscriberRegistered, setNettvSubscriberRegistered] = useState(false)
   const [nettvResellerBalance, setNettvResellerBalance] = useState<number | null>(null)
+  const [hasRatv, setHasRatv] = useState(true)
+  const [subscriberGroupId, setSubscriberGroupId] = useState("6")
 
   // Document upload state
   const [documents, setDocuments] = useState<UploadedDocument[]>([])
@@ -970,17 +1041,29 @@ export function NetTVDialog({
           const response = await apiRequest("/services/nettv/countries")
           if (response.success && response.data) {
             const countryRows = unwrapNettvList(response.data)
-            const normalizedCountries = countryRows.map((country: Country) => ({ ...country, id: Number(country.id), provinces: (country.provinces || []).map((province: Province) => ({ ...province, id: Number(province.id), country_id: Number(province.country_id) })) }))
-            setCountries(normalizedCountries.length ? normalizedCountries : [NETTV_NEPAL_FALLBACK])
+            const normalizedCountries = countryRows.map((country: Country) => ({
+              ...country,
+              id: Number(country.id),
+              provinces: (country.provinces || []).map((province: Province) => ({
+                ...province,
+                id: Number(province.id),
+                country_id: Number(province.country_id)
+              }))
+            }))
+            const countriesWithNepal = normalizedCountries.some((country: Country) => country.id === 156)
+              ? normalizedCountries
+              : [NETTV_NEPAL_FALLBACK, ...normalizedCountries]
+            setCountries(countriesWithNepal)
             
             // Set default country to Nepal (id 156 or name Nepal)
             const nepal = normalizedCountries.find((c: Country) => c.name.toLowerCase() === "nepal" || c.id === 156)
             if (nepal) {
               setSelectedCountryId(156)
-              const requestedProvince = nepal.provinces?.find((province: Province) => province.id === 3891)
-              if (!defaultProvince && requestedProvince) setSelectedProvinceId(requestedProvince.id)
             }
 
+            // Prefer the lead/customer province, but always fall back to Nepal /
+            // Province No. 3 when the upstream value is absent or uses an
+            // unmapped label (for example "Bagmati").
             let resolvedProvince: Province | undefined
             if (defaultProvince) {
               const cleanDefault = String(defaultProvince).toLowerCase().replace(/province/gi, "").replace(/state/gi, "").replace(/no\./gi, "").trim();
@@ -1031,7 +1114,11 @@ export function NetTVDialog({
       const nextProvinces = country?.provinces || []
       setProvinces(nextProvinces)
       if (!nextProvinces.some(province => province.id === selectedProvinceId)) {
-        setSelectedProvinceId(selectedCountryId === 156 ? (nextProvinces.find(province => province.id === 3891)?.id || nextProvinces[0]?.id || null) : (nextProvinces[0]?.id || null))
+        setSelectedProvinceId(
+          selectedCountryId === 156
+            ? (nextProvinces.find(province => province.id === 3891)?.id || nextProvinces[0]?.id || null)
+            : (nextProvinces[0]?.id || null)
+        )
       }
     } else {
       setProvinces([])
@@ -1078,6 +1165,8 @@ export function NetTVDialog({
       setLatitude(defaultLat)
       setSelectedCountryId(156)
       setSelectedProvinceId(3891)
+      setHasRatv(true)
+      setSubscriberGroupId("6")
       setNameErrors({ fname: "", lname: "" })
       setDocuments([])
     }
@@ -1085,7 +1174,7 @@ export function NetTVDialog({
 
   const handleConfirm = () => {
     // Validate required fields
-    if (!username || !email || !password || !fname || !lname || !address || !city || !district || !selectedCountryId || !selectedProvinceId || !phone_no || !mobile_no) {
+    if (!username || !email || !password || !fname || !lname || !address || !city || !district || !selectedCountryId || !selectedProvinceId || !mobile_no) {
       toast.error("Please fill all required fields")
       return
     }
@@ -1107,7 +1196,9 @@ export function NetTVDialog({
       username: buildNettvCredential(username),
       password,
       email: email.trim(),
-      status: "0", // active
+      status: "1",
+      has_ratv: hasRatv ? 1 : 0,
+      subscriber_group_id: Number(subscriberGroupId || 6),
       fname: fname.trim(),
       mname: mname.trim(),
       lname: lname.trim(),
@@ -1168,6 +1259,19 @@ export function NetTVDialog({
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
               />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-4 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
+            <div className="flex items-center justify-between gap-3">
+              <div><Label htmlFor="nettvRatv">RATV Service</Label><p className="text-xs text-muted-foreground">Enable RATV access for this subscriber.</p></div>
+              <Switch id="nettvRatv" checked={hasRatv} onCheckedChange={setHasRatv} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="nettvSubscriberGroup">Subscriber Group</Label>
+              <Select value={subscriberGroupId} onValueChange={setSubscriberGroupId}>
+                <SelectTrigger id="nettvSubscriberGroup"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="6">Internet (Group 6)</SelectItem></SelectContent>
+              </Select>
             </div>
           </div>
           <div className="space-y-2">
@@ -1260,7 +1364,7 @@ export function NetTVDialog({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="nettvPhone">Phone (Landline) *</Label>
+              <Label htmlFor="nettvPhone">Phone (Landline)</Label>
               <Input
                 id="nettvPhone"
                 value={phone_no}
@@ -1374,50 +1478,149 @@ export function NetTVDialog({
   )
 }
 
-interface NetTVDeviceOrderDialogProps { open: boolean; onOpenChange: (open: boolean) => void; username: string; customerId?: number; onComplete?: (details: any) => void | Promise<void> }
+interface NetTVDeviceOrderDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  username: string
+  customerId?: number
+  linkedOnly?: boolean
+  onComplete?: (details: any) => void | Promise<void>
+}
 
-export function NetTVDeviceOrderDialog({ open, onOpenChange, username, customerId, onComplete }: NetTVDeviceOrderDialogProps) {
-  const [loading, setLoading] = useState(false), [saving, setSaving] = useState(false)
-  const [subscriberDetails, setSubscriberDetails] = useState<any>(null), [stbs, setStbs] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([])
-  const [selectedSerial, setSelectedSerial] = useState(""), [packageConfigs, setPackageConfigs] = useState<any[]>([]), [selectedPackageSaleId, setSelectedPackageSaleId] = useState("")
-  const [quantity, setQuantity] = useState(1), normalizedUsername = buildNettvCredential(username)
+export function NetTVDeviceOrderDialog({ open, onOpenChange, username, customerId, linkedOnly = false, onComplete }: NetTVDeviceOrderDialogProps) {
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [subscriberDetails, setSubscriberDetails] = useState<any>(null)
+  const [stbs, setStbs] = useState<any[]>([])
+  const [orders, setOrders] = useState<any[]>([])
+  const [selectedSerial, setSelectedSerial] = useState("")
+  const [packageConfigs, setPackageConfigs] = useState<any[]>([])
+  const [selectedPackageSaleId, setSelectedPackageSaleId] = useState("")
+  const [quantity, setQuantity] = useState(1)
+  const normalizedUsername = buildNettvCredential(username)
 
   const loadDetails = useCallback(async () => {
     if (!open || !normalizedUsername) return
     setLoading(true)
     try {
       const [subscriberResponse, stbsResponse, ordersResponse] = await Promise.all([
-        ServicesAPI.getNetTVSubscriber(normalizedUsername), ServicesAPI.getNetTVSTBs(1, 250), ServicesAPI.getNetTVOrders(1, 100, normalizedUsername).catch(() => ({ data: [] } as any)),
+        ServicesAPI.getNetTVSubscriber(normalizedUsername),
+        linkedOnly ? Promise.resolve({ data: [] } as any) : ServicesAPI.getNetTVSTBs(1, 250),
+        ServicesAPI.getNetTVOrders(1, 100, normalizedUsername).catch(() => ({ data: [] } as any)),
       ])
-      const overview = subscriberResponse?.data || {}, linkedStbs = unwrapNettvList(overview?.stbs || overview?.subscriber?.user_stbs), availableStbs = unwrapNettvList(stbsResponse?.data)
-      const uniqueStbs = [...linkedStbs, ...availableStbs].filter((stb, index, list) => { const serial = String(stb?.stb?.serial || stb?.serial || stb?.mac || stb?.serial_number || ""); return serial && list.findIndex(item => String(item?.stb?.serial || item?.serial || item?.mac || item?.serial_number || "") === serial) === index })
-      setSubscriberDetails(overview); setStbs(uniqueStbs); setOrders(unwrapNettvList(ordersResponse?.data))
-      const linkedSerial = String(linkedStbs[0]?.stb?.serial || linkedStbs[0]?.serial || ""); setSelectedSerial(current => current || linkedSerial)
-    } catch (error: any) { toast.error(error.message || "Failed to load NetTV device and order details") } finally { setLoading(false) }
-  }, [open, normalizedUsername])
+      const overview = subscriberResponse?.data || {}
+      const linkedStbs = unwrapNettvList(overview?.stbs || overview?.subscriber?.user_stbs)
+      const availableStbs = unwrapNettvList(stbsResponse?.data)
+      const uniqueStbs = [...linkedStbs, ...(linkedOnly ? [] : availableStbs)].filter((stb, index, list) => {
+        const serial = String(stb?.stb?.serial || stb?.serial || stb?.mac || stb?.serial_number || "")
+        return serial && list.findIndex(item => String(item?.stb?.serial || item?.serial || item?.mac || item?.serial_number || "") === serial) === index
+      })
+      setSubscriberDetails(overview)
+      setStbs(uniqueStbs)
+      setOrders(unwrapNettvList(ordersResponse?.data))
+      const firstLinkedSerial = String(linkedStbs[0]?.stb?.serial || linkedStbs[0]?.serial || "")
+      setSelectedSerial(current => current || firstLinkedSerial)
+    } catch (error: any) {
+      toast.error(error.message || "Failed to load NetTV device and order details")
+    } finally {
+      setLoading(false)
+    }
+  }, [open, normalizedUsername, linkedOnly])
+
   useEffect(() => { loadDetails() }, [loadDetails])
+
   useEffect(() => {
-    if (!selectedSerial) return setPackageConfigs([])
-    ServicesAPI.getNetTVPackageConfigs(selectedSerial).then(response => { const groups = unwrapNettvList(response?.data); setPackageConfigs(groups.flatMap((group: any) => { const sales = unwrapNettvList(group?.package_for_sale || group?.package_config); return sales.length ? sales.map((sale: any) => ({ ...sale, package_name: group.name, package_type: group.type })) : [group] })) }).catch(() => setPackageConfigs([]))
+    if (!selectedSerial) {
+      setPackageConfigs([])
+      return
+    }
+    ServicesAPI.getNetTVSTB(selectedSerial)
+      .then(response => {
+        const details = response?.data?.stb || response?.data?.data || response?.data
+        if (!details) return
+        setStbs(current => current.map(item => {
+          const stb = item?.stb || item
+          const serial = String(stb?.serial || stb?.mac || stb?.serial_number || "")
+          return serial === selectedSerial ? { ...item, ...(item?.stb ? { stb: { ...stb, ...details } } : details) } : item
+        }))
+      })
+      .catch(() => undefined)
+    ServicesAPI.getNetTVPackageConfigs(selectedSerial)
+      .then(response => {
+        const groups = unwrapNettvList(response?.data)
+        setPackageConfigs(groups.flatMap((group: any) => {
+          const sales = unwrapNettvList(group?.package_for_sale || group?.package_config)
+          return sales.length ? sales.map((sale: any) => ({ ...sale, package_name: group.name, package_type: group.type })) : [group]
+        }))
+      })
+      .catch(() => setPackageConfigs([]))
   }, [selectedSerial])
+
   const linkedSerials = new Set(unwrapNettvList(subscriberDetails?.stbs || subscriberDetails?.subscriber?.user_stbs).map((item: any) => String(item?.stb?.serial || item?.serial || "")))
   const selectedStb = stbs.find(stb => String(stb?.stb?.serial || stb?.serial || stb?.mac || stb?.serial_number || "") === selectedSerial)
+
   const assignDeviceAndPackage = async () => {
     if (!selectedSerial) return toast.error("Select a NetTV STB")
     setSaving(true)
     try {
-      if (!linkedSerials.has(selectedSerial)) await ServicesAPI.addNetTVSubscriberSTB(normalizedUsername, { username: normalizedUsername, serial: selectedSerial, status: "1" })
-      if (selectedPackageSaleId) await ServicesAPI.subscribeNetTVPackages(selectedSerial, { pos: "web", created_by: normalizedUsername, payment_gateway: "reseller_wallet", packages: [{ package_sale_id: Number(selectedPackageSaleId), qty: Math.max(1, quantity) }], send_mail: 0 })
+      if (!linkedSerials.has(selectedSerial)) {
+        await ServicesAPI.addNetTVSubscriberSTB(normalizedUsername, { username: normalizedUsername, serial: selectedSerial, status: "1" })
+      }
+      if (selectedPackageSaleId) {
+        await ServicesAPI.subscribeNetTVPackages(selectedSerial, {
+          pos: "web",
+          created_by: normalizedUsername,
+          payment_gateway: "reseller_wallet",
+          packages: [{ package_sale_id: Number(selectedPackageSaleId), qty: Math.max(1, quantity) }],
+          send_mail: 0,
+        })
+      }
       if (customerId) await ServicesAPI.linkNetTVSubscriberCustomer(normalizedUsername, customerId).catch(() => null)
-      const refreshed = await ServicesAPI.getNetTVSubscriber(normalizedUsername); toast.success(selectedPackageSaleId ? "NetTV STB linked and package assigned" : "NetTV STB linked successfully"); await onComplete?.(refreshed?.data); onOpenChange(false)
-    } catch (error: any) { toast.error(error.message || "Failed to assign NetTV STB or package") } finally { setSaving(false) }
+      const refreshed = await ServicesAPI.getNetTVSubscriber(normalizedUsername)
+      toast.success(selectedPackageSaleId ? "NetTV STB linked and package assigned" : "NetTV STB linked successfully")
+      await onComplete?.(refreshed?.data)
+      onOpenChange(false)
+    } catch (error: any) {
+      toast.error(error.message || "Failed to assign NetTV STB or package")
+    } finally {
+      setSaving(false)
+    }
   }
-  return <Dialog open={open} onOpenChange={value => !saving && onOpenChange(value)}><DialogContent className="w-[95vw] max-h-[90vh] overflow-y-auto sm:max-w-3xl"><DialogHeader><DialogTitle>NetTV Device & Order</DialogTitle><DialogDescription>Subscriber <span className="font-mono font-semibold">{normalizedUsername}</span> is confirmed. Select an STB and subscription package for this same customer.</DialogDescription></DialogHeader>
-    {loading ? <div className="flex justify-center py-12"><Loader2 className="h-7 w-7 animate-spin" /></div> : <div className="space-y-5 py-3"><div className="space-y-2"><Label>Select Device *</Label><select value={selectedSerial} onChange={event => setSelectedSerial(event.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">Select STB</option>{stbs.map((item: any) => { const stb = item?.stb || item, serial = String(stb?.serial || stb?.mac || stb?.serial_number || ""); return <option key={serial} value={serial}>{serial} · {stb?.model?.name || stb?.model_name || stb?.vendor?.name || "Default"}{linkedSerials.has(serial) ? " · Linked" : ""}</option> })}</select></div>
-      {selectedStb && <div className="grid grid-cols-2 gap-3 rounded-lg border p-4 text-sm md:grid-cols-4"><div><span className="block text-xs text-muted-foreground">Serial / MAC</span><span className="font-mono">{selectedSerial}</span></div><div><span className="block text-xs text-muted-foreground">Status</span>{String((selectedStb?.stb || selectedStb)?.status || "active")}</div><div><span className="block text-xs text-muted-foreground">Vendor</span>{(selectedStb?.stb || selectedStb)?.vendor?.name || (selectedStb?.stb || selectedStb)?.vendor_name || "Default"}</div><div><span className="block text-xs text-muted-foreground">Model</span>{(selectedStb?.stb || selectedStb)?.model?.name || (selectedStb?.stb || selectedStb)?.model_name || "Default"}</div></div>}
-      <div className="grid gap-4 sm:grid-cols-[1fr_130px]"><div className="space-y-2"><Label>Assign Subscription Package</Label><select value={selectedPackageSaleId} onChange={event => setSelectedPackageSaleId(event.target.value)} disabled={!selectedSerial} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">Select package configuration</option>{packageConfigs.map((pkg: any, index) => { const id = String(pkg.package_sale_id || pkg.sale_id || pkg.id || ""); return <option key={`${id}-${index}`} value={id}>{pkg.display_name || pkg.name || pkg.package_name || `Package #${id}`}{pkg.price !== undefined ? ` · Rs. ${pkg.price}` : ""}</option> })}</select></div><div className="space-y-2"><Label>Quantity</Label><Input type="number" min={1} value={quantity} onChange={event => setQuantity(Math.max(1, Number(event.target.value) || 1))} /></div></div>
-      <div className="rounded-lg border p-4"><h4 className="mb-2 font-semibold">Active Orders</h4>{orders.length ? <div className="space-y-2">{orders.map((order: any, index) => <div key={order.id || index} className="flex justify-between rounded bg-muted/40 p-2 text-sm"><span>{order.package_name || order.name || `Order #${order.id || index + 1}`}</span><span>{order.status || "Active"}</span></div>)}</div> : <p className="text-sm text-muted-foreground">No orders yet. Select a package to create the first order.</p>}</div></div>}
-    <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Close</Button><Button onClick={assignDeviceAndPackage} disabled={loading || saving || !selectedSerial}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Assign Selected Package</Button></DialogFooter></DialogContent></Dialog>
+
+  return <Dialog open={open} onOpenChange={openValue => !saving && onOpenChange(openValue)}>
+    <DialogContent className="w-[95vw] max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+      <DialogHeader>
+        <DialogTitle>NetTV Device & Order</DialogTitle>
+        <DialogDescription>Subscriber <span className="font-mono font-semibold">{normalizedUsername}</span> is confirmed. {linkedOnly ? "Select one of this subscriber's linked STBs and assign its subscription package." : "Select an STB and subscription package for this same customer."}</DialogDescription>
+      </DialogHeader>
+      {loading ? <div className="flex items-center justify-center py-12"><Loader2 className="h-7 w-7 animate-spin" /></div> : <div className="space-y-5 py-3">
+        <div className="space-y-2">
+          <Label>Select Device *</Label>
+          <select value={selectedSerial} onChange={event => setSelectedSerial(event.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm">
+            <option value="">{linkedOnly ? "Select linked STB" : "Select STB"}</option>
+            {stbs.map((item: any) => {
+              const stb = item?.stb || item
+              const serial = String(stb?.serial || stb?.mac || stb?.serial_number || "")
+              return <option key={serial} value={serial}>{serial} · {stb?.model?.name || stb?.model_name || stb?.vendor?.name || "Default"}{linkedSerials.has(serial) ? " · Linked" : ""}</option>
+            })}
+          </select>
+          {linkedOnly && stbs.length === 0 && <p className="text-sm text-muted-foreground">No STB is linked to this NetTV subscriber.</p>}
+        </div>
+        {selectedStb && <div className="grid grid-cols-2 gap-3 rounded-lg border p-4 text-sm md:grid-cols-4">
+          <div><span className="block text-xs text-muted-foreground">Serial / MAC</span><span className="font-mono">{selectedSerial}</span></div>
+          <div><span className="block text-xs text-muted-foreground">Status</span>{String((selectedStb?.stb || selectedStb)?.status || "active")}</div>
+          <div><span className="block text-xs text-muted-foreground">Vendor</span>{(selectedStb?.stb || selectedStb)?.vendor?.name || (selectedStb?.stb || selectedStb)?.vendor_name || "Default"}</div>
+          <div><span className="block text-xs text-muted-foreground">Model</span>{(selectedStb?.stb || selectedStb)?.model?.name || (selectedStb?.stb || selectedStb)?.model_name || "Default"}</div>
+        </div>}
+        <div className="grid gap-4 sm:grid-cols-[1fr_130px]">
+          <div className="space-y-2"><Label>Assign Subscription Package</Label><select value={selectedPackageSaleId} onChange={event => setSelectedPackageSaleId(event.target.value)} disabled={!selectedSerial} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">Select package configuration</option>{packageConfigs.map((pkg: any, index) => { const id = String(pkg.package_sale_id || pkg.sale_id || pkg.id || ""); return <option key={`${id}-${index}`} value={id}>{pkg.display_name || pkg.name || pkg.package_name || `Package #${id}`}{pkg.price !== undefined ? ` · Rs. ${pkg.price}` : ""}</option> })}</select></div>
+          <div className="space-y-2"><Label>Quantity</Label><Input type="number" min={1} value={quantity} onChange={event => setQuantity(Math.max(1, Number(event.target.value) || 1))} /></div>
+        </div>
+        <div className="rounded-lg border p-4"><h4 className="mb-2 font-semibold">Active Orders</h4>{orders.length ? <div className="space-y-2">{orders.map((order: any, index) => <div key={order.id || index} className="flex justify-between rounded bg-muted/40 p-2 text-sm"><span>{order.package_name || order.name || `Order #${order.id || index + 1}`}</span><span>{order.status || "Active"}</span></div>)}</div> : <p className="text-sm text-muted-foreground">No orders yet. Select a package to create the first order.</p>}</div>
+      </div>}
+      <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Close</Button><Button onClick={assignDeviceAndPackage} disabled={loading || saving || !selectedSerial}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Assign Selected Package</Button></DialogFooter>
+    </DialogContent>
+  </Dialog>
 }
 
 // ==================== Import ACS WAN Component ====================
@@ -1495,7 +1698,7 @@ export function AddCustomerForm() {
   const [customerTypes, setCustomerTypes] = useState<CustomerType[]>([])
   const [olts, setOlts] = useState<OLT[]>([])
   const [splitters, setSplitters] = useState<Splitter[]>([])
-  const [servicesCatalog, setServicesCatalog] = useState<ServiceCatalogItem[]>([])
+  const [accountingService, setAccountingService] = useState({ code: "TSHUL", name: "Account Billing", requiresPan: true })
 
   const [loading, setLoading] = useState({
     packages: true,
@@ -1514,7 +1717,23 @@ export function AddCustomerForm() {
   const [isSearchingLead, setIsSearchingLead] = useState(false)
   const [selectedLead, setSelectedLead] = useState<any>(null) // full lead detail
   const [loadingLeadDetails, setLoadingLeadDetails] = useState(false)
-  const urlLeadLoadAttemptRef = useRef<string | null>(null)
+  const processedLeadIdRef = useRef<number | null>(null)
+
+  const { isResellerBranch, resellerRequiresHardware } = useMemo(() => {
+    const nodes = [
+      selectedLead?.subBranch,
+      selectedLead?.subBranch?.parent,
+      selectedLead?.subBranch?.parent?.parent,
+      selectedLead?.branch,
+      selectedLead?.branch?.parent,
+      selectedLead?.branch?.parent?.parent,
+    ].filter(Boolean)
+    const resellerNodes = nodes.filter((n: any) => n?.isReseller === true)
+    return {
+      isResellerBranch: resellerNodes.length > 0,
+      resellerRequiresHardware: resellerNodes.some((n: any) => n?.resellerRequireHardware === true),
+    }
+  }, [selectedLead])
 
   // ========== Form State ==========
   const [formValues, setFormValues] = useState({
@@ -1543,6 +1762,7 @@ export function AddCustomerForm() {
   const [serviceDetails, setServiceDetails] = useState({
     connectionType: "fiber", // fiber, wireless, infra_share
     subscribedPkgId: "",
+    dropWireMeters: "",
   })
   useEffect(() => {
     const selected = packages.find(pkg => String(pkg.id) === serviceDetails.subscribedPkgId)
@@ -1585,6 +1805,38 @@ export function AddCustomerForm() {
     username: "",
     password: "",
   })
+  const {
+    statuses: usernameStatuses,
+    checkUsername: checkUsernameAvailability,
+  } = useUsernameAvailability()
+
+  const checkFormUsername = useCallback((
+    key: string,
+    username: string,
+    type: "radius" | "portal",
+    index?: number,
+    immediate = false
+  ) => {
+    const trimmed = username.trim()
+    let localError: string | undefined
+    if (type === "radius" && trimmed && index !== undefined) {
+      const hasInFormDuplicate = wirelessCredentials.some(
+        (cred, idx) => idx !== index && cred.username.trim().toLowerCase() === trimmed.toLowerCase()
+      )
+      if (hasInFormDuplicate) {
+        localError = "Duplicate username in form"
+      }
+    }
+    checkUsernameAvailability(key, username, {
+      type,
+      localError,
+      emptyMessage:
+        type === "portal"
+          ? "Leave blank to auto-generate, or enter username"
+          : "Enter username to check availability",
+      immediate,
+    })
+  }, [checkUsernameAvailability, wirelessCredentials])
 
   // Add‑on services selection (after customer creation)
   const [selectedAddonServices, setSelectedAddonServices] = useState<Set<string>>(new Set()) // "TSHUL", "RADIUS", "NETTV"
@@ -1595,16 +1847,71 @@ export function AddCustomerForm() {
   const [nettvDeviceOrderOpen, setNettvDeviceOrderOpen] = useState(false)
   const [nettvProvisionUsername, setNettvProvisionUsername] = useState("")
   const [nettvData, setNettvData] = useState<any>(null)
+  const [enabledIspServices, setEnabledIspServices] = useState<Set<string>>(new Set(["RADIUS"]))
+  const [allowedProvisionServices, setAllowedProvisionServices] = useState<Set<string>>(new Set(["RADIUS", "NETTV", "ACCOUNTING"]))
+  const defaultProvisionLoadedRef = useRef(false)
 
   useEffect(() => {
-    apiRequest<any[]>("/nas")
-      .then((list) => {
+    Promise.allSettled([
+      apiRequest<any[]>("/nas"),
+      apiRequest<any>("/services/isp"),
+      apiRequest<Record<string, string>>("/settings"),
+    ]).then(([nasRes, svcRes, settingsRes]) => {
+      if (nasRes.status === "fulfilled") {
+        const list = nasRes.value
         const active = (Array.isArray(list) ? list : []).filter(nas => nas.isActive && !nas.isDeleted)
         setNasOptions(active)
         const preferred = active.find(nas => nas.isDefault) || (active.length === 1 ? active[0] : null)
         setSelectedNasId(preferred ? String(preferred.id) : "")
-      })
-      .catch(() => setNasOptions([]))
+      } else {
+        setNasOptions([])
+      }
+
+      const activeSvcCodes = new Set<string>()
+      let defaultAccountingCode = ""
+      if (svcRes.status === "fulfilled") {
+        const rawList = Array.isArray(svcRes.value)
+          ? svcRes.value
+          : Array.isArray((svcRes.value as any)?.data)
+            ? (svcRes.value as any).data
+            : []
+        for (const item of rawList) {
+          const isActive = item?.isActive !== false && item?.isDeleted !== true
+          const code = String(item?.service?.code || item?.code || "").toUpperCase()
+          if (isActive && code) {
+            activeSvcCodes.add(code)
+            if (["TSHUL", "NEPURIX", "KHATA"].includes(code)) {
+              if (item?.config?.isDefault === true || !defaultAccountingCode) {
+                defaultAccountingCode = code
+              }
+            }
+          }
+        }
+      }
+      if (activeSvcCodes.size > 0) setEnabledIspServices(activeSvcCodes)
+
+      if (settingsRes.status === "fulfilled" && settingsRes.value?.defaultProvisionServices) {
+        try {
+          const parsed = JSON.parse(settingsRes.value.defaultProvisionServices)
+          const allowed = new Set<string>(Array.isArray(parsed?.allowedServices) ? parsed.allowedServices.map((s: string) => s.toUpperCase()) : [])
+          const defaults = new Set<string>(Array.isArray(parsed?.defaultSelectedServices) ? parsed.defaultSelectedServices.map((s: string) => s.toUpperCase()) : [])
+          defaultProvisionLoadedRef.current = true
+          setAllowedProvisionServices(allowed)
+          const initialSelected = new Set<string>()
+          for (const d of defaults) {
+            if (d === "RADIUS" && activeSvcCodes.has("RADIUS") && allowed.has("RADIUS")) initialSelected.add("RADIUS")
+            if (d === "NETTV" && activeSvcCodes.has("NETTV") && allowed.has("NETTV")) initialSelected.add("NETTV")
+            if (d === "ACCOUNTING" && allowed.has("ACCOUNTING")) {
+              if (defaultAccountingCode) initialSelected.add(defaultAccountingCode)
+              else if (activeSvcCodes.has("TSHUL")) initialSelected.add("TSHUL")
+              else if (activeSvcCodes.has("NEPURIX")) initialSelected.add("NEPURIX")
+              else if (activeSvcCodes.has("KHATA")) initialSelected.add("KHATA")
+            }
+          }
+          setSelectedAddonServices(initialSelected)
+        } catch {}
+      }
+    })
   }, [])
 
   // Track service provision results for retry
@@ -1734,12 +2041,29 @@ export function AddCustomerForm() {
           : [])
         setMemberships(Array.isArray(membershipsData) ? membershipsData : [])
         setExistingISPs(Array.isArray(existingISPsData) ? existingISPsData : [])
-        setCustomerTypes(Array.isArray(customerTypesData) ? customerTypesData : (Array.isArray(customerTypesData?.data) ? customerTypesData.data : []))
+        const loadedCustomerTypes = Array.isArray(customerTypesData) ? customerTypesData : (Array.isArray(customerTypesData?.data) ? customerTypesData.data : [])
+        setCustomerTypes(loadedCustomerTypes)
+        if (loadedCustomerTypes.length > 0) {
+          setReferenceDetails(current => current.customerTypeId ? current : { ...current, customerTypeId: String(loadedCustomerTypes[0].id) })
+        }
         setOlts(Array.isArray(oltsData?.data) ? oltsData.data : [])
         setSplitters(Array.isArray(splittersData?.data) ? splittersData.data : [])
-        setServicesCatalog(Array.isArray(servicesData?.data)
-          ? servicesData.data.map((entry: any) => ({ ...entry.service, config: entry.config || null }))
-          : [])
+        const activeServices = Array.isArray(servicesData?.data) ? servicesData.data : []
+        const accountingOptions = activeServices.filter((item: any) => item?.isActive !== false && item?.isDeleted !== true && ["TSHUL", "NEPURIX", "KHATA"].includes(String(item.service?.code || "").toUpperCase()))
+        const selectedAccounting = accountingOptions.find((item: any) => item.config?.isDefault === true) || accountingOptions[0]
+        if (selectedAccounting) {
+          const code = selectedAccounting.service.code
+          setAccountingService({
+            code,
+            name: selectedAccounting.service.name || code,
+            requiresPan: selectedAccounting.config?.is_pan_necessary ?? selectedAccounting.config?.requiresPan ?? selectedAccounting.config?.panRequired ?? code === "TSHUL",
+          })
+          if (!defaultProvisionLoadedRef.current) {
+            setSelectedAddonServices(new Set([code, "RADIUS"]))
+          }
+        } else if (!defaultProvisionLoadedRef.current) {
+          setSelectedAddonServices(new Set(["RADIUS"]))
+        }
       } catch (error) {
         console.error("Error fetching data:", error)
       } finally {
@@ -1791,12 +2115,6 @@ export function AddCustomerForm() {
     return () => clearTimeout(handler)
   }, [leadSearchQuery, searchLeads])
 
-  useEffect(() => {
-    if (!referenceDetails.customerTypeId && customerTypes.length > 0) {
-      setReferenceDetails(current => ({ ...current, customerTypeId: String(customerTypes[0].id) }))
-    }
-  }, [customerTypes, referenceDetails.customerTypeId])
-
   // Fetch full lead details with status check
   const fetchLeadDetails = useCallback(async (leadId: number) => {
     setLoadingLeadDetails(true)
@@ -1813,12 +2131,13 @@ export function AddCustomerForm() {
         return
       }
 
-      // Check lead status
-      if (lead.status === "converted" || lead.convertedToCustomer === true) {
+      // Check lead status - only block if an active (non-deleted) customer exists
+      const hasActiveCustomer = lead.customers?.some((c: any) => !c.isDeleted && c.status !== "deleted")
+      if ((lead.status === "converted" || lead.convertedToCustomer === true) && hasActiveCustomer) {
         toast.error(
           <div className="flex flex-col gap-1">
             <span className="font-semibold">Lead Already Converted</span>
-            <span className="text-sm">This lead has already been converted to a customer and cannot be processed further.</span>
+            <span className="text-sm">This lead has already been converted to an active customer and cannot be processed further.</span>
             {lead.convertedAt && (
               <span className="text-xs mt-1">Converted on: {new Date(lead.convertedAt).toLocaleDateString()}</span>
             )}
@@ -1830,7 +2149,7 @@ export function AddCustomerForm() {
         return
       }
 
-      if (lead.status !== "qualified") {
+      if (lead.status !== "qualified" && hasActiveCustomer) {
         toast.error(
           <div className="flex flex-col gap-1">
             <span className="font-semibold">Lead Not Qualified</span>
@@ -1867,7 +2186,7 @@ export function AddCustomerForm() {
         phoneNumber: lead.phoneNumber || "",
         secondaryPhone: lead.secondaryContactNumber || "",
         gender: genderMap[lead.gender || ""] || "male",
-        streetAddress: lead.street || "",
+        streetAddress: lead.street || lead.address || lead.metadata?.fullAddress || "",
         city: lead.city || "",
         district: lead.district || "",
         state: lead.province || "",
@@ -1919,16 +2238,15 @@ export function AddCustomerForm() {
 
   useEffect(() => {
     if (typeof window === "undefined") return
-    const leadId = new URLSearchParams(window.location.search).get("leadId")
-    if (!leadId || selectedLead || loadingLeadDetails || urlLeadLoadAttemptRef.current === leadId) return
+    const params = new URLSearchParams(window.location.search)
+    const leadId = params.get("leadId") || params.get("lead_id")
+    if (!leadId || selectedLead || loadingLeadDetails) return
 
     const numericLeadId = Number(leadId)
     if (!Number.isFinite(numericLeadId)) return
+    if (processedLeadIdRef.current === numericLeadId) return
+    processedLeadIdRef.current = numericLeadId
 
-    // A converted or invalid lead intentionally leaves selectedLead empty. Track
-    // the URL attempt separately so the loading-state transition cannot trigger
-    // an endless request/toast loop for that same lead.
-    urlLeadLoadAttemptRef.current = leadId
     setShowProvisionSection(false)
     setCreatedCustomer(null)
     fetchLeadDetails(numericLeadId)
@@ -2172,6 +2490,15 @@ export function AddCustomerForm() {
     } else {
       addDevice(device)
     }
+    if (device.deviceType === "DROPWIRE") {
+      const nameMatch = String((device as any).accountingItemName || device.model || "").match(/(\d+(?:\.\d+)?)\s*(?:m|mtr|meter|meters)\b/i)
+      const metersFromName = nameMatch ? parseFloat(nameMatch[1]) : 0
+      const qtyVal = Number((device as any).quantity || 0)
+      const resolvedMeters = qtyVal > 1 ? qtyVal : (metersFromName > 0 ? metersFromName : qtyVal)
+      if (resolvedMeters > 0) {
+        setServiceDetails(prev => prev.dropWireMeters ? prev : { ...prev, dropWireMeters: String(resolvedMeters) })
+      }
+    }
   }, [editingDeviceIndex, addDevice, updateDevice])
 
   // Wireless Credentials management
@@ -2200,6 +2527,16 @@ export function AddCustomerForm() {
     })
   }, [])
 
+  const normalizeAutofindOltPort = useCallback((rawInterface: any): string => {
+    const str = String(rawInterface || "").trim()
+    if (!str) return ""
+    const threePart = str.match(/(\d+\/\d+\/\d+)/)
+    if (threePart) return threePart[1]
+    const twoPart = str.match(/(?:GPON|EPON)?\s*(\d+\/\d+)/i)
+    if (twoPart) return `0/${twoPart[1]}`
+    return ""
+  }, [])
+
   // ========== Autofind ONT Function ==========
   const handleAutoFindOnt = useCallback(async () => {
     if (!provisionDetails.oltId) {
@@ -2207,42 +2544,24 @@ export function AddCustomerForm() {
       return;
     }
 
-    let frame: number, slot: number, port: number;
+    let autofindParams: number[] = [];
 
-    if (provisionDetails.useSplitter) {
-      if (!provisionDetails.splitterId) {
-        toast.error("Please select a splitter first");
-        return;
-      }
-
-      const selectedSplitter = splitters.find(s => s.id.toString() === provisionDetails.splitterId);
-      const ultimateOlt = findUltimateOltForSplitter(provisionDetails.splitterId);
+    if (provisionDetails.useSplitter && provisionDetails.splitterId) {
       const path = getSplitterPath(provisionDetails.splitterId);
       const boardPortStr = resolveSplitterBoardPort(path);
-
-      if (!boardPortStr) {
-        toast.error("Unable to determine board port from splitter");
-        return;
+      if (boardPortStr) {
+        const parts = boardPortStr.split('/').map(Number);
+        if (parts.length === 3 && !parts.some(isNaN)) {
+          autofindParams = parts;
+        }
       }
-
-      const parts = boardPortStr.split('/').map(Number);
-      if (parts.length !== 3 || parts.some(isNaN)) {
-        toast.error(`Invalid board port format from splitter: ${boardPortStr}`);
-        return;
-      }
-      [frame, slot, port] = parts;
-    } else {
-      // Direct OLT mode
-      if (!provisionDetails.oltPort) {
-        toast.error("Please enter the OLT port (frame/slot/port) for direct connection");
-        return;
-      }
+    } else if (provisionDetails.oltPort && provisionDetails.oltPort.trim()) {
       const parts = provisionDetails.oltPort.split('/').map(Number);
       if (parts.length !== 3 || parts.some(isNaN)) {
         toast.error("OLT port must be in format frame/slot/port (e.g., 0/0/1)");
         return;
       }
-      [frame, slot, port] = parts;
+      autofindParams = parts;
     }
 
     setIsAutoFinding(true);
@@ -2256,36 +2575,52 @@ export function AddCustomerForm() {
         method: "POST",
         body: JSON.stringify({
           action: "autofind",
-          params: [frame, slot, port],
+          params: autofindParams,
         }),
         headers: { "Content-Type": "application/json" },
       });
 
       if (response.success && response.data) {
         setDiscoveredOnts(response.data);
+        if (Array.isArray(response.data) && response.data.length === 0) {
+          setAutoFindError("No unconfigured ONTs found on this OLT/port.");
+        }
       } else {
         setAutoFindError(response.error || "Failed to discover ONTs");
       }
-    } catch (error) {
-      setAutoFindError("Error during autofind");
+    } catch (error: any) {
+      setAutoFindError(error?.message || "Error during autofind");
     } finally {
       setIsAutoFinding(false);
     }
   }, [provisionDetails.oltId, provisionDetails.useSplitter, provisionDetails.splitterId, provisionDetails.oltPort, splitters, findUltimateOltForSplitter, getSplitterPath]);
 
   // Helper to convert a serial (e.g., "ALCLB2C804B0") to hex format ("414C434CB2C804B0")
-  const convertToPonHex = useCallback((serial: string): string => {
+  const convertToPonHex = useCallback((serial: string, brand?: string): string => {
     if (!serial) return ""
-    // If it's already all hex digits, return as is (upper case)
-    if (/^[0-9A-Fa-f]+$/.test(serial)) return serial.toUpperCase()
-    // First 4 chars are vendor ID, convert each to hex ASCII
-    const vendor = serial.slice(0, 4)
-    const rest = serial.slice(4)
-    const hexVendor = vendor.split('').map(ch => ch.charCodeAt(0).toString(16).toUpperCase()).join('')
-    return hexVendor + rest.toUpperCase()
+    const clean = serial.trim().toUpperCase().replace(/[^0-9A-Z]/g, '')
+    if (/^[0-9A-F]{16}$/.test(clean)) return clean
+    if (/^[A-Z]{4}[0-9A-F]{8}$/.test(clean) || (clean.length === 12 && /^[A-Z]{4}/.test(clean))) {
+      const vendor = clean.slice(0, 4)
+      const rest = clean.slice(4)
+      const hexVendor = vendor.split('').map(ch => ch.charCodeAt(0).toString(16).toUpperCase()).join('')
+      return hexVendor + rest
+    }
+    if (/^[0-9A-F]{8}$/.test(clean) && brand) {
+      const b = brand.toLowerCase()
+      let hexVendor = ""
+      if (b.includes("nokia") || b.includes("alcatel")) hexVendor = "414C434C"
+      else if (b.includes("huawei")) hexVendor = "48575443"
+      else if (b.includes("zte")) hexVendor = "5A544547"
+      else if (b.includes("vsol")) hexVendor = "56534F4C"
+      else if (b.includes("fiberhome")) hexVendor = "46485454"
+
+      if (hexVendor) return hexVendor + clean
+    }
+    return clean
   }, [])
 
-  // When user selects a discovered ONT from dropdown, check for match
+  // When user selects a discovered ONT from dropdown, check for match & auto-fill standard f/s/p port on Direct OLT
   const handleSelectDiscoveredOnt = useCallback((ontId: string) => {
     const ont = discoveredOnts.find(o => o.ont_id_details === ontId)
     setSelectedDiscoveredOnt(ont)
@@ -2293,6 +2628,13 @@ export function AddCustomerForm() {
     if (!ont) {
       setMatchedDeviceForOnt(null)
       return
+    }
+
+    if (!provisionDetails.useSplitter) {
+      const resolvedPort = normalizeAutofindOltPort(ont.interface || ont.fsp)
+      if (resolvedPort && resolvedPort !== provisionDetails.oltPort) {
+        handleProvisionChange("oltPort", resolvedPort)
+      }
     }
 
     if (!devices.length) {
@@ -2317,8 +2659,8 @@ export function AddCustomerForm() {
         device.macAddress,
         device.serialNumber,
         device.ponSerial,
-        convertToPonHex(device.serialNumber || ""),
-        convertToPonHex(device.ponSerial || ""),
+        convertToPonHex(device.serialNumber || "", device.brand || device.model),
+        convertToPonHex(device.ponSerial || "", device.brand || device.model),
       ]
         .map(normalizeIdentifier)
         .filter(Boolean)
@@ -2341,8 +2683,8 @@ export function AddCustomerForm() {
         }
       } else {
         // GPON: match by serialNumber or ponSerial after converting to hex
-        const deviceSerialHex = convertToPonHex(device.serialNumber || "")
-        const devicePonHex = convertToPonHex(device.ponSerial || "")
+        const deviceSerialHex = convertToPonHex(device.serialNumber || "", device.brand || device.model)
+        const devicePonHex = convertToPonHex(device.ponSerial || "", device.brand || device.model)
         if ((devicePonHex && devicePonHex === ontIdentifier) || (deviceSerialHex && deviceSerialHex === ontIdentifier)) {
           setMatchedDeviceForOnt(device)
           setSelectedDiscoveredOnt((prev: any) => ({ ...prev, ont_id: ont.ont_id }))
@@ -2355,17 +2697,29 @@ export function AddCustomerForm() {
     // No match found
     setMatchedDeviceForOnt(null)
     toast.error("No matching device found")
-  }, [devices, provisionDetails.splitterId, splitters, findUltimateOltForSplitter, discoveredOnts, convertToPonHex])
+  }, [devices, provisionDetails.splitterId, provisionDetails.useSplitter, provisionDetails.oltPort, splitters, findUltimateOltForSplitter, discoveredOnts, convertToPonHex, normalizeAutofindOltPort, handleProvisionChange])
 
   // Helper to get serial for OLT registration
-  const getOntSerialForRegistration = useCallback((device: CustomerDevice, isEpon: boolean): string => {
+  const getOntSerialForRegistration = useCallback((device: CustomerDevice, isEpon: boolean, selectedOnt?: any): string => {
     if (isEpon) {
-      // EPON: use MAC address without dots
-      return device.macAddress
-    } else {
-      const ponSerial = device.ponSerial || device.serialNumber
-      return device.ponVendorIdIncluded === false ? ponSerial.toUpperCase() : convertToPonHex(ponSerial)
+      return (selectedOnt?.ont_id_details || device.macAddress || "").replace(/[^0-9A-Fa-f]/g, '').toLowerCase()
     }
+
+    if (selectedOnt?.ont_id_details) {
+      const formattedDiscovered = convertToPonHex(selectedOnt.ont_id_details, device.brand || device.model)
+      if (formattedDiscovered && formattedDiscovered.length === 16) {
+        return formattedDiscovered
+      }
+    }
+
+    const brand = device.brand || device.model
+    const hexFromSerial = convertToPonHex(device.serialNumber || "", brand)
+    const hexFromPon = convertToPonHex(device.ponSerial || "", brand)
+
+    if (hexFromSerial.length === 16) return hexFromSerial
+    if (hexFromPon.length === 16) return hexFromPon
+
+    return hexFromPon || hexFromSerial || device.ponSerial || device.serialNumber || ""
   }, [convertToPonHex])
 
   // OLT Provisioning function
@@ -2413,7 +2767,7 @@ export function AddCustomerForm() {
     const isEpon = boardType?.toUpperCase().includes("EPON")
 
     // Build serial
-    const serial = getOntSerialForRegistration(matchedDeviceForOnt, Boolean(isEpon))
+    const serial = getOntSerialForRegistration(matchedDeviceForOnt, Boolean(isEpon), selectedDiscoveredOnt)
     if (!serial) {
       toast.error("No serial/MAC available for ONT")
       return false
@@ -2488,23 +2842,11 @@ export function AddCustomerForm() {
 
   const isFiber = serviceDetails.connectionType === "fiber"
   const isInfraShare = serviceDetails.connectionType === "infra_share"
-  const accountingService = useMemo(() => {
-    const billing = servicesCatalog.filter(service => service.category === "BILLING" && ["TSHUL", "NEPURIX"].includes(service.code))
-    return billing.find(service => service.config?.isDefault === true) || billing[0] || null
-  }, [servicesCatalog])
-  const accountingServiceCode = accountingService?.code || "TSHUL"
-  const accountingRequiresPan = accountingService?.config?.is_pan_necessary
-    ?? accountingService?.config?.requiresPan
-    ?? accountingService?.config?.panRequired
-    ?? accountingService?.config?.requirePan
-    ?? accountingServiceCode === "TSHUL"
-  const hasActiveRadius = servicesCatalog.some(service => service.code === "RADIUS")
-  const hasActiveNettv = servicesCatalog.some(service => service.code === "NETTV")
 
   // Helper to get Radius group by package ID. Radius groups are keyed by plan code.
   const getRadiusGroupByPackageId = useCallback((pkgId: string): string => {
     const pkg = packages.find(p => p.id.toString() === pkgId)
-    return pkg ? (pkg.packagePlanDetails?.planCode || pkg.packageName) : `pkg_${pkgId}`
+    return pkg ? (pkg.packagePlanDetails?.planCode || pkg.packagePlanDetails?.planName || pkg.packageName) : `pkg_${pkgId}`
   }, [packages])
 
   const addAccountBillingService = useCallback(() => {
@@ -2512,18 +2854,18 @@ export function AddCustomerForm() {
       toast.error("ID number is required for account billing.")
       return false
     }
-    if (accountingRequiresPan && (!formValues.panNumber || !/^\d{9}$/.test(formValues.panNumber))) {
+    if (accountingService.requiresPan && (!formValues.panNumber || !/^\d{9}$/.test(formValues.panNumber))) {
       toast.error("A valid 9-digit PAN number is required for account billing.")
       return false
     }
     setSelectedAddonServices((current) => {
       const next = new Set(current)
-      next.add(accountingServiceCode)
+      next.add(accountingService.code)
       return next
     })
     setAccountBillingDialogOpen(false)
     return true
-  }, [formValues.idNumber, formValues.panNumber, accountingRequiresPan, accountingServiceCode])
+  }, [formValues.idNumber, formValues.panNumber, accountingService])
 
   // Validation
   const validateForm = useCallback(() => {
@@ -2564,9 +2906,73 @@ export function AddCustomerForm() {
       }
     }
 
+    // Compulsory ONT & Drop Wire for non-reseller branches (and for reseller branches if resellerRequireHardware is enabled)
+    if (!isResellerBranch || resellerRequiresHardware) {
+      if (isInfraShare) {
+        if (devices.length === 0) {
+          newErrors.devices = "Please select at least one device for Infra Share provisioning"
+          isValid = false
+        }
+      } else {
+        const hasOnt = devices.some(d =>
+          ["ONT", "ONU"].includes(String(d.deviceType || "").toUpperCase()) &&
+          (Boolean(d.inventoryItemId) || Boolean(String(d.serialNumber || d.ponSerial || "").trim()))
+        )
+        const hasDropWire = devices.some(d =>
+          String(d.deviceType || "").toUpperCase() === "DROPWIRE" &&
+          (Boolean(d.inventoryItemId) || Boolean(String((d as any).accountingItemName || d.model || "").trim()))
+        )
+        if (!hasOnt || !hasDropWire) {
+          newErrors.devices = !hasOnt && !hasDropWire
+            ? "Both an ONT device and a Drop Wire item from inventory are compulsory"
+            : !hasOnt
+              ? "Please select an ONT device from inventory"
+              : "Please select a Drop Wire item from inventory"
+          isValid = false
+        }
+      }
+    }
+
+    // Validate portal login username availability if provided
+    if (customerLogin.username.trim()) {
+      const portalStatus = usernameStatuses["portal"]
+      if (portalStatus?.checking) {
+        newErrors.portalUsername = "Checking portal username availability, please wait"
+        isValid = false
+      } else if (portalStatus?.available === false) {
+        newErrors.portalUsername = portalStatus.message || "Portal username already exists"
+        isValid = false
+      }
+    }
+
+    // Validate RADIUS credential usernames (in-form duplicates and backend uniqueness)
+    const seenRadiusUsernames = new Set<string>()
+    for (let i = 0; i < wirelessCredentials.length; i++) {
+      const uname = wirelessCredentials[i]?.username?.trim()
+      if (!uname) continue
+      const normalized = uname.toLowerCase()
+      if (seenRadiusUsernames.has(normalized)) {
+        newErrors.credentials = `Duplicate RADIUS username '${uname}' in form`
+        isValid = false
+        break
+      }
+      seenRadiusUsernames.add(normalized)
+      const status = usernameStatuses[`radius-${i}`]
+      if (status?.checking) {
+        newErrors.credentials = `Checking availability for '${uname}', please wait`
+        isValid = false
+        break
+      }
+      if (status?.available === false) {
+        newErrors.credentials = status.message || `Username '${uname}' already exists`
+        isValid = false
+        break
+      }
+    }
+
     setErrors(newErrors)
     return isValid
-  }, [selectedLead, isFiber, serviceDetails.connectionType, serviceDetails.subscribedPkgId, referenceDetails.customerTypeId, provisionDetails.splitterId, selectedDiscoveredOnt, matchedDeviceForOnt, wirelessCredentials, formValues.idNumber])
+  }, [selectedLead, isFiber, isInfraShare, isResellerBranch, resellerRequiresHardware, devices, serviceDetails.connectionType, serviceDetails.subscribedPkgId, referenceDetails.customerTypeId, provisionDetails.splitterId, selectedDiscoveredOnt, matchedDeviceForOnt, wirelessCredentials, formValues.idNumber, customerLogin.username, usernameStatuses])
 
   const handleTabChange = useCallback((newTab: string) => {
     // Do not let users bypass the required identity field by clicking a tab.
@@ -2646,6 +3052,7 @@ export function AddCustomerForm() {
       formData.append("serviceConnection", JSON.stringify(serviceConnection))
 
       if (serviceDetails.subscribedPkgId) formData.append("subscribedPkgId", serviceDetails.subscribedPkgId)
+      if (serviceDetails.dropWireMeters) formData.append("dropWireMeters", serviceDetails.dropWireMeters)
 
       if (referenceDetails.membershipId) formData.append("membershipId", referenceDetails.membershipId)
       if (referenceDetails.installedById) formData.append("installedById", referenceDetails.installedById)
@@ -2674,18 +3081,14 @@ export function AddCustomerForm() {
       const response = await apiRequest("/customer", {
         method: "POST",
         body: formData,
+        timeoutMs: 90000,
       })
 
       if (response.success) {
         setCreatedCustomer(response.customer)
         setProvisionResult({ ...response, customer: response.customer, subscription: response.subscription, order: response.order })
-        const defaultServices = new Set<string>()
-        if (accountingService) defaultServices.add(accountingServiceCode)
-        if (hasActiveRadius) defaultServices.add("RADIUS")
-        if (hasActiveNettv) defaultServices.add("NETTV")
-        setSelectedAddonServices(defaultServices)
         setShowProvisionSection(true)
-        if (hasActiveNettv) setNettvDialogOpen(true)
+        setNettvDialogOpen(true)
         if (response.customerLogin) {
           toast.success(`Customer login: ${response.customerLogin.username} / ${response.customerLogin.password}`)
         }
@@ -2699,7 +3102,7 @@ export function AddCustomerForm() {
     } finally {
       setIsSubmitting(false)
     }
-  }, [validateForm, formValues.idNumber, formValues.panNumber, devices, wirelessCredentials, customerLogin, provisionDetails, serviceDetails, referenceDetails, documents, matchedDeviceForOnt, selectedDiscoveredOnt, accountingService, accountingServiceCode, hasActiveRadius, hasActiveNettv])
+  }, [validateForm, formValues.idNumber, formValues.panNumber, devices, wirelessCredentials, customerLogin, provisionDetails, serviceDetails, referenceDetails, documents, matchedDeviceForOnt, selectedDiscoveredOnt])
 
   // Provision (activation) – now sends selected services to backend
   const handleProvisionCustomer = useCallback(async () => {
@@ -2721,16 +3124,16 @@ export function AddCustomerForm() {
       // Step 2: Build services payload
       const servicesPayload: any[] = []
 
-      if (selectedAddonServices.has(accountingServiceCode)) {
+      if (selectedAddonServices.has(accountingService.code)) {
         // Validate PAN
-        if (accountingRequiresPan && (!formValues.panNumber || !/^\d{9}$/.test(formValues.panNumber))) {
+        if (accountingService.requiresPan && (!formValues.panNumber || !/^\d{9}$/.test(formValues.panNumber))) {
           setAccountBillingDialogOpen(true)
           toast.error("Account billing requires a valid 9-digit PAN number.")
           setIsProvisioning(false)
           return
         }
         servicesPayload.push({
-          service: accountingServiceCode,
+          service: accountingService.code,
           data: {
             Name: `${formValues.firstName} ${formValues.lastName}`,
             ReferenceId: createdCustomer.customerUniqueId,
@@ -2755,12 +3158,7 @@ export function AddCustomerForm() {
       }
 
       if (selectedAddonServices.has("RADIUS")) {
-        const selectedNas = nasOptions.find(nas => String(nas.id) === selectedNasId)
-        if (nasOptions.length > 0 && !selectedNas) {
-          toast.error("Select a NAS for RADIUS provisioning.")
-          setIsProvisioning(false)
-          return
-        }
+        const selectedNas = nasOptions.find(nas => String(nas.id) === selectedNasId) || nasOptions.find(nas => nas.isDefault) || nasOptions[0]
         // Use first valid wireless credential; if none, generate random
         let username = "", password = ""
         const validCred = wirelessCredentials.find(c => c.username && c.password)
@@ -2772,12 +3170,11 @@ export function AddCustomerForm() {
           password = Math.random().toString(36).substring(2, 10) + "A1!"
         }
 
-        // Expiry from subscription planEnd (if available)
-        const expiryDate = provisionResult?.subscription?.planEnd
-          ? new Date(provisionResult.subscription.planEnd).toLocaleDateString('en-GB', {
-            day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'
-          }).replace(/,/g, '').replace(/ /g, ' ')
-          : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/,/g, '').replace(/ /g, ' ')
+        // Expiry from subscription planEnd (if available) formatted with 00:00:00
+        const rawExpiry = provisionResult?.subscription?.planEnd ? new Date(provisionResult.subscription.planEnd) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        const parts = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).formatToParts(rawExpiry)
+        const getPart = (t: string) => parts.find(p => p.type === t)?.value || ''
+        const expiryDate = `${getPart('day')} ${getPart('month')} ${getPart('year')} 00:00:00`
 
         const radiusGroupName = getRadiusGroupByPackageId(serviceDetails.subscribedPkgId)
 
@@ -2814,6 +3211,7 @@ export function AddCustomerForm() {
         method: "POST",
         body: JSON.stringify({ services: servicesPayload }),
         headers: { "Content-Type": "application/json" },
+        timeoutMs: 120000,
       })
 
       setProvisionResult(prev => ({ ...prev, ...response }))
@@ -2859,7 +3257,7 @@ export function AddCustomerForm() {
     } finally {
       setIsProvisioning(false)
     }
-  }, [createdCustomer, isFiber, serviceDetails.connectionType, registerOntOnOlt, selectedAddonServices, formValues, wirelessCredentials, provisionResult, getRadiusGroupByPackageId, nettvData, nasOptions, selectedNasId, accountingServiceCode, accountingRequiresPan])
+  }, [createdCustomer, isFiber, serviceDetails.connectionType, registerOntOnOlt, selectedAddonServices, formValues, wirelessCredentials, provisionResult, getRadiusGroupByPackageId, nettvData, nasOptions, selectedNasId, accountingService])
 
   // Retry failed services
   const handleRetryService = useCallback(async (service: string) => {
@@ -2901,6 +3299,7 @@ export function AddCustomerForm() {
     setServiceDetails({
       connectionType: "fiber",
       subscribedPkgId: "",
+    dropWireMeters: "",
     })
     setProvisionDetails({
       oltId: "",
@@ -3020,10 +3419,10 @@ export function AddCustomerForm() {
 
               <div className="mt-6 flex gap-3">
                 <Button asChild>
-                  <a href={`/customers/${createdCustomer.id}`}>View Customer</a>
+                  <Link href={`/customers/${createdCustomer.id}`}>View Customer</Link>
                 </Button>
                 <Button asChild>
-                  <a href="/customers/all">View All Customers</a>
+                  <Link href="/customers/all">View All Customers</Link>
                 </Button>
                 <Button type="button" variant="outline" onClick={handleAddAnotherCustomer}>
                   Add Another Customer
@@ -3044,7 +3443,7 @@ export function AddCustomerForm() {
                 <TabsList className="w-full flex overflow-x-auto justify-start h-auto scrollbar-none mb-4 bg-muted p-1 rounded-lg">
                   {devices.filter(d => d.deviceType === "ONT").map((device, idx) => (
                     <TabsTrigger key={idx} value={device.serialNumber} className="flex-shrink-0">
-                      {device.brand} {device.model}
+                      {String(device.serialNumber || "").trim() || [device.brand, device.model].filter(Boolean).join(" ").trim()}
                     </TabsTrigger>
                   ))}
                 </TabsList>
@@ -3139,6 +3538,7 @@ export function AddCustomerForm() {
         onOpenChange={setDeviceDialogOpen}
         device={editingDeviceIndex !== null ? devices[editingDeviceIndex] : undefined}
         onSave={handleDeviceSave}
+        customerBranchId={selectedLead?.subBranchId || selectedLead?.branchId || null}
       />
 
       <Dialog open={accountBillingDialogOpen} onOpenChange={setAccountBillingDialogOpen}>
@@ -3159,8 +3559,8 @@ export function AddCustomerForm() {
                 placeholder="Citizenship, passport, or customer ID"
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="billingPanNumber">PAN Number {accountingRequiresPan ? "*" : "(optional)"}</Label>
+            {accountingService.requiresPan && <div className="space-y-2">
+              <Label htmlFor="billingPanNumber">PAN Number *</Label>
               <Input
                 id="billingPanNumber"
                 inputMode="numeric"
@@ -3169,8 +3569,8 @@ export function AddCustomerForm() {
                 onChange={(event) => setFormValues((prev) => ({ ...prev, panNumber: event.target.value.replace(/\D/g, "").slice(0, 9) }))}
                 placeholder="9-digit PAN number"
               />
-              <p className="text-xs text-muted-foreground">{accountingRequiresPan ? "A valid 9-digit PAN number is required by this accounting provider." : "This accounting provider does not require PAN."}</p>
-            </div>
+              <p className="text-xs text-muted-foreground">A valid 9-digit PAN number is required for account billing.</p>
+            </div>}
           </div>
           <DialogFooter className="gap-2 sm:justify-end">
             <Button type="button" variant="outline" onClick={() => setAccountBillingDialogOpen(false)}>Cancel</Button>
@@ -3179,12 +3579,15 @@ export function AddCustomerForm() {
         </DialogContent>
       </Dialog>
 
-      {/* NETTV Dialog (only shown after customer creation) */}
-      {showProvisionSection && createdCustomer && (
+      {/* NETTV Dialog (only shown after customer creation when NETTV service is enabled & allowed) */}
+      {showProvisionSection && createdCustomer && enabledIspServices.has("NETTV") && allowedProvisionServices.has("NETTV") && (
         <NetTVDialog
           open={nettvDialogOpen}
           onOpenChange={setNettvDialogOpen}
-          onConfirm={setNettvData}
+          onConfirm={(data) => {
+            setNettvData(data)
+            setSelectedAddonServices(current => new Set(current).add("NETTV"))
+          }}
           defaultFname={formValues.firstName}
           defaultLname={formValues.lastName}
           defaultEmail={formValues.email}
@@ -3196,7 +3599,7 @@ export function AddCustomerForm() {
             const cred = wirelessCredentials.find(c => c.username && c.password)
             return buildNettvCredential(cred?.password)
           })()}
-          defaultAddress={formValues.streetAddress || formValues.fullAddress}
+          defaultAddress={formValues.streetAddress}
           defaultCity={formValues.city}
           defaultDistrict={formValues.district}
           defaultProvince={formValues.state}
@@ -3208,7 +3611,12 @@ export function AddCustomerForm() {
         />
       )}
       {showProvisionSection && createdCustomer && (
-        <NetTVDeviceOrderDialog open={nettvDeviceOrderOpen} onOpenChange={setNettvDeviceOrderOpen} username={nettvProvisionUsername} customerId={createdCustomer.id} />
+        <NetTVDeviceOrderDialog
+          open={nettvDeviceOrderOpen}
+          onOpenChange={setNettvDeviceOrderOpen}
+          username={nettvProvisionUsername}
+          customerId={createdCustomer.id}
+        />
       )}
 
       {/* Lead Search */}
@@ -3320,64 +3728,70 @@ export function AddCustomerForm() {
               </div>
             </div>
 
-            {/* Add‑on services checkboxes */}
+            {/* Add‑on services checkboxes (gated by enabled ISP services & Default Provision Settings) */}
             <div className="space-y-2">
               <Label className="text-base">Add‑on Services (optional)</Label>
               <div className="flex flex-col gap-2">
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="tshul"
-                    checked={selectedAddonServices.has(accountingServiceCode)}
-                    onCheckedChange={(checked) => {
-                      if (checked && !formValues.idNumber.trim()) {
-                        setAccountBillingDialogOpen(true)
-                        toast.error("ID number is required for account billing.")
-                        return
-                      }
-                      if (checked && accountingRequiresPan && (!formValues.panNumber || !/^\d{9}$/.test(formValues.panNumber))) {
-                        setAccountBillingDialogOpen(true)
-                        toast.error("A valid 9-digit PAN number is required for account billing.")
-                        return
-                      }
-                      const newSet = new Set(selectedAddonServices)
-                      if (checked) newSet.add(accountingServiceCode)
-                      else newSet.delete(accountingServiceCode)
-                      setSelectedAddonServices(newSet)
-                    }}
-                  />
-                  <Label htmlFor="tshul" className="cursor-pointer">Account Billing ({accountingService?.name || accountingServiceCode})</Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="radius"
-                    checked={selectedAddonServices.has("RADIUS")}
-                    onCheckedChange={(checked) => {
-                      const newSet = new Set(selectedAddonServices)
-                      if (checked) newSet.add("RADIUS")
-                      else newSet.delete("RADIUS")
-                      setSelectedAddonServices(newSet)
-                    }}
-                  />
-                  <Label htmlFor="radius" className="cursor-pointer">RADIUS Authentication</Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="nettv"
-                    checked={selectedAddonServices.has("NETTV")}
-                    onCheckedChange={(checked) => {
-                      const newSet = new Set(selectedAddonServices)
-                      if (checked) {
-                        setNettvDialogOpen(true)
-                        newSet.add("NETTV")
-                      } else {
-                        newSet.delete("NETTV")
-                        setNettvData(null)
-                      }
-                      setSelectedAddonServices(newSet)
-                    }}
-                  />
-                  <Label htmlFor="nettv" className="cursor-pointer">NETTV IPTV</Label>
-                </div>
+                {allowedProvisionServices.has("ACCOUNTING") && (enabledIspServices.has(accountingService.code) || enabledIspServices.has("TSHUL") || enabledIspServices.has("NEPURIX") || enabledIspServices.has("KHATA")) && (
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="tshul"
+                      checked={selectedAddonServices.has(accountingService.code)}
+                      onCheckedChange={(checked) => {
+                        if (checked && !formValues.idNumber.trim()) {
+                          setAccountBillingDialogOpen(true)
+                          toast.error("ID number is required for account billing.")
+                          return
+                        }
+                        if (checked && accountingService.requiresPan && (!formValues.panNumber || !/^\d{9}$/.test(formValues.panNumber))) {
+                          setAccountBillingDialogOpen(true)
+                          toast.error("A valid 9-digit PAN number is required for account billing.")
+                          return
+                        }
+                        const newSet = new Set(selectedAddonServices)
+                        if (checked) newSet.add(accountingService.code)
+                        else newSet.delete(accountingService.code)
+                        setSelectedAddonServices(newSet)
+                      }}
+                    />
+                    <Label htmlFor="tshul" className="cursor-pointer">{accountingService.name} Billing{accountingService.requiresPan ? " (PAN required)" : ""}</Label>
+                  </div>
+                )}
+                {allowedProvisionServices.has("RADIUS") && enabledIspServices.has("RADIUS") && (
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="radius"
+                      checked={selectedAddonServices.has("RADIUS")}
+                      onCheckedChange={(checked) => {
+                        const newSet = new Set(selectedAddonServices)
+                        if (checked) newSet.add("RADIUS")
+                        else newSet.delete("RADIUS")
+                        setSelectedAddonServices(newSet)
+                      }}
+                    />
+                    <Label htmlFor="radius" className="cursor-pointer">RADIUS Authentication</Label>
+                  </div>
+                )}
+                {allowedProvisionServices.has("NETTV") && enabledIspServices.has("NETTV") && (
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="nettv"
+                      checked={selectedAddonServices.has("NETTV")}
+                      onCheckedChange={(checked) => {
+                        const newSet = new Set(selectedAddonServices)
+                        if (checked) {
+                          setNettvDialogOpen(true)
+                          newSet.add("NETTV")
+                        } else {
+                          newSet.delete("NETTV")
+                          setNettvData(null)
+                        }
+                        setSelectedAddonServices(newSet)
+                      }}
+                    />
+                    <Label htmlFor="nettv" className="cursor-pointer">NETTV IPTV</Label>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -3674,13 +4088,8 @@ export function AddCustomerForm() {
                       </div>
 
                       {/* Map */}
-                      <div className="relative h-[350px] overflow-hidden rounded-lg border">
-                        <MapContainer
-                          key={`customer-location-${selectedLead?.id || "manual"}`}
-                          center={mapPosition}
-                          zoom={15}
-                          style={{ height: "100%", width: "100%" }}
-                        >
+                      <div className="h-[350px] rounded-lg overflow-hidden border relative">
+                        <MapContainer center={mapPosition} zoom={15} style={{ height: "100%", width: "100%" }}>
                           <MapCenterUpdater center={mapPosition} />
                           <TileLayer
                             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -4192,6 +4601,26 @@ export function AddCustomerForm() {
                       {errors.subscribedPkgId && <p className="text-sm text-red-500">{errors.subscribedPkgId}</p>}
                     </div>
                   </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Label htmlFor="dropWireMeters">Total Used Drop Wire</Label>
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">meter</Badge>
+                      </div>
+                      <Input
+                        id="dropWireMeters"
+                        type="number"
+                        min={0}
+                        step="1"
+                        placeholder="e.g. 200"
+                        value={serviceDetails.dropWireMeters}
+                        onChange={(e) => handleServiceChange("dropWireMeters", e.target.value)}
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Optional drop wire length in meters. Used if Dynamic Drop Wire is enabled on the package addon.
+                      </p>
+                    </div>
+                  </div>
 
                   {/* Free Customer Section (only for admins, and only if unlocked via secret key) */}
                   {isAdmin && freeCustomerUnlocked && (
@@ -4532,13 +4961,19 @@ export function AddCustomerForm() {
 
                       {/* Devices Section */}
                       <div className="space-y-4">
-                        <div className="flex items-center justify-between">
-                          <Label>Customer Devices</Label>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2">
+                            <Label>Customer Devices</Label>
+                            <Badge variant={isResellerBranch ? "secondary" : "outline"} className="text-[10px]">
+                              {isResellerBranch ? "Reseller Branch: Optional" : "ONT & Drop Wire Compulsory"}
+                            </Badge>
+                          </div>
                           <Button type="button" variant="outline" size="sm" onClick={() => setDeviceDialogOpen(true)}>
                             <Plus className="h-4 w-4 mr-2" />
                             Add Device
                           </Button>
                         </div>
+                        {errors.devices && <p className="text-sm text-red-500">{errors.devices}</p>}
 
                         {devices.length === 0 ? (
                           <p className="text-sm text-muted-foreground italic">No devices added yet.</p>
@@ -4547,7 +4982,14 @@ export function AddCustomerForm() {
                             {devices.map((device, index) => (
                               <div key={index} className="flex items-start justify-between p-3 border rounded-lg">
                                 <div>
-                                  <div className="font-medium">{device.brand} {device.model}</div>
+                                  <div className="font-medium flex items-center gap-2 flex-wrap">
+                                    <span>{device.brand} {device.model}</span>
+                                    {(device.inventoryItemId || (device as any).inventoryItemCode) && (
+                                      <Badge variant="secondary" className="text-[10px]">
+                                        Assigned Inventory{(device as any).inventoryItemCode ? ` (${(device as any).inventoryItemCode})` : ""}
+                                      </Badge>
+                                    )}
+                                  </div>
                                   <div className="text-sm text-muted-foreground">
                                     {device.deviceType} • SN: {device.serialNumber} • MAC: {device.macAddress || "N/A"}
                                     {device.ponSerial && <span> • PON-SN: {device.ponSerial}</span>}
@@ -4579,8 +5021,7 @@ export function AddCustomerForm() {
                               onClick={handleAutoFindOnt}
                               disabled={
                                 isAutoFinding ||
-                                !provisionDetails.oltId ||
-                                (provisionDetails.useDirectOLT && !provisionDetails.oltPort)
+                                !provisionDetails.oltId
                               }
                             >
                               {isAutoFinding ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
@@ -4601,14 +5042,18 @@ export function AddCustomerForm() {
                             </div>
                           )}
 
-                          {provisionDetails.useDirectOLT && provisionDetails.oltPort && (
+                          {provisionDetails.useDirectOLT && provisionDetails.oltPort ? (
                             <div className="text-sm text-muted-foreground">
                               Using entered OLT port:{' '}
                               <code className="bg-gray-100 px-1 py-0.5 rounded">
                                 {provisionDetails.oltPort}
                               </code>
                             </div>
-                          )}
+                          ) : provisionDetails.useDirectOLT && !provisionDetails.useSplitter ? (
+                            <div className="text-xs text-muted-foreground">
+                              No OLT port specified — Autofind will scan all service boards/ports and auto-fill standard f/s/p when an ONT is selected.
+                            </div>
+                          ) : null}
 
                           {autoFindError && (
                             <Alert variant="destructive">
@@ -4619,12 +5064,31 @@ export function AddCustomerForm() {
 
                           {discoveredOnts.length > 0 && (
                             <div className="space-y-2">
-                              <Label htmlFor="discoveredOntSelect">Select Discovered ONT</Label>
+                              <Label htmlFor="discoveredOntSelect">Select Discovered ONT ({discoveredOnts.length} found)</Label>
                               <SearchableSelect
-                                options={discoveredOnts.map((ont) => ({
-                                  value: ont.ont_id_details,
-                                  label: `${ont.ont_id_details} (on ${ont.interface})`,
-                                }))}
+                                options={discoveredOnts.map((ont) => {
+                                  const norm = normalizeIdentifier(ont.ont_id_details)
+                                  const matched = devices.find((d) => {
+                                    if (d.deviceType !== "ONT") return false
+                                    return [
+                                      d.macAddress,
+                                      d.serialNumber,
+                                      d.ponSerial,
+                                      convertToPonHex(d.serialNumber || "", d.brand || d.model),
+                                      convertToPonHex(d.ponSerial || "", d.brand || d.model),
+                                    ]
+                                      .map(normalizeIdentifier)
+                                      .filter(Boolean)
+                                      .includes(norm)
+                                  })
+                                  return {
+                                    value: ont.ont_id_details,
+                                    label: `${ont.ont_id_details} (on ${ont.interface})`,
+                                    description: matched
+                                      ? `Matched device: ${matched.brand || ""} ${matched.model || ""}`.trim()
+                                      : "Not in your added devices (cannot register)",
+                                  }
+                                })}
                                 value={selectedDiscoveredOnt?.ont_id_details || ''}
                                 onValueChange={(value) => handleSelectDiscoveredOnt(Array.isArray(value) ? value[0] : value)}
                                 placeholder="Choose an ONT from the list"
@@ -4665,13 +5129,23 @@ export function AddCustomerForm() {
                       </div>
 
                       {devices.length === 0 ? (
-                        <p className="text-sm text-muted-foreground italic">No devices added yet.</p>
+                        <div className="space-y-1">
+                          <p className="text-sm text-muted-foreground italic">No devices added yet. Click &quot;Add Device&quot; to select a device.</p>
+                          {errors.devices && <p className="text-sm text-red-500">{errors.devices}</p>}
+                        </div>
                       ) : (
                         <div className="space-y-2">
                           {devices.map((device, index) => (
                             <div key={index} className="flex items-start justify-between p-3 border rounded-lg">
                               <div>
-                                <div className="font-medium">{device.brand} {device.model}</div>
+                                <div className="font-medium flex items-center gap-2 flex-wrap">
+                                  <span>{device.brand} {device.model}</span>
+                                  {(device.inventoryItemId || (device as any).inventoryItemCode) && (
+                                    <Badge variant="secondary" className="text-[10px]">
+                                      Assigned Inventory{(device as any).inventoryItemCode ? ` (${(device as any).inventoryItemCode})` : ""}
+                                    </Badge>
+                                  )}
+                                </div>
                                 <div className="text-sm text-muted-foreground">
                                   {device.deviceType} • SN: {device.serialNumber} • MAC: {device.macAddress || "N/A"}
                                   {device.ponSerial && <span> • PON-SN: {device.ponSerial}</span>}
@@ -4707,8 +5181,18 @@ export function AddCustomerForm() {
                           id="customerLoginUsername"
                           placeholder="Auto from customer ID"
                           value={customerLogin.username}
-                          onChange={(e) => setCustomerLogin((prev) => ({ ...prev, username: e.target.value }))}
+                          onFocus={(e) => checkFormUsername("portal", e.target.value, "portal", undefined, true)}
+                          onChange={(e) => {
+                            const val = e.target.value
+                            setCustomerLogin((prev) => ({ ...prev, username: val }))
+                            checkFormUsername("portal", val, "portal")
+                          }}
                         />
+                        {usernameStatuses["portal"]?.message && (
+                          <span className={`block text-xs mt-1 ${getUsernameStatusClassName(usernameStatuses["portal"])}`}>
+                            {usernameStatuses["portal"].message}
+                          </span>
+                        )}
                       </div>
                       <div className="space-y-1">
                         <Label htmlFor="customerLoginPassword">Password</Label>
@@ -4733,14 +5217,26 @@ export function AddCustomerForm() {
                       </Button>
                     </div>
 
-                    {wirelessCredentials.map((cred, index) => (
+                    {wirelessCredentials.map((cred, index) => {
+                      const radiusStatus = usernameStatuses[`radius-${index}`]
+                      return (
                       <div key={index} className="flex gap-2 items-start">
                         <div className="flex-1 space-y-1">
                           <Input
                             placeholder="Username"
                             value={cred.username}
-                            onChange={(e) => updateCredential(index, "username", e.target.value)}
+                            onFocus={(e) => checkFormUsername(`radius-${index}`, e.target.value, "radius", index, true)}
+                            onChange={(e) => {
+                              const val = e.target.value
+                              updateCredential(index, "username", val)
+                              checkFormUsername(`radius-${index}`, val, "radius", index)
+                            }}
                           />
+                          {radiusStatus?.message && (
+                            <span className={`block text-xs mt-1 ${getUsernameStatusClassName(radiusStatus)}`}>
+                              {radiusStatus.message}
+                            </span>
+                          )}
                         </div>
                         <div className="flex-1 space-y-1">
                           <Input
@@ -4761,7 +5257,8 @@ export function AddCustomerForm() {
                           </Button>
                         )}
                       </div>
-                    ))}
+                      )
+                    })}
 
                     {errors.credentials && (
                       <p className="text-sm text-red-500">{errors.credentials}</p>

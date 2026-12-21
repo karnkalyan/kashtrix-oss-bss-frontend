@@ -1,10 +1,12 @@
 "use client"
 
 import React, { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { CardContainer } from "@/components/ui/card-container"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { 
     Package, 
     Search, 
@@ -20,17 +22,33 @@ import {
     Users,
     Pencil,
     Trash2,
-    Loader2
+    Loader2,
+    ChevronLeft,
+    ChevronRight,
+    ChevronsLeft,
+    ChevronsRight,
+    Layers,
+    UserCheck,
+    RefreshCw,
+    ShieldCheck
 } from "lucide-react"
 import { apiRequest } from "@/lib/api"
 import { toast } from "@/hooks/use-toast"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 import { AssignDeviceDialog } from "@/components/inventory/assign-device-dialog"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select"
 import {
     Table,
     TableBody,
@@ -84,15 +102,32 @@ const getItemLocationLabel = (item: any) => {
 }
 
 export function InventoryOverview() {
+    const router = useRouter()
+    const [inventoryTab, setInventoryTab] = useState<string>("stock")
     const [items, setItems] = useState<any[]>([])
     const [branches, setBranches] = useState<any[]>([])
     const [vendors, setVendors] = useState<any[]>([])
     const [loading, setLoading] = useState(true)
     const [searchTerm, setSearchTerm] = useState("")
     const [statusFilter, setStatusFilter] = useState("all")
-    const [assignmentFilter, setAssignmentFilter] = useState<"all" | "customer" | "staff" | "unassigned">("all")
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
     const [assignItem, setAssignItem] = useState<any>(null)
+
+    const [users, setUsers] = useState<any[]>([])
+    const [customers, setCustomers] = useState<any[]>([])
+    const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>("ALL")
+    const [selectedGroupFilter, setSelectedGroupFilter] = useState<string>("ALL")
+    const [currentPage, setCurrentPage] = useState<number>(1)
+    const [pageSize, setPageSize] = useState<number>(25)
+
+    // Bulk Assignment state
+    const [bulkAssignOpen, setBulkAssignOpen] = useState<boolean>(false)
+    const [bulkAssignTarget, setBulkAssignTarget] = useState<"BRANCH" | "USER" | "CUSTOMER">("BRANCH")
+    const [bulkAssignTargetId, setBulkAssignTargetId] = useState<string>("")
+    const [bulkAssignCustomerSearch, setBulkAssignCustomerSearch] = useState<string>("")
+    const [bulkAssignNote, setBulkAssignNote] = useState<string>("")
+    const [isSubmittingBulkAssign, setIsSubmittingBulkAssign] = useState<boolean>(false)
+    const [searchingCustomers, setSearchingCustomers] = useState<boolean>(false)
 
     // New dialog and history state
     const [bulkTransferOpen, setBulkTransferOpen] = useState(false)
@@ -126,12 +161,87 @@ export function InventoryOverview() {
     const [savingEdit, setSavingEdit] = useState(false)
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
     const [deleteItemObj, setDeleteItemObj] = useState<any>(null)
+    const [syncingAccounting, setSyncingAccounting] = useState(false)
+    const [revalidatingAccounting, setRevalidatingAccounting] = useState(false)
 
-    const fetchInventory = async () => {
+    const handleSyncFromAccounting = async () => {
+        try {
+            setSyncingAccounting(true)
+            const res = await apiRequest<any>("/inventory/sync-accounting", { method: "POST" })
+            toast({
+                title: "Accounting Sync Complete",
+                description: `Synced ${res?.syncedCount ?? 0} items (${res?.createdCount ?? 0} added, ${res?.updatedCount ?? 0} updated).`
+            })
+            await fetchInventory()
+        } catch (err: any) {
+            toast({
+                title: "Sync Failed",
+                description: err?.message || "Failed to sync items from accounting system.",
+                variant: "destructive"
+            })
+        } finally {
+            setSyncingAccounting(false)
+        }
+    }
+
+    const handleRevalidateAccounting = async () => {
+        try {
+            setRevalidatingAccounting(true)
+            const res = await apiRequest<any>("/inventory/revalidate-accounting", { method: "POST" })
+            toast({
+                title: "Revalidation Complete",
+                description: `Checked ${res?.revalidatedCount ?? 0} items. ${res?.usedCount ?? 0} marked as used in accounting.`
+            })
+            await fetchInventory()
+        } catch (err: any) {
+            toast({
+                title: "Revalidation Failed",
+                description: err?.message || "Failed to revalidate accounting items.",
+                variant: "destructive"
+            })
+        } finally {
+            setRevalidatingAccounting(false)
+        }
+    }
+    const [branchBreakdownModal, setBranchBreakdownModal] = useState<any>(null)
+    const [breakdownTypeSearch, setBreakdownTypeSearch] = useState("")
+    const [serverPagination, setServerPagination] = useState<{ total: number; page: number; limit: number; totalPages: number } | null>(null)
+    const [serverStats, setServerStats] = useState<{ total: number; inStock: number; installed: number; faulty: number; customerAssigned: number; userAssigned: number; unassigned: number } | null>(null)
+    const [serverBreakdown, setServerBreakdown] = useState<any[] | null>(null)
+    const [serverItemGroups, setServerItemGroups] = useState<Array<{ name: string; count: number }>>([])
+
+    const fetchInventory = async (opts?: { page?: number; limit?: number; search?: string; type?: string; itemGroup?: string; status?: string }) => {
         setLoading(true)
         try {
-            const data = await apiRequest("/inventory")
-            setItems(data || [])
+            const p = opts?.page ?? currentPage
+            const l = opts?.limit ?? pageSize
+            const q = opts?.search ?? searchTerm
+            const t = opts?.type ?? selectedTypeFilter
+            const g = opts?.itemGroup ?? selectedGroupFilter
+            const sf = opts?.status ?? statusFilter
+            const params = new URLSearchParams({
+                page: String(p),
+                limit: String(l),
+            })
+            if (q && q.trim()) params.set("search", q.trim())
+            if (t && t !== "ALL") params.set("type", t)
+            if (g && g !== "ALL") params.set("itemGroup", g)
+            if (sf && sf !== "all") params.set("statusFilter", sf)
+
+            const res: any = await apiRequest(`/inventory?${params.toString()}`)
+            if (Array.isArray(res)) {
+                setItems(res)
+                setServerPagination(null)
+                setServerStats(null)
+                setServerBreakdown(null)
+                setServerItemGroups([])
+            } else {
+                setItems(Array.isArray(res?.items) ? res.items : [])
+                setServerPagination(res?.pagination || null)
+                setServerStats(res?.stats || null)
+                setServerBreakdown(Array.isArray(res?.breakdown) ? res.breakdown : null)
+                setServerItemGroups(Array.isArray(res?.itemGroups) ? res.itemGroups : [])
+            }
         } catch (error: any) {
             toast({ title: "Error", description: "Failed to fetch inventory", variant: "destructive" })
         } finally {
@@ -139,11 +249,75 @@ export function InventoryOverview() {
         }
     }
 
+    const searchCustomers = async (query: string) => {
+        setSearchingCustomers(true)
+        try {
+            const data = await apiRequest(`/customers?search=${encodeURIComponent(query)}&limit=30`)
+            const list = Array.isArray(data) ? data : (Array.isArray(data?.customers) ? data.customers : (Array.isArray(data?.data) ? data.data : []))
+            setCustomers(list)
+        } catch (e) {
+            console.error("Customer search error:", e)
+        } finally {
+            setSearchingCustomers(false)
+        }
+    }
+
     useEffect(() => {
-        fetchInventory()
         apiRequest("/branches").then(data => setBranches(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])).catch(() => {})
         apiRequest("/vendors").then(data => setVendors(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])).catch(() => {})
+        apiRequest("/users").then(data => setUsers(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])).catch(() => {})
     }, [])
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            fetchInventory()
+        }, searchTerm ? 250 : 0)
+        return () => clearTimeout(timer)
+    }, [currentPage, pageSize, searchTerm, selectedTypeFilter, selectedGroupFilter, statusFilter])
+
+    useEffect(() => {
+        if (bulkAssignOpen && bulkAssignTarget === "CUSTOMER" && customers.length === 0) {
+            searchCustomers("")
+        }
+    }, [bulkAssignOpen, bulkAssignTarget])
+
+    const submitBulkAssign = async () => {
+        if (selectedIds.size === 0 || !bulkAssignTargetId) {
+            toast({ title: "Validation Error", description: "Please select a destination target", variant: "destructive" })
+            return
+        }
+        setIsSubmittingBulkAssign(true)
+        try {
+            const payload: any = {
+                itemIds: Array.from(selectedIds),
+                note: bulkAssignNote || `Bulk assignment to ${bulkAssignTarget.toLowerCase()}`
+            }
+            if (bulkAssignTarget === "BRANCH") {
+                payload.toBranchId = Number(bulkAssignTargetId)
+                payload.status = "ASSIGNED_TO_BRANCH"
+            } else if (bulkAssignTarget === "USER") {
+                payload.toUserId = Number(bulkAssignTargetId)
+                payload.status = "ASSIGNED_TO_USER"
+            } else if (bulkAssignTarget === "CUSTOMER") {
+                payload.toCustomerId = Number(bulkAssignTargetId)
+                payload.status = "ASSIGNED_TO_CUSTOMER"
+            }
+
+            await apiRequest("/inventory/bulk-transfer", {
+                method: "POST",
+                body: JSON.stringify(payload)
+            })
+
+            toast({ title: "Success", description: `Successfully assigned ${selectedIds.size} devices to ${bulkAssignTarget.toLowerCase()}!` })
+            setSelectedIds(new Set())
+            setBulkAssignOpen(false)
+            fetchInventory()
+        } catch (err: any) {
+            toast({ title: "Error", description: err.message || "Failed to bulk assign devices", variant: "destructive" })
+        } finally {
+            setIsSubmittingBulkAssign(false)
+        }
+    }
 
     const toggleSelection = (id: number) => {
         const newSet = new Set(selectedIds)
@@ -307,6 +481,117 @@ export function InventoryOverview() {
         }).sort((a, b) => new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime())
     }, [items])
 
+    type BranchQuantity = {
+        branchId: number | null
+        branchName: string
+        total: number
+        inStock: number
+        branch: number
+        customer: number
+        technician: number
+        faulty: number
+    }
+
+    type TypeBreakdown = {
+        type: string
+        total: number
+        inStock: number
+        branch: number
+        customer: number
+        technician: number
+        faulty: number
+        branchBreakdown: BranchQuantity[]
+    }
+
+    const typeBreakdowns = React.useMemo<TypeBreakdown[]>(() => {
+        if (serverBreakdown && serverBreakdown.length > 0) {
+            return serverBreakdown
+        }
+        const map = new Map<string, {
+            type: string
+            total: number
+            inStock: number
+            branch: number
+            customer: number
+            technician: number
+            faulty: number
+            branchMap: Map<string, BranchQuantity>
+        }>()
+
+        items.forEach(item => {
+            const type = (item.type || "OTHER").toUpperCase().trim()
+            if (!map.has(type)) {
+                map.set(type, {
+                    type,
+                    total: 0,
+                    inStock: 0,
+                    branch: 0,
+                    customer: 0,
+                    technician: 0,
+                    faulty: 0,
+                    branchMap: new Map()
+                })
+            }
+            const b = map.get(type)!
+            const qty = Number(item.qty || 1)
+            b.total += qty
+
+            // Branch info for this item
+            const bId = item.branchId || (item.branch?.id ? item.branch.id : null)
+            const bName = item.branch?.name || (bId ? branches.find((br: any) => br.id === bId)?.name : null) || "Main Office / HQ"
+            const bKey = String(bId || bName)
+
+            if (!b.branchMap.has(bKey)) {
+                b.branchMap.set(bKey, {
+                    branchId: bId,
+                    branchName: bName,
+                    total: 0,
+                    inStock: 0,
+                    branch: 0,
+                    customer: 0,
+                    technician: 0,
+                    faulty: 0
+                })
+            }
+            const branchEntry = b.branchMap.get(bKey)!
+            branchEntry.total += qty
+
+            const userRoleName = String(item.user?.role?.name || item.user?.role || "").toLowerCase()
+            const isBranchAdmin = userRoleName.includes("branch admin") || userRoleName.includes("branch_admin")
+
+            if (item.status === "IN_STOCK") {
+                b.inStock += qty
+                branchEntry.inStock += qty
+            } else if (item.status === "ASSIGNED_TO_BRANCH" || (item.status === "ASSIGNED_TO_USER" && isBranchAdmin)) {
+                b.branch += qty
+                branchEntry.branch += qty
+            } else if (item.status === "ASSIGNED_TO_CUSTOMER" || item.status === "INSTALLED_AT_CUSTOMER" || item.customerId) {
+                b.customer += qty
+                branchEntry.customer += qty
+            } else if (item.status === "ASSIGNED_TO_USER" || item.status === "ASSIGNED_TO_ROLE" || item.userId) {
+                b.technician += qty
+                branchEntry.technician += qty
+            } else if (item.status === "FAULTY") {
+                b.faulty += qty
+                branchEntry.faulty += qty
+            } else {
+                b.inStock += qty
+                branchEntry.inStock += qty
+            }
+        })
+
+        return Array.from(map.values()).map(tb => ({
+            type: tb.type,
+            total: tb.total,
+            inStock: tb.inStock,
+            branch: tb.branch,
+            customer: tb.customer,
+            technician: tb.technician,
+            faulty: tb.faulty,
+            branchBreakdown: Array.from(tb.branchMap.values()).sort((x, y) => y.total - x.total)
+        })).sort((a, b) => b.total - a.total)
+    }, [items, branches, serverBreakdown])
+
     const filteredGroupedItems = groupedItems.filter(group => {
         const search = searchTerm.toLowerCase()
         const matchesSearch = group.records.some(item =>
@@ -317,14 +602,22 @@ export function InventoryOverview() {
             item.user?.name?.toLowerCase().includes(search) ||
             item.branch?.name?.toLowerCase().includes(search)
         )
-        const matchesStatus = statusFilter === "all" || group.records.some(item => item.status === statusFilter)
-        const matchesAssignment = assignmentFilter === "all" || group.records.some(item => {
-            if (assignmentFilter === "customer") return Boolean(item.customerId || item.customer) || ["ASSIGNED_TO_CUSTOMER", "INSTALLED_AT_CUSTOMER"].includes(item.status)
-            if (assignmentFilter === "staff") return Boolean(item.userId || item.user || item.assignedRoleId) || ["ASSIGNED_TO_USER", "ASSIGNED_TO_ROLE"].includes(item.status)
-            return !item.customerId && !item.customer && !item.userId && !item.user && !item.assignedRoleId && !["ASSIGNED_TO_CUSTOMER", "INSTALLED_AT_CUSTOMER", "ASSIGNED_TO_USER", "ASSIGNED_TO_ROLE"].includes(item.status)
+        const matchesType = selectedTypeFilter === "ALL" || group.records.some(item => (item.type || "").toUpperCase().trim() === selectedTypeFilter)
+        const matchesStatus = statusFilter === "all" || group.records.some(item => {
+            if (statusFilter === "customer_assigned") return Boolean(item.customerId) || ["ASSIGNED_TO_CUSTOMER", "INSTALLED_AT_CUSTOMER"].includes(item.status)
+            if (statusFilter === "user_assigned") return Boolean(item.userId) || item.status === "ASSIGNED_TO_USER"
+            if (statusFilter === "unassigned") return !item.customerId && !item.userId && !item.assignedRoleId && ["IN_STOCK", "RETURNED", "REFURBISHED"].includes(item.status)
+            return item.status === statusFilter
         })
-        return matchesSearch && matchesStatus && matchesAssignment
+        return matchesSearch && matchesStatus && matchesType
     })
+
+    const totalPages = serverPagination ? serverPagination.totalPages : Math.max(1, Math.ceil(filteredGroupedItems.length / pageSize))
+    const paginatedGroupedItems = React.useMemo(() => {
+        if (serverPagination) return filteredGroupedItems
+        const start = (currentPage - 1) * pageSize
+        return filteredGroupedItems.slice(start, start + pageSize)
+    }, [filteredGroupedItems, currentPage, pageSize, serverPagination])
 
     const selectableGroupedItems = filteredGroupedItems.filter(group => group.primary)
 
@@ -336,10 +629,13 @@ export function InventoryOverview() {
         return Object.entries(statuses)
     }
 
-    const totalGroupedStock = groupedItems.length
-    const availableGroupedStock = groupedItems.filter(group => group.records.some(item => item.status === 'IN_STOCK')).length
-    const installedGroupedStock = groupedItems.filter(group => group.records.some(item => item.status === 'INSTALLED_AT_CUSTOMER' || item.status === 'ASSIGNED_TO_CUSTOMER')).length
-    const faultyGroupedStock = groupedItems.filter(group => group.records.some(item => item.status === 'FAULTY')).length
+    const totalGroupedStock = serverStats ? serverStats.total : groupedItems.length
+    const availableGroupedStock = serverStats ? serverStats.inStock : groupedItems.filter(group => group.records.some(item => item.status === 'IN_STOCK')).length
+    const installedGroupedStock = serverStats ? serverStats.installed : groupedItems.filter(group => group.records.some(item => item.status === 'INSTALLED_AT_CUSTOMER' || item.status === 'ASSIGNED_TO_CUSTOMER')).length
+    const faultyGroupedStock = serverStats ? serverStats.faulty : groupedItems.filter(group => group.records.some(item => item.status === 'FAULTY')).length
+    const customerAssignedStock = serverStats ? serverStats.customerAssigned : groupedItems.filter(group => group.records.some(item => item.customerId || ['ASSIGNED_TO_CUSTOMER', 'INSTALLED_AT_CUSTOMER'].includes(item.status))).length
+    const userAssignedStock = serverStats ? serverStats.userAssigned : groupedItems.filter(group => group.records.some(item => item.userId || item.status === 'ASSIGNED_TO_USER')).length
+    const unassignedStock = serverStats ? serverStats.unassigned : groupedItems.filter(group => group.records.some(item => !item.customerId && !item.userId && !item.assignedRoleId && ['IN_STOCK', 'RETURNED'].includes(item.status))).length
 
     const getStatusBadge = (status: string) => {
         switch (status) {
@@ -349,6 +645,8 @@ export function InventoryOverview() {
             case 'ASSIGNED_TO_CUSTOMER': return <Badge className="bg-purple-500">Customer Assigned</Badge>
             case 'INSTALLED_AT_CUSTOMER': return <Badge className="bg-purple-500">Installed</Badge>
             case 'FAULTY': return <Badge variant="destructive">Faulty</Badge>
+            case 'DAMAGED': return <Badge variant="destructive" className="bg-red-700 text-white">Damaged</Badge>
+            case 'REFURBISHED': return <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30">Refurbished</Badge>
             default: return <Badge variant="secondary">{status}</Badge>
         }
     }
@@ -376,44 +674,108 @@ export function InventoryOverview() {
                 </div>
             </div>
 
-            <CardContainer title="Stock Items">
-                <div className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Inventory assignment categories">
-                    {([
-                        ["all", "All Items"],
-                        ["customer", "Customer Assigned"],
-                        ["staff", "Staff Assigned"],
-                        ["unassigned", "Unassigned"],
-                    ] as const).map(([value, label]) => (
-                        <Button
-                            key={value}
-                            type="button"
-                            role="tab"
-                            aria-selected={assignmentFilter === value}
-                            variant={assignmentFilter === value ? "default" : "outline"}
-                            size="sm"
-                            className="whitespace-nowrap"
-                            onClick={() => { setAssignmentFilter(value); setSelectedIds(new Set()) }}
-                        >
-                            {label}
-                        </Button>
-                    ))}
+            {/* Tabs for Inventory Management (Stock Items vs Hardware Breakdown) */}
+            <Tabs value={inventoryTab} onValueChange={setInventoryTab} className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-3">
+                    <TabsList className="bg-muted/70 p-1">
+                        <TabsTrigger value="stock" className="gap-2 px-4">
+                            <Package className="h-4 w-4" />
+                            Stock Items ({filteredGroupedItems.length})
+                        </TabsTrigger>
+                        <TabsTrigger value="breakdown" className="gap-2 px-4">
+                            <Layers className="h-4 w-4" />
+                            Hardware Breakdown ({typeBreakdowns.length})
+                        </TabsTrigger>
+                    </TabsList>
+
+                    {(selectedTypeFilter !== "ALL" || selectedGroupFilter !== "ALL") && (
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">Filter active:</span>
+                            <Badge variant="outline" className="text-xs px-2.5 py-0.5 border-primary text-primary font-semibold">
+                                {selectedGroupFilter !== "ALL" ? selectedGroupFilter : selectedTypeFilter}
+                            </Badge>
+                            <Button 
+                                variant="outline" 
+                                size="sm" 
+                                onClick={() => { setSelectedTypeFilter("ALL"); setSelectedGroupFilter("ALL"); setCurrentPage(1); }}
+                                className="text-xs h-7 px-2"
+                            >
+                                Reset Filter
+                            </Button>
+                        </div>
+                    )}
                 </div>
-                <div className="flex flex-col md:flex-row gap-4 mb-6">
+
+                {/* TAB 1: Stock Items */}
+                <TabsContent value="stock" className="m-0 space-y-4">
+                    <CardContainer title="Stock Items">
+                        {serverItemGroups.length > 0 && (
+                            <div className="mb-4 flex flex-wrap items-center gap-1.5 rounded-lg border bg-muted/20 p-2.5">
+                                <span className="text-xs font-semibold text-muted-foreground mr-1">Groups:</span>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={selectedGroupFilter === "ALL" ? "default" : "outline"}
+                                    onClick={() => { setSelectedGroupFilter("ALL"); setCurrentPage(1); }}
+                                    className="h-7 px-2.5 text-xs"
+                                >
+                                    All Groups
+                                </Button>
+                                {serverItemGroups.map((g) => (
+                                    <Button
+                                        key={g.name}
+                                        type="button"
+                                        size="sm"
+                                        variant={selectedGroupFilter === g.name ? "default" : "outline"}
+                                        onClick={() => {
+                                            setSelectedGroupFilter(selectedGroupFilter === g.name ? "ALL" : g.name)
+                                            setSelectedTypeFilter("ALL")
+                                            setCurrentPage(1)
+                                        }}
+                                        className="h-7 px-2.5 text-xs"
+                                    >
+                                        {g.name} ({g.count})
+                                    </Button>
+                                ))}
+                            </div>
+                        )}
+                        <div className="flex flex-col md:flex-row gap-4 mb-6">
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input 
                             placeholder="Search by name, serial, or MAC..." 
                             className="pl-10"
                             value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
+                            onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                         />
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex max-w-full items-center gap-2 overflow-x-auto pb-1">
                         {selectedIds.size > 0 && (
-                            <Button variant="secondary" onClick={handleBulkTransferClick} className="bg-indigo-100 text-indigo-700 hover:bg-indigo-200 dark:bg-indigo-900 dark:text-indigo-300">
-                                <Users className="h-4 w-4 mr-2" />
-                                Bulk Transfer ({selectedIds.size})
-                            </Button>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <Button 
+                                    variant="default" 
+                                    size="sm"
+                                    onClick={() => {
+                                        setBulkAssignTarget("BRANCH")
+                                        setBulkAssignTargetId("")
+                                        setBulkAssignNote("")
+                                        setBulkAssignOpen(true)
+                                    }} 
+                                    className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5 whitespace-nowrap shadow-sm"
+                                >
+                                    <ArrowRightLeft className="h-4 w-4" />
+                                    Bulk Assign Devices ({selectedIds.size})
+                                </Button>
+                                <Button 
+                                    variant="secondary" 
+                                    size="sm"
+                                    onClick={handleBulkTransferClick} 
+                                    className="bg-indigo-100 text-indigo-700 hover:bg-indigo-200 dark:bg-indigo-900 dark:text-indigo-300 whitespace-nowrap"
+                                >
+                                    <Users className="h-4 w-4 mr-1.5" />
+                                    Branch Transfer ({selectedIds.size})
+                                </Button>
+                            </div>
                         )}
                         <Button 
                             variant={statusFilter === 'all' ? 'default' : 'outline'} 
@@ -423,18 +785,72 @@ export function InventoryOverview() {
                             All
                         </Button>
                         <Button 
-                            variant={statusFilter === 'IN_STOCK' ? 'default' : 'outline'} 
-                            onClick={() => setStatusFilter('IN_STOCK')}
+                            variant={statusFilter === 'customer_assigned' ? 'default' : 'outline'}
+                            onClick={() => setStatusFilter('customer_assigned')}
                             size="sm"
+                            className="whitespace-nowrap"
                         >
-                            Available
+                            Customer Assigned ({customerAssignedStock})
                         </Button>
                         <Button 
-                            variant={statusFilter === 'INSTALLED_AT_CUSTOMER' ? 'default' : 'outline'} 
-                            onClick={() => setStatusFilter('INSTALLED_AT_CUSTOMER')}
+                            variant={statusFilter === 'user_assigned' ? 'default' : 'outline'}
+                            onClick={() => setStatusFilter('user_assigned')}
                             size="sm"
+                            className="whitespace-nowrap"
                         >
-                            Installed
+                            User Assigned ({userAssignedStock})
+                        </Button>
+                        <Button
+                            variant={statusFilter === 'unassigned' ? 'default' : 'outline'}
+                            onClick={() => setStatusFilter('unassigned')}
+                            size="sm"
+                            className="whitespace-nowrap"
+                        >
+                            Unassigned ({unassignedStock})
+                        </Button>
+                        <Button
+                            variant={statusFilter === 'FAULTY' ? 'destructive' : 'outline'}
+                            onClick={() => setStatusFilter('FAULTY')}
+                            size="sm"
+                            className="whitespace-nowrap"
+                        >
+                            Faulty ({faultyGroupedStock})
+                        </Button>
+                        <Button
+                            variant={statusFilter === 'DAMAGED' ? 'destructive' : 'outline'}
+                            onClick={() => setStatusFilter('DAMAGED')}
+                            size="sm"
+                            className="whitespace-nowrap"
+                        >
+                            Damaged
+                        </Button>
+                        <Button
+                            variant={statusFilter === 'REFURBISHED' ? 'default' : 'outline'}
+                            onClick={() => setStatusFilter('REFURBISHED')}
+                            size="sm"
+                            className="whitespace-nowrap"
+                        >
+                            Refurbished
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleSyncFromAccounting}
+                            disabled={syncingAccounting}
+                            className="whitespace-nowrap border-emerald-500/40 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
+                        >
+                            {syncingAccounting ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1.5" />}
+                            Sync Accounting Items
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleRevalidateAccounting}
+                            disabled={revalidatingAccounting}
+                            className="whitespace-nowrap border-amber-500/40 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
+                        >
+                            {revalidatingAccounting ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5 mr-1.5" />}
+                            Revalidate Used
                         </Button>
                     </div>
                 </div>
@@ -475,7 +891,7 @@ export function InventoryOverview() {
                                     </TableCell>
                                 </TableRow>
                             ) : (
-                                filteredGroupedItems.map((group) => {
+                                paginatedGroupedItems.map((group) => {
                                     const item = group.primary
                                     return (
                                     <TableRow key={group.key} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
@@ -492,8 +908,20 @@ export function InventoryOverview() {
                                                     <HardDrive className="h-4 w-4 text-slate-500" />
                                                 </div>
                                                 <div>
-                                                    <div className="font-bold text-sm">{item.name}</div>
-                                                    <div className="text-[10px] uppercase font-semibold text-muted-foreground tracking-widest">{item.type}</div>
+                                                    <div className="font-bold text-sm flex items-center gap-1.5 flex-wrap">
+                                                        <span>{item.name}</span>
+                                                        {item.isUsedInAccounting && (
+                                                            <Badge variant="secondary" className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                                                                Used in Accounting
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-[10px] uppercase font-semibold text-muted-foreground tracking-widest flex items-center gap-2 flex-wrap">
+                                                        <span>{item.type}</span>
+                                                        {item.itemGroup && <span>• {item.itemGroup}</span>}
+                                                        {item.itemCode && <span>• {item.itemCode}</span>}
+                                                        {item.unitSymbol && <span>• {item.unitSymbol}</span>}
+                                                    </div>
                                                     {group.records.length > 1 && (
                                                         <Badge variant="outline" className="mt-1 text-[10px]">
                                                             {group.records.length} assignment records
@@ -570,36 +998,36 @@ export function InventoryOverview() {
                                                     >
                                                         <Pencil className="h-4 w-4" /> Edit Item
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem 
+                                                    <DropdownMenuItem
                                                         className="gap-2 cursor-pointer"
-                                                        onClick={() => setAssignItem(item)}
+                                                        onClick={() => {
+                                                            setAssignItem(item)
+                                                        }}
                                                     >
-                                                        <User className="h-4 w-4" /> Assign Item
+                                                        <ArrowRightLeft className="h-4 w-4" /> Assign Hardware
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem 
+                                                    <DropdownMenuItem
                                                         className="gap-2 cursor-pointer"
+                                                        onClick={() => {
+                                                            fetchItemLogs(item.id)
+                                                            setHistoryItemObj(item)
+                                                            setHistoryOpen(true)
+                                                        }}
+                                                    >
+                                                        <History className="h-4 w-4" /> View History
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuSeparator />
+                                                    <DropdownMenuItem
+                                                        className="gap-2 cursor-pointer text-amber-600 dark:text-amber-500"
                                                         onClick={() => {
                                                             setReturnItemObj(item)
                                                             setReturnDialogOpen(true)
                                                         }}
                                                     >
-                                                        <ArrowRightLeft className="h-4 w-4" /> Return to Stock
+                                                        <CheckCircle2 className="h-4 w-4" /> Return to Stock
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem 
-                                                        className="gap-2 cursor-pointer"
-                                                        onClick={() => {
-                                                            setHistoryItemObj(item)
-                                                            setHistoryLogs([])
-                                                            setHistoryOpen(true)
-                                                            fetchItemLogs(item.id)
-                                                        }}
-                                                    >
-                                                        <History className="h-4 w-4" /> View History
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuSeparator />
-                                                    <DropdownMenuItem 
-                                                        className="text-rose-500 gap-2 cursor-pointer"
+                                                    <DropdownMenuItem
+                                                        className="gap-2 cursor-pointer text-rose-600 dark:text-rose-500"
                                                         onClick={() => {
                                                             setFaultyItemObj(item)
                                                             setFaultyDialogOpen(true)
@@ -607,6 +1035,44 @@ export function InventoryOverview() {
                                                     >
                                                         <AlertCircle className="h-4 w-4" /> Mark Faulty
                                                     </DropdownMenuItem>
+                                                    {item.status === "FAULTY" && (
+                                                        <>
+                                                            <DropdownMenuItem
+                                                                className="gap-2 cursor-pointer text-emerald-600 dark:text-emerald-400"
+                                                                onClick={async () => {
+                                                                    try {
+                                                                        await apiRequest(`/inventory/${item.id}`, {
+                                                                            method: "PUT",
+                                                                            body: JSON.stringify({ status: "REFURBISHED" })
+                                                                        })
+                                                                        toast({ title: "Updated", description: "Item marked as Refurbished (assignable)" })
+                                                                        fetchInventory()
+                                                                    } catch (err: any) {
+                                                                        toast({ title: "Error", description: err?.message || "Failed to update item", variant: "destructive" })
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <CheckCircle2 className="h-4 w-4" /> Mark Refurbished
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem
+                                                                className="gap-2 cursor-pointer text-red-700 dark:text-red-400"
+                                                                onClick={async () => {
+                                                                    try {
+                                                                        await apiRequest(`/inventory/${item.id}`, {
+                                                                            method: "PUT",
+                                                                            body: JSON.stringify({ status: "DAMAGED" })
+                                                                        })
+                                                                        toast({ title: "Updated", description: "Item marked as Damaged (non-assignable)" })
+                                                                        fetchInventory()
+                                                                    } catch (err: any) {
+                                                                        toast({ title: "Error", description: err?.message || "Failed to update item", variant: "destructive" })
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <AlertCircle className="h-4 w-4" /> Mark Damaged
+                                                            </DropdownMenuItem>
+                                                        </>
+                                                    )}
                                                     <DropdownMenuItem 
                                                         className="text-destructive gap-2 cursor-pointer"
                                                         onClick={() => confirmDeleteItem(item)}
@@ -622,8 +1088,377 @@ export function InventoryOverview() {
                             )}
                         </TableBody>
                     </Table>
+
+                    {/* Pagination Controls */}
+                    {filteredGroupedItems.length > 0 && (
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t bg-slate-50/50 dark:bg-slate-900/50">
+                            <div className="text-xs text-muted-foreground">
+                                Showing <span className="font-semibold text-foreground">{(currentPage - 1) * pageSize + 1}</span> to <span className="font-semibold text-foreground">{Math.min(currentPage * pageSize, filteredGroupedItems.length)}</span> of <span className="font-semibold text-foreground">{filteredGroupedItems.length}</span> items
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-3">
+                                    <span>Rows:</span>
+                                    <Select value={String(pageSize)} onValueChange={(val) => { setPageSize(Number(val)); setCurrentPage(1); }}>
+                                        <SelectTrigger className="h-8 w-18 text-xs bg-white dark:bg-slate-800">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="10">10</SelectItem>
+                                            <SelectItem value="25">25</SelectItem>
+                                            <SelectItem value="50">50</SelectItem>
+                                            <SelectItem value="100">100</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    onClick={() => setCurrentPage(1)} 
+                                    disabled={currentPage === 1} 
+                                    className="h-8 w-8 p-0"
+                                    title="First Page"
+                                >
+                                    <ChevronsLeft className="h-4 w-4" />
+                                </Button>
+                                <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))} 
+                                    disabled={currentPage === 1} 
+                                    className="h-8 w-8 p-0"
+                                    title="Previous Page"
+                                >
+                                    <ChevronLeft className="h-4 w-4" />
+                                </Button>
+                                <span className="text-xs px-2 font-medium">
+                                    Page {currentPage} of {totalPages}
+                                </span>
+                                <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} 
+                                    disabled={currentPage === totalPages} 
+                                    className="h-8 w-8 p-0"
+                                    title="Next Page"
+                                >
+                                    <ChevronRight className="h-4 w-4" />
+                                </Button>
+                                <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    onClick={() => setCurrentPage(totalPages)} 
+                                    disabled={currentPage === totalPages} 
+                                    className="h-8 w-8 p-0"
+                                    title="Last Page"
+                                >
+                                    <ChevronsRight className="h-4 w-4" />
+                                </Button>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </CardContainer>
+                </TabsContent>
+
+                {/* TAB 2: Hardware Inventory Breakdown */}
+                <TabsContent value="breakdown" className="m-0 space-y-4">
+                    <div className="space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                                    <Layers className="h-4 w-4 text-primary" />
+                                    Hardware Inventory Breakdown
+                                </h3>
+                                <p className="text-xs text-muted-foreground">
+                                    Live device totals with assignment breakdown across branches, customers, and field staff. Click on any Total to see branch-wise distribution.
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="relative">
+                                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                                    <Input
+                                        placeholder="Search device type..."
+                                        value={breakdownTypeSearch}
+                                        onChange={(e) => setBreakdownTypeSearch(e.target.value)}
+                                        className="h-8 w-44 pl-8 text-xs bg-background"
+                                    />
+                                </div>
+                                {selectedTypeFilter !== "ALL" && (
+                                    <Button 
+                                        variant="outline" 
+                                        size="sm" 
+                                        onClick={() => { setSelectedTypeFilter("ALL"); setCurrentPage(1); }}
+                                        className="text-xs h-8 px-2.5 text-primary border-primary/30"
+                                    >
+                                        Showing {selectedTypeFilter} (Reset)
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+                            <Table>
+                                <TableHeader className="bg-muted/50">
+                                    <TableRow>
+                                        <TableHead className="w-[180px]">Device Type</TableHead>
+                                        <TableHead className="text-center font-bold">Total Qty (Click for Branches)</TableHead>
+                                        <TableHead className="text-center">In Stock</TableHead>
+                                        <TableHead className="text-center">Branch Assigned</TableHead>
+                                        <TableHead className="text-center">Customer Assigned</TableHead>
+                                        <TableHead className="text-center">Field Staff / Tech</TableHead>
+                                        <TableHead className="text-center">Faulty</TableHead>
+                                        <TableHead className="text-right">Filter</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {typeBreakdowns
+                                        .filter(tb => !breakdownTypeSearch.trim() || tb.type.toLowerCase().includes(breakdownTypeSearch.toLowerCase().trim()))
+                                        .map((tb: any) => {
+                                            const isGroup = tb.filterKind === "itemGroup"
+                                            const isSelected = isGroup ? selectedGroupFilter === tb.type : selectedTypeFilter === tb.type
+                                            return (
+                                                <TableRow 
+                                                    key={`${tb.filterKind || "type"}-${tb.type}`}
+                                                    className={`transition-colors cursor-pointer ${
+                                                        isSelected ? "bg-primary/10 hover:bg-primary/15 font-medium" : "hover:bg-muted/40"
+                                                    }`}
+                                                    onClick={() => {
+                                                        if (isGroup) {
+                                                            setSelectedGroupFilter(isSelected ? "ALL" : tb.type)
+                                                            setSelectedTypeFilter("ALL")
+                                                        } else {
+                                                            setSelectedTypeFilter(isSelected ? "ALL" : tb.type)
+                                                            setSelectedGroupFilter("ALL")
+                                                        }
+                                                        setInventoryTab("stock")
+                                                        setCurrentPage(1)
+                                                    }}
+                                                >
+                                                    <TableCell className="font-semibold text-sm">
+                                                        <div className="flex items-center gap-2">
+                                                            <HardDrive className="h-4 w-4 text-indigo-500 shrink-0" />
+                                                            <span>{tb.type}</span>
+                                                            {isSelected && (
+                                                                <Badge variant="outline" className="text-[10px] h-4 px-1 border-primary text-primary">
+                                                                    Active
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="text-center" onClick={(e) => {
+                                                        e.stopPropagation()
+                                                        router.push(`/inventory/branch-quantities?type=${encodeURIComponent(tb.type)}`)
+                                                    }}>
+                                                        <button 
+                                                            type="button"
+                                                            title="Click to view branch quantities page"
+                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono font-bold text-xs bg-slate-100 hover:bg-primary/20 dark:bg-slate-800 dark:hover:bg-primary/30 transition-all border border-slate-200 dark:border-slate-700 shadow-sm"
+                                                        >
+                                                            <Building2 className="h-3 w-3 text-primary" />
+                                                            <span>{tb.total}</span>
+                                                            <span className="text-[10px] text-muted-foreground font-normal">→ view branches</span>
+                                                        </button>
+                                                    </TableCell>
+                                                    <TableCell className="text-center">
+                                                        <Badge variant="success" className="text-xs font-semibold py-0.5 px-2">
+                                                            {tb.inStock}
+                                                        </Badge>
+                                                    </TableCell>
+                                                    <TableCell className="text-center">
+                                                        <Badge variant="secondary" className="text-xs font-semibold py-0.5 px-2 bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
+                                                            {tb.branch}
+                                                        </Badge>
+                                                    </TableCell>
+                                                    <TableCell className="text-center">
+                                                        <Badge className="text-xs font-semibold py-0.5 px-2 bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300">
+                                                            {tb.customer}
+                                                        </Badge>
+                                                    </TableCell>
+                                                    <TableCell className="text-center">
+                                                        <Badge variant="warning" className="text-xs font-semibold py-0.5 px-2">
+                                                            {tb.technician}
+                                                        </Badge>
+                                                    </TableCell>
+                                                    <TableCell className="text-center">
+                                                        {tb.faulty > 0 ? (
+                                                            <Badge variant="destructive" className="text-xs font-semibold py-0.5 px-2">
+                                                                {tb.faulty}
+                                                            </Badge>
+                                                        ) : (
+                                                            <span className="text-xs text-muted-foreground font-mono">0</span>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="text-right">
+                                                        <Button
+                                                            variant={isSelected ? "default" : "outline"}
+                                                            size="sm"
+                                                            className="h-7 text-xs px-2.5"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation()
+                                                                setSelectedTypeFilter(isSelected ? "ALL" : tb.type)
+                                                                setInventoryTab("stock")
+                                                                setCurrentPage(1)
+                                                            }}
+                                                        >
+                                                            {isSelected ? "Filtered" : "Filter"}
+                                                        </Button>
+                                                    </TableCell>
+                                                </TableRow>
+                                            )
+                                        })}
+                                    {typeBreakdowns.length === 0 && (
+                                        <TableRow>
+                                            <TableCell colSpan={8} className="text-center py-6 text-muted-foreground text-xs">
+                                                No inventory devices found.
+                                            </TableCell>
+                                        </TableRow>
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    </div>
+                </TabsContent>
+            </Tabs>
+
+            {/* Bulk Assign Devices Dialog */}
+            <Dialog open={bulkAssignOpen} onOpenChange={setBulkAssignOpen}>
+                <DialogContent className="sm:max-w-[550px]">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <ArrowRightLeft className="h-5 w-5 text-blue-600" />
+                            Bulk Assign Devices ({selectedIds.size} selected)
+                        </DialogTitle>
+                        <DialogDescription>
+                            Assign selected hardware devices in bulk to a Branch, Staff/Technician, or Customer.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4 py-2">
+                        <div className="space-y-2">
+                            <Label className="text-xs font-semibold">Assignment Destination Type</Label>
+                            <div className="grid grid-cols-3 gap-2">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={bulkAssignTarget === "BRANCH" ? "default" : "outline"}
+                                    onClick={() => { setBulkAssignTarget("BRANCH"); setBulkAssignTargetId(""); }}
+                                    className="gap-1.5 text-xs"
+                                >
+                                    <Building2 className="h-4 w-4" />
+                                    Branch
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={bulkAssignTarget === "USER" ? "default" : "outline"}
+                                    onClick={() => { setBulkAssignTarget("USER"); setBulkAssignTargetId(""); }}
+                                    className="gap-1.5 text-xs"
+                                >
+                                    <UserCheck className="h-4 w-4" />
+                                    Staff / Tech
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={bulkAssignTarget === "CUSTOMER" ? "default" : "outline"}
+                                    onClick={() => { setBulkAssignTarget("CUSTOMER"); setBulkAssignTargetId(""); }}
+                                    className="gap-1.5 text-xs"
+                                >
+                                    <Users className="h-4 w-4" />
+                                    Customer
+                                </Button>
+                            </div>
+                        </div>
+
+                        {bulkAssignTarget === "BRANCH" && (
+                            <div className="space-y-2">
+                                <Label htmlFor="bulk-assign-branch" className="text-xs font-semibold">Select Destination Branch</Label>
+                                <Select value={bulkAssignTargetId} onValueChange={setBulkAssignTargetId}>
+                                    <SelectTrigger id="bulk-assign-branch">
+                                        <SelectValue placeholder="Choose branch..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {branches.map(b => (
+                                            <SelectItem key={b.id} value={String(b.id)}>
+                                                {b.name} {b.code ? `(${b.code})` : ""}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
+
+                        {bulkAssignTarget === "USER" && (
+                            <div className="space-y-2">
+                                <Label htmlFor="bulk-assign-user" className="text-xs font-semibold">Select Staff / Technician</Label>
+                                <Select value={bulkAssignTargetId} onValueChange={setBulkAssignTargetId}>
+                                    <SelectTrigger id="bulk-assign-user">
+                                        <SelectValue placeholder="Choose staff / technician..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {users.map(u => (
+                                            <SelectItem key={u.id} value={String(u.id)}>
+                                                {u.name} {u.role?.name ? `(${u.role.name})` : ""}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
+
+                        {bulkAssignTarget === "CUSTOMER" && (
+                            <div className="space-y-2">
+                                <Label htmlFor="bulk-assign-customer" className="text-xs font-semibold">Search & Select Customer</Label>
+                                <div className="space-y-2">
+                                    <Input
+                                        placeholder="Type customer name, code or phone to search..."
+                                        value={bulkAssignCustomerSearch}
+                                        onChange={(e) => {
+                                            setBulkAssignCustomerSearch(e.target.value)
+                                            searchCustomers(e.target.value)
+                                        }}
+                                        className="h-9 text-xs"
+                                    />
+                                    <Select value={bulkAssignTargetId} onValueChange={setBulkAssignTargetId}>
+                                        <SelectTrigger id="bulk-assign-customer">
+                                            <SelectValue placeholder={searchingCustomers ? "Searching..." : "Select customer..."} />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {customers.map(c => (
+                                                <SelectItem key={c.id} value={String(c.id)}>
+                                                    {c.customerUniqueId || c.id} - {c.lead?.firstName || c.name || "Customer"} {c.lead?.lastName || ""} ({c.lead?.phoneNumber || "No Phone"})
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="space-y-2">
+                            <Label htmlFor="bulk-assign-note" className="text-xs font-semibold">Assignment Remarks / Notes</Label>
+                            <Textarea
+                                id="bulk-assign-note"
+                                placeholder="Optional note for assignment audit log..."
+                                value={bulkAssignNote}
+                                onChange={(e) => setBulkAssignNote(e.target.value)}
+                                rows={2}
+                                className="text-xs"
+                            />
+                        </div>
+                    </div>
+
+                    <DialogFooter>
+                        <Button variant="outline" size="sm" onClick={() => setBulkAssignOpen(false)} disabled={isSubmittingBulkAssign}>
+                            Cancel
+                        </Button>
+                        <Button size="sm" onClick={submitBulkAssign} disabled={isSubmittingBulkAssign || !bulkAssignTargetId} className="bg-blue-600 hover:bg-blue-700 text-white gap-2">
+                            {isSubmittingBulkAssign ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
+                            Confirm Bulk Assignment
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* Edit Inventory Item */}
             <Dialog open={!!editingItem} onOpenChange={(open) => { if (!open) setEditingItem(null) }}>

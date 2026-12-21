@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { NetworkTopologyD3 } from "@/components/fiber/fiber-network-d3"
 
 export const metadata: Metadata = {
-  title: "Network Topology | KisanNET Dashboard",
+  title: "Network Topology",
   description: "View network topology tree showing OLT to ONU/ONT connections with D3.js visualization",
 }
 

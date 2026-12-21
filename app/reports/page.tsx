@@ -1,22 +1,24 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import Link from "next/link"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { CardContainer } from "@/components/ui/card-container"
 import { PageHeader } from "@/components/ui/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { CalendarDateInput } from "@/components/ui/calendar-date-input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "react-hot-toast"
 import { FileSpreadsheet, FileText, Loader2, BarChart3, Users, UserPlus, Package, Ticket, ListChecks } from "lucide-react"
 import { apiRequest, getDynamicBaseUrl } from "@/lib/api"
+import { useAuth } from "@/contexts/AuthContext"
 
 type Branch = {
   id: number
   name: string
   code: string
+  parentId?: number | null
 }
 
 type User = {
@@ -26,6 +28,8 @@ type User = {
 }
 
 const REPORT_TYPES = [
+  { value: "invoices", label: "Billing Invoices Report", description: "Generate complete list of billing details with Invoice Number, Order ID, Amount, Organization, Branch, Date, Status, and Payment Mode." },
+  { value: "collections", label: "Collection & Recharge Report", description: "Date-wise collection, today's recharges, New vs Renew, Organization, Branch, Plan, and Payment Mode exports." },
   { value: "leads", label: "Leads Report", description: "Export sales leads database, sources, and assignment logs." },
   { value: "customers", label: "Customers Report", description: "Export customer details, statuses, and RADIUS username links." },
   { value: "tasks", label: "Tasks & Work Orders Report", description: "Export details on technical tasks, statuses, and durations." },
@@ -33,28 +37,35 @@ const REPORT_TYPES = [
   { value: "inventory", label: "Bulk Stock Inventory", description: "Download remaining consumable drop wire and bulk device stock metrics." },
   { value: "drums", label: "Cable Drums Inventory", description: "Export capacities, manufacturing serials, and utilization metrics." },
   { value: "users", label: "Productivity & User Performance", description: "Track ticket resolution counts and tasks completed per technician." },
+  { value: "user-activity", label: "User Activity Logs Report", description: "Full audit log of every user's actions — recharges, renewals, payments, 100% settlements, customer edits, tickets, tasks, and more." },
+  { value: "full-settlements", label: "100% First-Invoice Settlement Report", description: "Dedicated report of all customers settled to NPR 0 via 100% First-Invoice Settlement — includes previous invoice amount, items, mandatory reason/note, and staff user." },
   { value: "branches", label: "Branch Performance Statistics", description: "Download total customers, open tasks, and closed tickets per branch." },
   { value: "yeastar-logs", label: "Yeastar PBX Sync Logs", description: "Export detailed API event logs and sync audits of Yeastar VoIP Integration." },
   { value: "asterisk-logs", label: "Asterisk VoIP Call Logs", description: "Export VoIP call logs, start times, durations, trunks, and call directions." },
-  { value: "sms-logs", label: "Aakash SMS Delivery Logs", description: "Export transactional and campaign SMS transmission history and statuses." }
+  { value: "sms-logs", label: "All SMS Delivery Logs (Sparrow, Aakash & Automated)", description: "Export all campaign and automated SMS delivery history and statuses." },
+  { value: "external-payments", label: "External Payments Report", description: "Export external payment logs (eSewa, Khalti, etc.) filtered by status and date." }
 ]
 
 export default function ReportsPage() {
+  const { hasPermission, isSystemAdmin } = useAuth()
+  const canExportData = isSystemAdmin || (hasPermission("export_data") && !hasPermission("customer_disable_excel_export_report"))
   const [branches, setBranches] = useState<Branch[]>([])
   const [loadingBranches, setLoadingBranches] = useState(true)
   const [users, setUsers] = useState<User[]>([])
   const [loadingUsers, setLoadingUsers] = useState(true)
   const [overview, setOverview] = useState<any>(null)
-  
+
   // Single selection state
   const [selectedReport, setSelectedReport] = useState("leads")
-  
+
   // Unified Filters State
   const [filters, setFilters] = useState({
     startDate: "",
     endDate: "",
     status: "ALL",
+    organizationId: "ALL",
     branchId: "ALL",
+    paymentMode: "ALL",
     drumStatus: "ALL",
     userId: "ALL"
   })
@@ -75,8 +86,13 @@ export default function ReportsPage() {
     }
     const fetchUsers = async () => {
       try {
-        const data = await apiRequest<User[]>("/users")
-        setUsers(Array.isArray(data) ? data : [])
+        const data = await apiRequest<any[]>("/users")
+        const staffOnly = (Array.isArray(data) ? data : []).filter((u: any) => {
+          const email = String(u?.email || "").toLowerCase()
+          const roleName = String(u?.role?.name || u?.roleName || "").toLowerCase()
+          return !email.endsWith("@customer.portal") && roleName !== "customer"
+        })
+        setUsers(staffOnly)
       } catch (err) {
         console.error("Failed to load users", err)
       } finally {
@@ -111,7 +127,7 @@ export default function ReportsPage() {
 
       const base = getDynamicBaseUrl().replace(/\/+$/, "")
       const url = `${base}/reports/${reportType}?${queryParams.toString()}`
-      
+
       const response = await fetch(url, {
         method: "GET",
         credentials: "include",
@@ -128,7 +144,7 @@ export default function ReportsPage() {
       const downloadUrl = window.URL.createObjectURL(blob)
       const link = document.createElement("a")
       link.href = downloadUrl
-      
+
       let ext = "csv"
       if (format === "excel" || format === "xlsx") ext = "xlsx"
       else if (format === "pdf") ext = "pdf"
@@ -148,10 +164,12 @@ export default function ReportsPage() {
   }
 
   // Dynamic filter visibility checks
-  const hasDateFilter = ["leads", "tasks", "tickets", "sms-logs"].includes(selectedReport)
-  const hasStatusFilter = ["leads", "customers", "tasks", "tickets", "drums", "sms-logs"].includes(selectedReport)
-  const hasBranchFilter = ["leads", "customers", "tasks", "tickets", "users"].includes(selectedReport)
-  const hasUserFilter = ["sms-logs"].includes(selectedReport)
+  const hasDateFilter = ["invoices", "collections", "leads", "tasks", "tickets", "sms-logs", "external-payments", "user-activity", "full-settlements"].includes(selectedReport)
+  const hasStatusFilter = ["invoices", "leads", "customers", "tasks", "tickets", "drums", "sms-logs", "external-payments"].includes(selectedReport)
+  const hasOrganizationFilter = ["invoices", "collections"].includes(selectedReport)
+  const hasBranchFilter = ["invoices", "collections", "leads", "customers", "tasks", "tickets", "users", "user-activity", "full-settlements", "external-payments"].includes(selectedReport)
+  const hasPaymentModeFilter = ["invoices", "collections"].includes(selectedReport)
+  const hasUserFilter = ["sms-logs", "user-activity", "full-settlements"].includes(selectedReport)
 
   const handleExport = (format: string) => {
     const params: Record<string, string> = {}
@@ -162,8 +180,14 @@ export default function ReportsPage() {
     if (hasStatusFilter) {
       params.status = selectedReport === "drums" ? filters.drumStatus : filters.status
     }
+    if (hasOrganizationFilter) {
+      params.organizationId = filters.organizationId
+    }
     if (hasBranchFilter) {
       params.branchId = filters.branchId
+    }
+    if (hasPaymentModeFilter) {
+      params.paymentMode = filters.paymentMode
     }
     if (hasUserFilter) {
       params.userId = filters.userId
@@ -178,7 +202,9 @@ export default function ReportsPage() {
       startDate: "",
       endDate: "",
       status: "ALL",
+      organizationId: "ALL",
       branchId: "ALL",
+      paymentMode: "ALL",
       drumStatus: "ALL",
       userId: "ALL"
     })
@@ -190,6 +216,19 @@ export default function ReportsPage() {
         <PageHeader
           title="Reporting & Exports Hub"
           description={`${overview?.isp?.companyName || overview?.isp?.name || "ISP"} reporting, audits, performance logs, and inventory exports`}
+          actions={[
+            {
+              label: "Open Billing Invoices Report",
+              href: "/reports/invoices",
+              icon: <FileText className="h-4 w-4" />,
+            },
+            {
+              label: "Open Collection & Recharge Report",
+              href: "/reports/collection",
+              icon: <BarChart3 className="h-4 w-4" />,
+              variant: "outline",
+            },
+          ]}
         />
 
         {/* Overview Stat Widgets */}
@@ -244,17 +283,19 @@ export default function ReportsPage() {
                     <>
                       <div className="space-y-1.5">
                         <Label className="text-xs">Start Date</Label>
-                        <CalendarDateInput
+                        <Input
+                          type="date"
                           value={filters.startDate}
-                          onChange={(value) => setFilters(prev => ({ ...prev, startDate: value }))}
+                          onChange={(e) => setFilters(prev => ({ ...prev, startDate: e.target.value }))}
                           className="h-9 border-slate-200 dark:border-slate-800 bg-background"
                         />
                       </div>
                       <div className="space-y-1.5">
                         <Label className="text-xs">End Date</Label>
-                        <CalendarDateInput
+                        <Input
+                          type="date"
                           value={filters.endDate}
-                          onChange={(value) => setFilters(prev => ({ ...prev, endDate: value }))}
+                          onChange={(e) => setFilters(prev => ({ ...prev, endDate: e.target.value }))}
                           className="h-9 border-slate-200 dark:border-slate-800 bg-background"
                         />
                       </div>
@@ -285,6 +326,15 @@ export default function ReportsPage() {
                           </SelectTrigger>
                           <SelectContent className="bg-popover border-border">
                             <SelectItem value="ALL">All Statuses</SelectItem>
+                            {selectedReport === "invoices" && (
+                              <>
+                                <SelectItem value="PAID">Paid</SelectItem>
+                                <SelectItem value="CREDIT">Credit</SelectItem>
+                                <SelectItem value="PENDING">Pending</SelectItem>
+                                <SelectItem value="OVERDUE">Overdue</SelectItem>
+                                <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                              </>
+                            )}
                             {selectedReport === "leads" && (
                               <>
                                 <SelectItem value="NEW">New</SelectItem>
@@ -292,6 +342,13 @@ export default function ReportsPage() {
                                 <SelectItem value="QUALIFIED">Qualified</SelectItem>
                                 <SelectItem value="CONVERTED">Converted</SelectItem>
                                 <SelectItem value="LOST">Lost</SelectItem>
+                              </>
+                            )}
+                            {selectedReport === "external-payments" && (
+                              <>
+                                <SelectItem value="COMPLETED">Completed</SelectItem>
+                                <SelectItem value="FAILED">Failed</SelectItem>
+                                <SelectItem value="PENDING">Pending</SelectItem>
                               </>
                             )}
                             {selectedReport === "customers" && (
@@ -335,6 +392,28 @@ export default function ReportsPage() {
                     </div>
                   )}
 
+                  {/* Organization Filters */}
+                  {hasOrganizationFilter && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Organization</Label>
+                      <Select
+                        value={filters.organizationId}
+                        onValueChange={(v) => setFilters(prev => ({ ...prev, organizationId: v, branchId: "ALL" }))}
+                        disabled={loadingBranches}
+                      >
+                        <SelectTrigger className="h-9 border-slate-200 dark:border-slate-800 bg-background">
+                          <SelectValue placeholder="All Organizations" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-popover border-border">
+                          <SelectItem value="ALL">All Organizations</SelectItem>
+                          {branches.filter(b => !b.parentId).map(org => (
+                            <SelectItem key={org.id} value={String(org.id)}>{org.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
                   {/* Branch Filters */}
                   {hasBranchFilter && (
                     <div className="space-y-1.5">
@@ -345,14 +424,38 @@ export default function ReportsPage() {
                         </SelectTrigger>
                         <SelectContent className="bg-popover border-border">
                           <SelectItem value="ALL">All Branches</SelectItem>
-                          {branches.map(b => (
+                          {(filters.organizationId !== "ALL"
+                            ? branches.filter(b => String(b.parentId) === filters.organizationId)
+                            : branches
+                          ).map(b => (
                             <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
                   )}
-                  
+
+                  {/* Payment Mode Filter */}
+                  {hasPaymentModeFilter && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Payment Mode</Label>
+                      <Select value={filters.paymentMode} onValueChange={(v) => setFilters(prev => ({ ...prev, paymentMode: v }))}>
+                        <SelectTrigger className="h-9 border-slate-200 dark:border-slate-800 bg-background">
+                          <SelectValue placeholder="All Payment Modes" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-popover border-border">
+                          <SelectItem value="ALL">All Payment Modes</SelectItem>
+                          <SelectItem value="CASH">Cash</SelectItem>
+                          <SelectItem value="CREDIT">Credit</SelectItem>
+                          <SelectItem value="ESEWA">eSewa</SelectItem>
+                          <SelectItem value="KHALTI">Khalti</SelectItem>
+                          <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
+                          <SelectItem value="RESELLER">Reseller Only</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
                   {/* User Filters */}
                   {hasUserFilter && (
                     <div className="space-y-1.5">
@@ -375,49 +478,55 @@ export default function ReportsPage() {
             )}
 
             {/* Actions Block */}
-            <div className="pt-4 border-t flex flex-col sm:flex-row gap-3">
-              <Button
-                variant="outline"
-                onClick={() => handleExport("csv")}
-                disabled={downloading !== null}
-                className="flex-1 flex items-center justify-center gap-2 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900"
-              >
-                {downloading === `${selectedReport}_csv` ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-                )}
-                <span>Export CSV</span>
-              </Button>
+            {canExportData ? (
+              <div className="pt-4 border-t flex flex-col sm:flex-row gap-3">
+                <Button
+                  variant="outline"
+                  onClick={() => handleExport("csv")}
+                  disabled={downloading !== null}
+                  className="flex-1 flex items-center justify-center gap-2 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900"
+                >
+                  {downloading === `${selectedReport}_csv` ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                  )}
+                  <span>Export CSV</span>
+                </Button>
 
-              <Button
-                variant="outline"
-                onClick={() => handleExport("excel")}
-                disabled={downloading !== null}
-                className="flex-1 flex items-center justify-center gap-2 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900"
-              >
-                {downloading === `${selectedReport}_excel` ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <FileSpreadsheet className="h-4 w-4 text-blue-600" />
-                )}
-                <span>Export Excel</span>
-              </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => handleExport("excel")}
+                  disabled={downloading !== null}
+                  className="flex-1 flex items-center justify-center gap-2 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900"
+                >
+                  {downloading === `${selectedReport}_excel` ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FileSpreadsheet className="h-4 w-4 text-blue-600" />
+                  )}
+                  <span>Export Excel</span>
+                </Button>
 
-              <Button
-                variant="outline"
-                onClick={() => handleExport("pdf")}
-                disabled={downloading !== null}
-                className="flex-1 flex items-center justify-center gap-2 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900"
-              >
-                {downloading === `${selectedReport}_pdf` ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <FileText className="h-4 w-4 text-rose-600" />
-                )}
-                <span>Export PDF</span>
-              </Button>
-            </div>
+                <Button
+                  variant="outline"
+                  onClick={() => handleExport("pdf")}
+                  disabled={downloading !== null}
+                  className="flex-1 flex items-center justify-center gap-2 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900"
+                >
+                  {downloading === `${selectedReport}_pdf` ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FileText className="h-4 w-4 text-rose-600" />
+                  )}
+                  <span>Export PDF</span>
+                </Button>
+              </div>
+            ) : (
+              <div className="pt-4 border-t text-xs text-muted-foreground">
+                Export is disabled for your role. Contact an administrator to enable <strong>Export Data</strong> permission.
+              </div>
+            )}
           </div>
         </CardContainer>
       </div>
