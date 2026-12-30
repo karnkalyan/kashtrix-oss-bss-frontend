@@ -24,6 +24,9 @@ export const AiAgentsAPI = {
   usage: () => apiRequest<ApiResponse<unknown[]>>('/ai-agents/usage'),
   tools: (id: number|string) => apiRequest<ApiResponse<unknown[]>>(`/ai-agents/${id}/tools`),
   permissions: (id: number|string) => apiRequest<ApiResponse<unknown[]>>(`/ai-agents/${id}/permissions`),
+  calls: (id: number|string) => apiRequest<ApiResponse<{ agentId: number; totalCalls: number; calls: any[] }>>(`/ai-agents/${id}/calls`),
+  callAgent: (id: number|string, payload: { targetExtension?: string; targetAgent?: string; topic: string; direction?: string }) =>
+    apiRequest<ApiResponse<any>>(`/ai-agents/${id}/call-agent`, { method: 'POST', body: JSON.stringify(payload) }),
   toolCatalog: () => apiRequest<ApiResponse<any[]>>('/ai-agents/tool-catalog'),
   updateTools: (id: number|string, tools: Record<string, unknown>[]) => apiRequest<ApiResponse<any[]>>(`/ai-agents/${id}/tools`, { method: 'PATCH', body: JSON.stringify({ tools }) }),
   updatePermissions: (id: number|string, permissions: Array<string|Record<string, unknown>>) => apiRequest<ApiResponse<any[]>>(`/ai-agents/${id}/permissions`, { method: 'PATCH', body: JSON.stringify({ permissions }) }),

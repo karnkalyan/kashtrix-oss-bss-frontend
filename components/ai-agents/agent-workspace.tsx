@@ -3,7 +3,7 @@
 import {useEffect,useMemo,useState} from "react"
 import Link from "next/link"
 import {useRouter} from "next/navigation"
-import {Activity,AlertCircle,ArrowRight,Bot,CheckCircle2,Clock3,Coins,Edit3,Layers,MessagesSquare,MoreHorizontal,Play,Plus,Save,Search,Settings2,ShieldCheck,Terminal,Trash2} from "lucide-react"
+import {Activity,AlertCircle,ArrowRight,Bot,CheckCircle2,Clock3,Coins,Edit3,Layers,MessagesSquare,MoreHorizontal,Phone,PhoneCall,PhoneIncoming,Play,Plus,Save,Search,Settings2,ShieldCheck,Terminal,Trash2} from "lucide-react"
 import {DashboardLayout} from "@/components/layout/dashboard-layout"
 import {PageHeader} from "@/components/ui/page-header"
 import {Card,CardContent,CardHeader,CardTitle} from "@/components/ui/card"
@@ -68,14 +68,89 @@ export function AgentWorkspace({view="dashboard",agentId}:{view?:string;agentId?
 }
 
 function AgentDetail({agent,reload}:{agent:Agent;reload:()=>void}){
+  const [calls,setCalls]=useState<any[]>([])
+  const [loadingCalls,setLoadingCalls]=useState(false)
+  const [targetExt,setTargetExt]=useState("")
+  const [callTopic,setCallTopic]=useState("")
+  const [callingPeer,setCallingPeer]=useState(false)
+  const [lastPeerCall,setLastPeerCall]=useState<any>(null)
+
+  const loadCalls=async()=>{
+    setLoadingCalls(true)
+    try{
+      const res=await AiAgentsAPI.calls(agent.id)
+      setCalls(Array.isArray(res?.data?.calls)?res.data.calls:[])
+    }catch{}finally{setLoadingCalls(false)}
+  }
+  useEffect(()=>{void loadCalls()},[agent.id])
+
+  const triggerPeerCall=async()=>{
+    if(!targetExt.trim()||!callTopic.trim())return toast.error("Enter target extension/agent and topic")
+    setCallingPeer(true)
+    try{
+      const res=await AiAgentsAPI.callAgent(agent.id,{targetExtension:targetExt.trim(),topic:callTopic.trim()})
+      setLastPeerCall(res?.data)
+      toast.success(`Called ${res?.data?.targetAgent?.name||targetExt}`)
+      setCallTopic("")
+      void loadCalls()
+    }catch(e:any){toast.error(e?.message||"Call failed")}finally{setCallingPeer(false)}
+  }
+
   return <DashboardLayout><div className="page-container space-y-6">
-    <PageHeader title={agent.name} description={agent.role} icon={Bot} badge={{text:agent.status}} actions={[
+    <PageHeader title={agent.name} description={`${agent.role}${agent.voipExtension?` · VoIP Ext ${agent.voipExtension}`:""}`} icon={Bot} badge={{text:agent.status}} actions={[
       {label:"Edit agent",href:"/ai-agents/"+agent.id+"/edit",icon:<Edit3/>,variant:"outline"},
       {label:"Chat with agent",href:"/ai-agents/chat/"+agent.id},
       {label:agent.status==="ACTIVE"?"Pause":"Activate",onClick:async()=>{await AiAgentsAPI.setState(agent.id,agent.status==="ACTIVE"?"pause":"activate");reload()},variant:"outline"}
     ]}/>
     <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-      <Card><CardHeader><CardTitle>Instructions and access</CardTitle></CardHeader><CardContent className="space-y-5"><p className="text-sm leading-6 text-muted-foreground">{agent.description||"No description configured."}</p><div><p className="mb-2 text-sm font-semibold">System instructions</p><pre className="whitespace-pre-wrap rounded-xl border bg-secondary/30 p-4 text-xs">{agent.systemPrompt||agent.instructions||"No instructions configured."}</pre></div><div><p className="mb-2 text-sm font-semibold">Database permissions</p><div className="flex flex-wrap gap-2">{modules(agent).length?modules(agent).map((x:string)=><Badge key={x} variant="secondary">{x}</Badge>):<span className="text-sm text-muted-foreground">No permissions assigned</span>}</div></div></CardContent></Card>
+      <div className="space-y-6">
+        <Card><CardHeader><CardTitle>Instructions and access</CardTitle></CardHeader><CardContent className="space-y-5"><p className="text-sm leading-6 text-muted-foreground">{agent.description||"No description configured."}</p><div><p className="mb-2 text-sm font-semibold">System instructions</p><pre className="whitespace-pre-wrap rounded-xl border bg-secondary/30 p-4 text-xs">{agent.systemPrompt||agent.instructions||"No instructions configured."}</pre></div><div><p className="mb-2 text-sm font-semibold">Database permissions</p><div className="flex flex-wrap gap-2">{modules(agent).length?modules(agent).map((x:string)=><Badge key={x} variant="secondary">{x}</Badge>):<span className="text-sm text-muted-foreground">No permissions assigned</span>}</div></div></CardContent></Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base"><PhoneIncoming className="size-4 text-primary"/>Virtual Agent VoIP Calls &amp; Caller Log</CardTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Extension: <span className="font-mono font-semibold">{agent.voipExtension||"Unassigned"}</span> · Inbound/Transfer/Trunk: {agent.allowInboundCalls!==false?"Enabled":"Disabled"} · Agent-to-Agent: {agent.allowAgentCalls!==false?"Enabled":"Disabled"}
+              </p>
+            </div>
+            <Button size="sm" variant="outline" onClick={loadCalls} disabled={loadingCalls}>{loadingCalls?"Loading…":"Refresh"}</Button>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-2 rounded-xl border bg-muted/30 p-3 sm:grid-cols-[180px_1fr_auto]">
+              <Input value={targetExt} onChange={e=>setTargetExt(e.target.value)} placeholder="Target Ext / Agent (e.g. 8003 or noc)" className="h-9 text-xs"/>
+              <Input value={callTopic} onChange={e=>setCallTopic(e.target.value)} placeholder="Work topic for agent-to-agent call…" className="h-9 text-xs"/>
+              <Button size="sm" className="h-9 gap-1.5" onClick={triggerPeerCall} disabled={callingPeer}><PhoneCall className="size-3.5"/>{callingPeer?"Calling…":"Call Virtual Agent"}</Button>
+            </div>
+            {lastPeerCall&&(
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs space-y-1">
+                <div className="font-semibold text-emerald-700 dark:text-emerald-300">Call Completed → {lastPeerCall.targetAgent?.name} (Ext {lastPeerCall.targetAgent?.voipExtension||"N/A"})</div>
+                <pre className="whitespace-pre-wrap font-sans text-muted-foreground">{lastPeerCall.transcript}</pre>
+              </div>
+            )}
+            {calls.length===0?(
+              <p className="text-xs text-muted-foreground py-2">No incoming, transferred, trunk, or inter-agent calls recorded for this agent yet.</p>
+            ):(
+              <div className="divide-y rounded-xl border">
+                {calls.map((c:any)=>(
+                  <div key={c.id} className="p-3 text-xs space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="font-mono text-[10px]">{c.callerType} · {c.direction}</Badge>
+                        <span className="font-semibold">{c.callerName||c.callerNumber}</span>
+                        <span className="font-mono text-muted-foreground">({c.callerNumber})</span>
+                      </div>
+                      <span className="text-[11px] text-muted-foreground">{c.createdAt?new Date(c.createdAt).toLocaleString():""} · {c.durationSec||0}s</span>
+                    </div>
+                    {c.topic&&<div className="text-muted-foreground">Topic: {c.topic}</div>}
+                    {c.transcript&&<pre className="whitespace-pre-wrap rounded bg-muted/40 p-2 font-sans text-[11px]">{c.transcript}</pre>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
       <Card><CardHeader><CardTitle>Agent functions</CardTitle></CardHeader><CardContent className="space-y-2">{(agent.tools||[]).length?(agent.tools||[]).map((x:any)=><div key={x.id} className="rounded-xl border p-3"><div className="flex items-center gap-2"><p className="text-sm font-semibold">{x.toolName}</p><Button className="ml-auto h-7 text-[11px]" size="sm" variant={x.enabled?"secondary":"outline"} onClick={async()=>{await AiAgentsAPI.updateTools(agent.id,[{toolKey:x.toolKey,enabled:!x.enabled,custom:String(x.toolKey).startsWith("custom_"),toolName:x.toolName,description:x.description,riskLevel:x.riskLevel,requiresApproval:x.requiresApproval}]);await reload()}}>{x.enabled?"Enabled":"Disabled"}</Button></div><p className="mt-1 text-xs text-muted-foreground">{x.description||x.toolKey}</p>{x.requiresApproval&&<p className="mt-2 text-xs text-amber-600">Approval required · {x.riskLevel} risk</p>}</div>):<p className="text-sm text-muted-foreground">No functions assigned.</p>}</CardContent></Card>
     </div>
   </div></DashboardLayout>
@@ -444,7 +519,7 @@ function RealOperational({view,data,agents,reload}:{view:string;data:any;agents:
 }
 
 function AgentForm({agentId,onSaved,onCancel}:{agentId?:string;onSaved:(id:number)=>void;onCancel:()=>void}){
-  const empty={name:"",role:"",department:"",description:"",instructions:"",systemPrompt:""}
+  const empty={name:"",role:"",department:"",description:"",instructions:"",systemPrompt:"",voipExtension:"",voiceName:"Aoede",allowInboundCalls:true,allowAgentCalls:true}
   const [form,setForm]=useState(empty)
   const [saving,setSaving]=useState(false)
   const [loading,setLoading]=useState(Boolean(agentId))
@@ -456,7 +531,7 @@ function AgentForm({agentId,onSaved,onCancel}:{agentId?:string;onSaved:(id:numbe
   useEffect(()=>{
     Promise.all([AiAgentsAPI.toolCatalog(),agentId?AiAgentsAPI.get(agentId):Promise.resolve(null)]).then(([catalogResult,agentResult]:any)=>{
       setCatalog(catalogResult.data||[])
-      if(agentResult?.data){const agent=agentResult.data;setForm({name:agent.name||"",role:agent.role||"",department:agent.department||"",description:agent.description||"",instructions:agent.instructions||"",systemPrompt:agent.systemPrompt||""});setSelectedTools((agent.tools||[]).filter((x:any)=>x.enabled&&!String(x.toolKey).startsWith("custom_")).map((x:any)=>x.toolKey));setSelectedModules((agent.permissions||[]).filter((x:any)=>x.canRead||x.canExecute).map((x:any)=>x.module));setCustomFunctions((agent.tools||[]).filter((x:any)=>String(x.toolKey).startsWith("custom_")).map((x:any)=>({name:x.toolName,description:x.description,riskLevel:x.riskLevel,toolKey:x.toolKey})))}
+      if(agentResult?.data){const agent=agentResult.data;setForm({name:agent.name||"",role:agent.role||"",department:agent.department||"",description:agent.description||"",instructions:agent.instructions||"",systemPrompt:agent.systemPrompt||"",voipExtension:agent.voipExtension||"",voiceName:agent.voiceName||"Aoede",allowInboundCalls:agent.allowInboundCalls!==false,allowAgentCalls:agent.allowAgentCalls!==false});setSelectedTools((agent.tools||[]).filter((x:any)=>x.enabled&&!String(x.toolKey).startsWith("custom_")).map((x:any)=>x.toolKey));setSelectedModules((agent.permissions||[]).filter((x:any)=>x.canRead||x.canExecute).map((x:any)=>x.module));setCustomFunctions((agent.tools||[]).filter((x:any)=>String(x.toolKey).startsWith("custom_")).map((x:any)=>({name:x.toolName,description:x.description,riskLevel:x.riskLevel,toolKey:x.toolKey})))}
     }).catch((error:any)=>toast.error(error.message||"Unable to load agent configuration")).finally(()=>setLoading(false))
   },[agentId])
   const enhancePrompt=()=>setForm(current=>({...current,systemPrompt:["You are "+(current.name||"a virtual staff member")+", working as "+(current.role||"the assigned specialist")+" in "+(current.department||"operations")+".","Understand requests written in natural language and keep the active ticket context.",current.instructions||"Complete assigned work accurately and report a concise result.","Use only enabled functions and granted modules: "+(selectedModules.join(", ")||"none selected")+".","Never invent records or expose credentials. Require approval before live, destructive, financial, network, or credential-backed changes.","Update the linked task and support ticket as work progresses. Send completion notification only when the ticket explicitly requests it."].join("\n")}))
@@ -480,8 +555,14 @@ function AgentForm({agentId,onSaved,onCancel}:{agentId?:string;onSaved:(id:numbe
   }
   if(loading)return <DashboardLayout><div className="page-container"><Card><CardContent className="flex min-h-64 items-center justify-center text-sm text-muted-foreground">Loading agent configuration…</CardContent></Card></div></DashboardLayout>
   return <DashboardLayout><div className="page-container max-w-5xl space-y-6"><PageHeader title={agentId?"Edit AI Agent":"Create AI Agent"} description="Define the virtual staff role, behavior, permissions, and callable functions in one place." icon={Bot}/>
-    <Card><CardHeader><CardTitle>Identity and system role</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2">
+    <Card><CardHeader><CardTitle>Identity, VoIP extension &amp; system role</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2">
       {["name","role","department"].map(key=><div key={key} className="space-y-2"><Label htmlFor={"agent-"+key}>{key==="role"?"System role":key[0].toUpperCase()+key.slice(1)}</Label><Input id={"agent-"+key} className="h-10" value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}/></div>)}
+      <div className="space-y-2"><Label htmlFor="agent-voipExtension">VoIP Extension Number (Callable / Transfer / Trunk)</Label><Input id="agent-voipExtension" className="h-10 font-mono" placeholder="e.g. 8005" value={form.voipExtension} onChange={e=>setForm({...form,voipExtension:e.target.value})}/></div>
+      <div className="space-y-2"><Label htmlFor="agent-voiceName">Voice Persona</Label><select id="agent-voiceName" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={form.voiceName} onChange={e=>setForm({...form,voiceName:e.target.value})}><option value="Aoede">Aoede (Warm &amp; Clear)</option><option value="Puck">Puck (Energetic)</option><option value="Charon">Charon (Deep Technical)</option><option value="Kore">Kore (Calm Support)</option><option value="Fenrir">Fenrir (Executive)</option></select></div>
+      <div className="flex flex-wrap items-center gap-6 sm:col-span-2 pt-1">
+        <label className="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" checked={form.allowInboundCalls} onChange={e=>setForm({...form,allowInboundCalls:e.target.checked})}/>Accept inbound, transferred &amp; SIP trunk calls on this extension</label>
+        <label className="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" checked={form.allowAgentCalls} onChange={e=>setForm({...form,allowAgentCalls:e.target.checked})}/>Allow other Virtual AI Agents to call this agent</label>
+      </div>
       <div className="space-y-2 sm:col-span-2"><Label htmlFor="agent-description">Description</Label><Textarea id="agent-description" className="min-h-24" value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></div>
       <div className="space-y-2 sm:col-span-2"><Label htmlFor="agent-instructions">Operating instructions</Label><Textarea id="agent-instructions" className="min-h-28" value={form.instructions} onChange={e=>setForm({...form,instructions:e.target.value})}/></div>
       <div className="space-y-2 sm:col-span-2"><span className="flex items-center justify-between"><Label htmlFor="agent-prompt">Enhanced system prompt</Label><Button type="button" size="sm" variant="outline" onClick={enhancePrompt}>Generate prompt</Button></span><Textarea id="agent-prompt" className="min-h-40 font-mono text-xs" value={form.systemPrompt} onChange={e=>setForm({...form,systemPrompt:e.target.value})} placeholder="Define behavior, boundaries, workflow, and response style."/></div>
