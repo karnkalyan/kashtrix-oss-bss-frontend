@@ -269,6 +269,7 @@ export default function FiberGISMap() {
 
     // Map data
     const [loadingMap, setLoadingMap] = useState(true)
+    const [aiFieldStaff, setAiFieldStaff] = useState<any[]>([])
     const [files, setFiles] = useState<any[]>([])
     const [categories, setCategories] = useState<{ id: string; name: string; isExpanded: boolean }[]>([])
     const [focusPosition, setFocusPosition] = useState<[number, number] | null>([27.6905, 85.255])
@@ -290,6 +291,7 @@ export default function FiberGISMap() {
         drop: true,
         customNodes: true,
         customRoutes: true,
+        kmz: true,
         misc: true,
     })
 
@@ -328,15 +330,38 @@ export default function FiberGISMap() {
         return null
     }
 
+    const refreshAiFieldStaff = useCallback(async () => {
+        try {
+            const res = await apiRequest<any>("/fiber-map/ai-field-staff", { suppressToast: true })
+            if (res?.success && Array.isArray(res.staff)) {
+                setAiFieldStaff(res.staff)
+            }
+        } catch { /* silent */ }
+    }, [])
+
+    const handleDispatchAiFieldStaff = useCallback(async (payload: any) => {
+        const res = await apiRequest<any>("/fiber-map/ai-field-staff/dispatch", {
+            method: "POST",
+            body: JSON.stringify(payload),
+        })
+        void refreshAiFieldStaff()
+        return res
+    }, [refreshAiFieldStaff])
+
     const loadMapData = useCallback(async () => {
         setLoadingMap(true)
         try {
-            const [folderResult, gisResult] = await Promise.allSettled([
+            const [folderResult, gisResult, staffResult] = await Promise.allSettled([
                 apiRequest<any[]>("/fiber-map/folders", { suppressToast: true }),
                 apiRequest<any>("/fiber-map/gis-inventory", { suppressToast: true }),
+                apiRequest<any>("/fiber-map/ai-field-staff", { suppressToast: true }),
             ])
             const data = folderResult.status === "fulfilled" && Array.isArray(folderResult.value) ? folderResult.value : []
             const gis = gisResult.status === "fulfilled" && gisResult.value?.success ? gisResult.value : null
+            const staffRes = staffResult.status === "fulfilled" && staffResult.value?.success ? staffResult.value : null
+            if (staffRes && Array.isArray(staffRes.staff)) {
+                setAiFieldStaff(staffRes.staff)
+            }
             if (gis) {
                 setGisInventory({
                     summary: gis.summary,
@@ -978,6 +1003,21 @@ export default function FiberGISMap() {
         } catch { toast.error("Failed") }
     }
 
+    const visibleKmzFeatures = useMemo(() => {
+        if (!layers.kmz) return []
+        return files
+            .filter((f) => f.isVisible && Array.isArray(f.data))
+            .flatMap((f) => f.data.map((feat: any, idx: number) => ({ ...feat, _fileName: f.name, _key: `${f.id}-${idx}` })))
+    }, [files, layers.kmz])
+
+    useEffect(() => {
+        if (!is3DView) return
+        const timer = window.setInterval(() => {
+            void refreshAiFieldStaff()
+        }, 25000)
+        return () => window.clearInterval(timer)
+    }, [is3DView, refreshAiFieldStaff])
+
     const toggleLayer = (key: keyof typeof layers) => setLayers(p => ({ ...p, [key]: !p[key] }))
     const setAllLayers = (val: boolean) => {
         setLayers({
@@ -991,12 +1031,31 @@ export default function FiberGISMap() {
             drop: val,
             customNodes: val,
             customRoutes: val,
+            kmz: val,
             misc: val,
         })
         if (!val) {
             setSelectedCustomerId(null)
             setSelectedCustomerCard(null)
         }
+    }
+    const showOnlyKmz = () => {
+        setLayers({
+            olt: false,
+            mdb: false,
+            fdb: false,
+            ont: false,
+            pole: true,
+            backbone: false,
+            distribution: false,
+            drop: false,
+            customNodes: false,
+            customRoutes: false,
+            kmz: true,
+            misc: true,
+        })
+        setSelectedCustomerId(null)
+        setSelectedCustomerCard(null)
     }
 
     /* ── Crisp SVG Telecom Hardware Icons (memoized per theme) ── */
@@ -1024,6 +1083,7 @@ export default function FiberGISMap() {
         { key: "distribution", label: "Distribution", desc: "MDB → FDB branches", type: "line", color: FIBER_STYLES.distribution.color },
         { key: "drop", label: "Drop Cable", desc: "Splitter Port → Customer ONT", type: "line", color: FIBER_STYLES.drop.color },
         { key: "customRoutes", label: "Custom GIS Routes", desc: "Drawn trunk / aerial / duct routes", type: "line", color: "#ec4899" },
+        { key: "kmz", label: "Imported KMZ / KML", desc: "Uploaded KMZ/KML routes & markers", type: "line", color: "#14b8a6" },
         { key: "olt", label: "OLT", desc: "Optical Line Terminal", type: "node", color: "#4f46e5" },
         { key: "mdb", label: "MDB", desc: "Master Distribution Box", type: "node", color: "#7c3aed" },
         { key: "fdb", label: "FDB / Splitter", desc: "Secondary Distribution Box", type: "node", color: "#0891b2" },
@@ -1052,6 +1112,10 @@ export default function FiberGISMap() {
                         autoConnections={routedAutoConnections}
                         customNodes={gisInventory.customNodes}
                         routes={gisInventory.routes}
+                        kmzFeatures={visibleKmzFeatures}
+                        aiFieldStaff={aiFieldStaff}
+                        onDispatchAiFieldStaff={handleDispatchAiFieldStaff}
+                        onRefreshAiFieldStaff={refreshAiFieldStaff}
                         layers={{
                             olt: layers.olt,
                             mdb: layers.mdb,
@@ -1458,7 +1522,7 @@ export default function FiberGISMap() {
                         })}
 
                         {/* Uploaded KMZ / KML / QGS / DXF Files (strictly respects layer toggles!) */}
-                        {files.filter(f => f.isVisible).map(f => f.data.map((feat: any, i: number) => {
+                        {layers.kmz && files.filter(f => f.isVisible).map(f => f.data.map((feat: any, i: number) => {
                             const tag = (feat.name || "").toLowerCase()
                             const isOlt = feat.kind === "olt" || (!feat.kind && tag.includes("olt"))
                             const isSplitter = feat.kind === "splitter" || (!feat.kind && (tag.includes("splitter") || tag.includes("mdb") || tag.includes("fdb") || tag.includes("fat") || tag.includes("master")))
@@ -1981,6 +2045,7 @@ export default function FiberGISMap() {
                                         <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Layer Control</span>
                                         <div className="flex gap-1">
                                             <button type="button" onClick={() => setAllLayers(true)} className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px] font-semibold hover:bg-indigo-500/20">All On</button>
+                                            <button type="button" onClick={showOnlyKmz} className="px-2 py-0.5 rounded bg-teal-500/10 text-teal-600 dark:text-teal-400 text-[10px] font-semibold hover:bg-teal-500/20">Only KMZ</button>
                                             <button type="button" onClick={() => setAllLayers(false)} className="px-2 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-semibold hover:bg-rose-500/20">All Off</button>
                                         </div>
                                     </div>

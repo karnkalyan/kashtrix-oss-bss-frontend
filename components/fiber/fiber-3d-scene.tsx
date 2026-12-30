@@ -17,13 +17,17 @@ import {
   GitBranch,
   Hand,
   Layers,
+  Loader2,
   Map as MapIcon,
   Minus,
   Plus,
+  RefreshCw,
   Rotate3D,
   RotateCcw,
   Ruler,
   Satellite,
+  ShieldAlert,
+  UserCheck,
   X,
 } from "lucide-react"
 import {
@@ -66,6 +70,10 @@ interface Fiber3DSceneProps {
   autoConnections: any[]
   customNodes: any[]
   routes: any[]
+  kmzFeatures?: any[]
+  aiFieldStaff?: any[]
+  onDispatchAiFieldStaff?: (payload: any) => Promise<any>
+  onRefreshAiFieldStaff?: () => void
   layers: Fiber3DLayerFlags
   isDark: boolean
   sidebarOpen?: boolean
@@ -96,6 +104,18 @@ function tile2lat(y: number, zoom: number) {
 function formatDist(meters: number) {
   if (!Number.isFinite(meters) || meters <= 0) return "0 m"
   return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${Math.round(meters)} m`
+}
+
+function pickLodZoomFromAlt(altMeters: number): number {
+  if (altMeters < 110) return 19
+  if (altMeters < 260) return 18
+  if (altMeters < 620) return 17
+  if (altMeters < 1450) return 16
+  if (altMeters < 3400) return 15
+  if (altMeters < 7800) return 14
+  if (altMeters < 18000) return 13
+  if (altMeters < 42000) return 12
+  return 11
 }
 
 function makeTextSprite(text: string, color = "#ffffff", bg = "rgba(15,23,42,0.92)", compact = true) {
@@ -131,11 +151,61 @@ function makeTextSprite(text: string, color = "#ffffff", bg = "rgba(15,23,42,0.9
   tex.needsUpdate = true
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
   const sprite = new THREE.Sprite(mat)
-  const bw = compact ? 4.4 : 5.6
-  const bh = compact ? 0.78 : 0.98
+  const bw = compact ? 18 : 24
+  const bh = compact ? 3.2 : 4.2
   sprite.scale.set(bw, bh, 1)
   sprite.userData.baseScale = [bw, bh]
   return sprite
+}
+
+/**
+ * Generates an inline SVG-rendered 3D Character Uniform / AI Visor Sprite Texture
+ * for each live AI Field Staff engineer.
+ */
+function makeSvgAiAgentBadgeTexture(vestColor: string, accentColor: string, isFault: boolean): THREE.CanvasTexture {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0f172a" stop-opacity="0.96"/>
+          <stop offset="100%" stop-color="#1e293b" stop-opacity="0.96"/>
+        </linearGradient>
+      </defs>
+      <circle cx="128" cy="128" r="120" fill="url(#bg)" stroke="${isFault ? "#f43f5e" : accentColor}" stroke-width="10"/>
+      <!-- Hard Hat -->
+      <path d="M74 96 C74 58, 182 58, 182 96 Z" fill="#facc15" stroke="#ca8a04" stroke-width="4"/>
+      <rect x="66" y="92" width="124" height="14" rx="7" fill="#eab308"/>
+      <!-- AI Visor Face -->
+      <rect x="86" y="106" width="84" height="44" rx="16" fill="#0f172a" stroke="#38bdf8" stroke-width="4"/>
+      <circle cx="110" cy="128" r="7" fill="#22d3ee"/>
+      <circle cx="146" cy="128" r="7" fill="#22d3ee"/>
+      <!-- High-Vis Safety Vest -->
+      <path d="M64 218 L78 156 L178 156 L192 218 Z" fill="${vestColor}" stroke="#ffffff" stroke-width="4"/>
+      <rect x="92" y="158" width="14" height="58" fill="#fef08a" opacity="0.9"/>
+      <rect x="150" y="158" width="14" height="58" fill="#fef08a" opacity="0.9"/>
+      <!-- Fiber / OTDR Chest Indicator -->
+      <circle cx="128" cy="186" r="12" fill="${isFault ? "#ef4444" : "#10b981"}" stroke="#ffffff" stroke-width="3"/>
+    </svg>
+  `.trim()
+
+  const tex = new THREE.Texture()
+  const img = new Image()
+  img.onload = () => {
+    tex.image = img
+    tex.needsUpdate = true
+  }
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  return tex
+}
+
+interface CableRecord {
+  id: string
+  pts3D: THREE.Vector3[]
+  colorHex: number
+  tubeMesh: THREE.Mesh
+  baseOpacity: number
+  baseEmissiveIntensity: number
+  payload: any
 }
 
 export default function Fiber3DScene({
@@ -143,6 +213,10 @@ export default function Fiber3DScene({
   autoConnections,
   customNodes,
   routes,
+  kmzFeatures = [],
+  aiFieldStaff = [],
+  onDispatchAiFieldStaff,
+  onRefreshAiFieldStaff,
   layers,
   isDark,
   sidebarOpen = true,
@@ -160,6 +234,9 @@ export default function Fiber3DScene({
   const selectionRingRef = useRef<THREE.Mesh | null>(null)
   const selectionBeamRef = useRef<THREE.Mesh | null>(null)
   const measureGroupRef = useRef<THREE.Group | null>(null)
+  const chainHighlightGroupRef = useRef<THREE.Group | null>(null)
+  const cableRecordsRef = useRef<Map<string, CableRecord>>(new Map())
+  const applyHighlightFnRef = useRef<((primaryIds: Set<string>, secondaryIds?: Set<string>) => void) | null>(null)
   const projectFnRef = useRef<((lat: number, lng: number) => [number, number]) | null>(null)
   const unprojectFnRef = useRef<((x: number, z: number) => [number, number]) | null>(null)
   const keysPressedRef = useRef<Set<string>>(new Set())
@@ -178,16 +255,16 @@ export default function Fiber3DScene({
   navModeRef.current = navMode
 
   const [labelMode, setLabelMode] = useState<"smart" | "all" | "off">("smart")
+  const [showAiCrew, setShowAiCrew] = useState(true)
+  const [dispatchingAgentId, setDispatchingAgentId] = useState<number | null>(null)
+  const [lastDispatchReport, setLastDispatchReport] = useState<Record<number, string>>({})
   const [selectedItem, setSelectedItem] = useState<any | null>(null)
   const [selectedHierarchy, setSelectedHierarchy] = useState<HierarchySummary | null>(null)
   const [selectedCableId, setSelectedCableId] = useState<string | null>(null)
-  const selectedCableIdRef = useRef<string | null>(null)
-  selectedCableIdRef.current = selectedCableId
+  const [activeTraceSummary, setActiveTraceSummary] = useState<{ upstreamCount: number; downstreamCount: number } | null>(null)
   const [hoveredName, setHoveredName] = useState<string | null>(null)
   const [tileLoading, setTileLoading] = useState(false)
-  const [zoomHud, setZoomHud] = useState<{ altMeters: number; lodZoom: number }>({ altMeters: 850, lodZoom: 14 })
-  const cableHighlightGroupRef = useRef<THREE.Group | null>(null)
-  const cableMetaByIdRef = useRef<Map<string, { pts3D: THREE.Vector3[]; colorHex: number; payload: any }>>(new Map())
+  const [zoomHud, setZoomHud] = useState<{ altMeters: number; lodZoom: number }>({ altMeters: 420, lodZoom: 17 })
 
   const [measurePts3D, setMeasurePts3D] = useState<[number, number][]>([])
   const [measureDone3D, setMeasureDone3D] = useState(false)
@@ -226,34 +303,114 @@ export default function Fiber3DScene({
     })
   }, [autoConnections, layers])
 
-  const bounds = useMemo(() => {
-    const pts: [number, number][] = []
-    visibleDevices.forEach((d) => pts.push(d.displayCoords))
-    visibleCustomNodes.forEach((n) => pts.push([Number(n.latitude), Number(n.longitude)]))
-    visibleRoutes.forEach((r) => {
-      if (Array.isArray(r.pathJson)) {
-        r.pathJson.forEach((pt: [number, number]) => pts.push(pt))
+  // True Metric Projection Origin = Median (p50) of devices so outlier districts NEVER crush local street scale!
+  const origin = useMemo(() => {
+    const lats: number[] = []
+    const lngs: number[] = []
+    visibleDevices.forEach((d) => {
+      const [la, lo] = d.displayCoords
+      if (Number.isFinite(la) && Number.isFinite(lo)) {
+        lats.push(la)
+        lngs.push(lo)
       }
     })
-    if (pts.length === 0) {
-      return { minLat: 27.67, maxLat: 27.71, minLng: 85.23, maxLng: 85.28, centerLat: 27.6905, centerLng: 85.255, spanDeg: 0.04 }
+    if (lats.length === 0) {
+      visibleCustomNodes.forEach((n) => {
+        const la = Number(n.latitude)
+        const lo = Number(n.longitude)
+        if (Number.isFinite(la) && Number.isFinite(lo)) {
+          lats.push(la)
+          lngs.push(lo)
+        }
+      })
     }
-    let minLat = Infinity
-    let maxLat = -Infinity
-    let minLng = Infinity
-    let maxLng = -Infinity
-    for (const [la, lo] of pts) {
-      if (!Number.isFinite(la) || !Number.isFinite(lo)) continue
-      if (la < minLat) minLat = la
-      if (la > maxLat) maxLat = la
-      if (lo < minLng) minLng = lo
-      if (lo > maxLng) maxLng = lo
+    if (lats.length === 0) {
+      return { lat: 27.6905, lng: 85.255 }
     }
-    const centerLat = (minLat + maxLat) / 2
-    const centerLng = (minLng + maxLng) / 2
-    const spanDeg = Math.max(0.012, Math.max(maxLat - minLat, maxLng - minLng))
-    return { minLat, maxLat, minLng, maxLng, centerLat, centerLng, spanDeg }
-  }, [visibleDevices, visibleCustomNodes, visibleRoutes])
+    lats.sort((a, b) => a - b)
+    lngs.sort((a, b) => a - b)
+    const mid = Math.floor(lats.length / 2)
+    return { lat: lats[mid], lng: lngs[mid] }
+  }, [visibleDevices, visibleCustomNodes])
+
+  // Compute BOTH upstream (to OLT) and downstream (to child splitters / ONTs) connection IDs for ANY clicked device!
+  const computeDeviceConnectionChain = (dev: any): { upstream: Set<string>; downstream: Set<string> } => {
+    const upstream = new Set<string>()
+    const downstream = new Set<string>()
+    if (!dev) return { upstream, downstream }
+
+    const kind = String(dev.nodeType || "").toUpperCase()
+    if (kind === "ONT") {
+      const dropConn = autoConnections.find(
+        (c) =>
+          c.tier === "drop" &&
+          ((dev.customerUniqueId && c.customerUniqueId === dev.customerUniqueId) ||
+            (dev.dbId && c.customerId === dev.dbId) ||
+            (dev.name && c.toName === dev.name))
+      )
+      if (dropConn) {
+        upstream.add(dropConn.id)
+        if (dropConn.splitterId) {
+          const distConn = autoConnections.find((c) => c.tier === "distribution" && c.splitterId === dropConn.splitterId)
+          if (distConn) {
+            upstream.add(distConn.id)
+            const mdbDev = displacedDevices.find(
+              (d) =>
+                d.raw.nodeType === "SPLITTER" &&
+                (d.raw.name === distConn.fromName || d.raw.details?.splitterId === distConn.fromName)
+            )?.raw
+            if (mdbDev?.dbId) {
+              const backConn = autoConnections.find((c) => c.tier === "backbone" && c.splitterId === mdbDev.dbId)
+              if (backConn) upstream.add(backConn.id)
+            }
+          } else {
+            const backConn = autoConnections.find((c) => c.tier === "backbone" && c.splitterId === dropConn.splitterId)
+            if (backConn) upstream.add(backConn.id)
+          }
+        }
+      }
+    } else if (kind === "SPLITTER") {
+      const spDbId = dev.dbId
+      const spName = dev.name
+      const spCode = dev.details?.splitterId
+      // Upstream: FDB -> MDB -> OLT (or MDB -> OLT)
+      const distConn = autoConnections.find((c) => c.tier === "distribution" && c.splitterId === spDbId)
+      if (distConn) {
+        upstream.add(distConn.id)
+        const mdbDev = displacedDevices.find(
+          (d) =>
+            d.raw.nodeType === "SPLITTER" &&
+            (d.raw.name === distConn.fromName || d.raw.details?.splitterId === distConn.fromName)
+        )?.raw
+        if (mdbDev?.dbId) {
+          const backConn = autoConnections.find((c) => c.tier === "backbone" && c.splitterId === mdbDev.dbId)
+          if (backConn) upstream.add(backConn.id)
+        }
+      } else {
+        const backConn = autoConnections.find((c) => c.tier === "backbone" && c.splitterId === spDbId)
+        if (backConn) upstream.add(backConn.id)
+      }
+      // Downstream: child splitters & connected ONT drops from this splitter
+      for (const c of autoConnections) {
+        if (c.tier === "drop" && (c.splitterId === spDbId || (spName && c.fromName === spName))) {
+          downstream.add(c.id)
+        } else if (
+          c.tier === "distribution" &&
+          ((spName && c.fromName === spName) || (spCode && c.fromName === spCode))
+        ) {
+          downstream.add(c.id)
+        }
+      }
+    } else if (kind === "OLT") {
+      for (const c of autoConnections) {
+        if (c.oltId === dev.dbId || (dev.name && c.fromName === dev.name)) {
+          downstream.add(c.id)
+        }
+      }
+    }
+
+    return { upstream, downstream }
+  }
 
   const computeLocalHierarchy = (dev: any): HierarchySummary | null => {
     if (!dev) return null
@@ -375,7 +532,7 @@ export default function Fiber3DScene({
             tier: "backbone",
             distanceMeters: calcConnMeters(backConn, null, dev.coords || null),
             meta: "MDB → OLT",
-            coreColor: backConn.coreColor || dev.details?.upstreamCoreColor || null,
+            coreColor: backConn.coreColor || null,
           })
         }
       }
@@ -410,14 +567,23 @@ export default function Fiber3DScene({
     activeFocusCoordsRef.current = [focusTarget.lat, focusTarget.lng]
     if (focusTarget.item) {
       setSelectedItem(focusTarget.item)
+      setSelectedCableId(null)
       setSelectedHierarchy(focusTarget.hierarchy ?? computeLocalHierarchy(focusTarget.item))
+      const chain = computeDeviceConnectionChain(focusTarget.item)
+      applyHighlightFnRef.current?.(chain.upstream, chain.downstream)
+      setActiveTraceSummary(
+        chain.upstream.size + chain.downstream.size > 0
+          ? { upstreamCount: chain.upstream.size, downstreamCount: chain.downstream.size }
+          : null
+      )
     }
     if (!projectFnRef.current || !cameraRef.current || !controlsRef.current) return
     const [x, z] = projectFnRef.current(focusTarget.lat, focusTarget.lng)
     if (!Number.isFinite(x) || !Number.isFinite(z)) return
 
-    const endTarget = new THREE.Vector3(x, 0.8, z)
-    const endPos = new THREE.Vector3(x + 4.5, 9.5, z + 12)
+    // Fly cleanly to 75m street-level inspection view of the focused ONT/Splitter!
+    const endTarget = new THREE.Vector3(x, 4, z)
+    const endPos = new THREE.Vector3(x + 42, 68, z + 78)
     flyAnimRef.current = { endPos, endTarget, active: true }
     lastCameraRef.current = {
       pos: [endPos.x, endPos.y, endPos.z],
@@ -425,11 +591,11 @@ export default function Fiber3DScene({
     }
 
     if (selectionRingRef.current) {
-      selectionRingRef.current.position.set(x, 0.12, z)
+      selectionRingRef.current.position.set(x, 0.35, z)
       selectionRingRef.current.visible = true
     }
     if (selectionBeamRef.current) {
-      selectionBeamRef.current.position.set(x, 3.2, z)
+      selectionBeamRef.current.position.set(x, 16, z)
       selectionBeamRef.current.visible = true
     }
   }, [focusTarget])
@@ -444,12 +610,12 @@ export default function Fiber3DScene({
     if (measurePts3D.length === 0) return
 
     const vecs: THREE.Vector3[] = []
-    const pinGeo = new THREE.SphereGeometry(0.6, 12, 12)
+    const pinGeo = new THREE.SphereGeometry(1.6, 12, 12)
     const pinMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.7 })
 
     measurePts3D.forEach(([la, lo], idx) => {
       const [x, z] = proj(la, lo)
-      const pt = new THREE.Vector3(x, 1.8, z)
+      const pt = new THREE.Vector3(x, 5, z)
       vecs.push(pt)
       const pin = new THREE.Mesh(pinGeo, pinMat)
       pin.position.copy(pt)
@@ -457,8 +623,7 @@ export default function Fiber3DScene({
 
       const label = makeTextSprite(`P${idx + 1}`, "#ffffff", "rgba(217,119,6,0.95)", true)
       if (label) {
-        label.scale.set(4.5, 1.0, 1)
-        label.position.set(x, 3.8, z)
+        label.position.set(x, 11, z)
         grp.add(label)
       }
     })
@@ -466,7 +631,7 @@ export default function Fiber3DScene({
     if (vecs.length >= 2) {
       const curve = new THREE.CatmullRomCurve3(vecs)
       const tube = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, Math.max(12, vecs.length * 10), 0.24, 8, false),
+        new THREE.TubeGeometry(curve, Math.max(12, vecs.length * 10), 0.65, 8, false),
         new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.55 })
       )
       grp.add(tube)
@@ -480,19 +645,34 @@ export default function Fiber3DScene({
     const width = container.clientWidth || 1000
     const height = container.clientHeight || 640
 
+    // TRUE METRIC PROJECTION: 1 Three.js world unit = 1 REAL-WORLD METER!
+    const metersPerDegLat = 111320
+    const metersPerDegLng = 111320 * Math.cos((origin.lat * Math.PI) / 180)
+    const project = (lat: number, lng: number): [number, number] => [
+      (lng - origin.lng) * metersPerDegLng,
+      -(lat - origin.lat) * metersPerDegLat,
+    ]
+    const unproject = (x: number, z: number): [number, number] => [
+      origin.lat - z / metersPerDegLat,
+      origin.lng + x / metersPerDegLng,
+    ]
+    projectFnRef.current = project
+    unprojectFnRef.current = unproject
+
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(isDark ? "#0b1120" : "#dbeafe")
-    scene.fog = new THREE.FogExp2(isDark ? "#0b1120" : "#dbeafe", 0.0004)
+    scene.fog = new THREE.FogExp2(isDark ? "#0b1120" : "#dbeafe", 0.000018)
 
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.08, 6000)
+    // Near 1.5m -> Far 250km so street closeups (8m) AND full district views (100km) both render razor sharp!
+    const camera = new THREE.PerspectiveCamera(45, width / height, 1.5, 250000)
     if (lastCameraRef.current) {
       camera.position.set(...lastCameraRef.current.pos)
     } else {
-      camera.position.set(0, 145, 185)
+      camera.position.set(0, 380, 520)
     }
     cameraRef.current = camera
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" })
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", logarithmicDepthBuffer: true })
     renderer.setSize(width, height)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.shadowMap.enabled = true
@@ -505,16 +685,16 @@ export default function Fiber3DScene({
     controls.dampingFactor = 0.08
     controls.enablePan = true
     controls.screenSpacePanning = false
-    controls.panSpeed = 2.0
-    controls.zoomSpeed = 1.65
-    controls.rotateSpeed = 0.78
-    controls.maxPolarAngle = Math.PI / 2 - 0.02
-    controls.minDistance = 0.8
-    controls.maxDistance = 1800
+    controls.panSpeed = 1.6
+    controls.zoomSpeed = 1.45
+    controls.rotateSpeed = 0.75
+    controls.maxPolarAngle = Math.PI / 2 - 0.025
+    controls.minDistance = 8 // 8 real meters — true street-level closeup!
+    controls.maxDistance = 120000 // 120 km nationwide view
     if (lastCameraRef.current) {
       controls.target.set(...lastCameraRef.current.target)
     } else {
-      controls.target.set(0, 0.8, 0)
+      controls.target.set(0, 3, 0)
     }
     controls.mouseButtons =
       navModeRef.current === "orbit"
@@ -534,168 +714,111 @@ export default function Fiber3DScene({
     controls.addEventListener("start", onControlStart)
     controls.addEventListener("change", onControlChange)
 
-    const hemi = new THREE.HemisphereLight(0xffffff, isDark ? 0x1e293b : 0x64748b, 1.05)
+    const hemi = new THREE.HemisphereLight(0xffffff, isDark ? 0x1e293b : 0x64748b, 1.1)
     scene.add(hemi)
 
-    const sun = new THREE.DirectionalLight(0xffffff, 1.05)
-    sun.position.set(220, 360, 180)
+    const sun = new THREE.DirectionalLight(0xffffff, 1.0)
+    sun.position.set(600, 1200, 500)
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
-    sun.shadow.camera.near = 10
-    sun.shadow.camera.far = 1400
-    const dShadow = 520
+    sun.shadow.camera.near = 50
+    sun.shadow.camera.far = 4000
+    const dShadow = 1400
     sun.shadow.camera.left = -dShadow
     sun.shadow.camera.right = dShadow
     sun.shadow.camera.top = dShadow
     sun.shadow.camera.bottom = -dShadow
     scene.add(sun)
 
-    const WORLD_SIZE = 1050
-    let zoom = bounds.spanDeg < 0.018 ? 15 : bounds.spanDeg < 0.065 ? 14 : 13
-    const calcTileRange = (z: number) => {
-      const txMin = Math.floor(lon2tile(bounds.minLng, z)) - 2
-      const txMax = Math.floor(lon2tile(bounds.maxLng, z)) + 3
-      const tyMin = Math.floor(lat2tile(bounds.maxLat, z)) - 2
-      const tyMax = Math.floor(lat2tile(bounds.minLat, z)) + 3
-      return { txMin, txMax, tyMin, tyMax, cols: txMax - txMin, rows: tyMax - tyMin }
-    }
-    let range = calcTileRange(zoom)
-    while ((range.cols > 11 || range.rows > 11) && zoom > 11) {
-      zoom -= 1
-      range = calcTileRange(zoom)
-    }
-    const side = Math.max(9, Math.min(11, Math.max(range.cols, range.rows)))
-    const centerTx = Math.floor(lon2tile(bounds.centerLng, zoom))
-    const centerTy = Math.floor(lat2tile(bounds.centerLat, zoom))
-    const half = Math.floor(side / 2)
-    const minTx = centerTx - half
-    const maxTx = minTx + side
-    const minTy = centerTy - half
-    const maxTy = minTy + side
-
-    const west = tile2lon(minTx, zoom)
-    const east = tile2lon(maxTx, zoom)
-    const north = tile2lat(minTy, zoom)
-    const south = tile2lat(maxTy, zoom)
-
-    const project = (lat: number, lng: number): [number, number] => {
-      const u = (lng - west) / (east - west)
-      const v = (north - lat) / (north - south)
-      return [(u - 0.5) * WORLD_SIZE, (v - 0.5) * WORLD_SIZE]
-    }
-    const unproject = (x: number, z: number): [number, number] => {
-      const u = x / WORLD_SIZE + 0.5
-      const v = z / WORLD_SIZE + 0.5
-      const lng = west + u * (east - west)
-      const lat = north - v * (north - south)
-      return [lat, lng]
-    }
-    projectFnRef.current = project
-    unprojectFnRef.current = unproject
-
+    // Wide ground base backdrop
     const skirtMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(WORLD_SIZE * 4, WORLD_SIZE * 4),
-      new THREE.MeshStandardMaterial({ color: isDark ? 0x0f172a : 0xdbe5d6, roughness: 1, metalness: 0 })
+      new THREE.PlaneGeometry(400000, 400000),
+      new THREE.MeshStandardMaterial({ color: isDark ? 0x0f172a : 0xcbd5c0, roughness: 1, metalness: 0 })
     )
     skirtMesh.rotation.x = -Math.PI / 2
-    skirtMesh.position.y = -0.35
+    skirtMesh.position.y = -0.6
     scene.add(skirtMesh)
 
-    const groundCanvas = document.createElement("canvas")
+    // ─── SEAMLESS 2-TIER DYNAMIC HD TILE ENGINE (ALWAYS COVERS ENTIRE VIEWPORT AT Z11–Z19!) ───
     const TILE_PX = 256
-    groundCanvas.width = side * TILE_PX
-    groundCanvas.height = side * TILE_PX
-    const gCtx = groundCanvas.getContext("2d")
-    if (gCtx) {
-      gCtx.fillStyle = isDark ? "#0f172a" : "#e2e8f0"
-      gCtx.fillRect(0, 0, groundCanvas.width, groundCanvas.height)
-    }
-    const groundTex = new THREE.CanvasTexture(groundCanvas)
-    groundTex.minFilter = THREE.LinearMipmapLinearFilter
-    groundTex.magFilter = THREE.LinearFilter
-    groundTex.anisotropy = renderer.capabilities.getMaxAnisotropy()
-    const groundMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE),
-      new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94, metalness: 0.02 })
-    )
-    groundMesh.rotation.x = -Math.PI / 2
-    groundMesh.receiveShadow = true
-    scene.add(groundMesh)
-
-    // Dynamic High-Resolution Street-Level LOD Tile Overlay (9x9 grid fills entire viewport crisply at z=16/17/18/19!)
-    const DETAIL_SIDE = 9
-    const detailCanvas = document.createElement("canvas")
-    detailCanvas.width = DETAIL_SIDE * TILE_PX
-    detailCanvas.height = DETAIL_SIDE * TILE_PX
-    const dCtx = detailCanvas.getContext("2d")
-    const detailTex = new THREE.CanvasTexture(detailCanvas)
-    detailTex.minFilter = THREE.LinearMipmapLinearFilter
-    detailTex.magFilter = THREE.LinearFilter
-    detailTex.anisotropy = renderer.capabilities.getMaxAnisotropy()
-    const detailMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshStandardMaterial({
-        map: detailTex,
-        roughness: 0.94,
-        metalness: 0.02,
-        transparent: true,
-        opacity: 1,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-      })
-    )
-    detailMesh.rotation.x = -Math.PI / 2
-    detailMesh.position.y = 0.03
-    detailMesh.receiveShadow = true
-    detailMesh.visible = false
-    scene.add(detailMesh)
-
     const tileImageCache = new Map<string, HTMLImageElement>()
-    let lastDetailKey = ""
-    let detailTimer: number | null = null
-    let detailReqId = 0
+    let cancelled = false
 
-    // Real-world meters per 3D world unit so Altitude HUD feels accurate
-    const worldSpanMeters = haversineMeters([north, west], [north, east])
-    const metersPerUnit = Math.max(0.5, worldSpanMeters / WORLD_SIZE)
+    const createTileLayer = (gridSide: number, yPos: number, polyOffset: number) => {
+      const canvas = document.createElement("canvas")
+      canvas.width = gridSide * TILE_PX
+      canvas.height = gridSide * TILE_PX
+      const ctx = canvas.getContext("2d")
+      const tex = new THREE.CanvasTexture(canvas)
+      tex.minFilter = THREE.LinearMipmapLinearFilter
+      tex.magFilter = THREE.LinearFilter
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy()
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.94,
+          metalness: 0.02,
+          polygonOffset: true,
+          polygonOffsetFactor: polyOffset,
+        })
+      )
+      mesh.rotation.x = -Math.PI / 2
+      mesh.position.y = yPos
+      mesh.receiveShadow = true
+      mesh.visible = false
+      scene.add(mesh)
+      return { canvas, ctx, tex, mesh, gridSide, lastKey: "", reqId: 0 }
+    }
 
-    const loadHighResDetailPatch = (targetLat: number, targetLng: number, targetZoom: number) => {
-      const cTx = Math.floor(lon2tile(targetLng, targetZoom))
-      const cTy = Math.floor(lat2tile(targetLat, targetZoom))
-      const key = `${groundStyle}:${targetZoom}:${cTx}:${cTy}`
-      if (key === lastDetailKey) return
-      lastDetailKey = key
+    // Wide background ring (7x7 at z-2) + Sharp foreground viewport (7x7 at exact z = 11..19)
+    const wideLayer = createTileLayer(7, -0.25, 2)
+    const sharpLayer = createTileLayer(7, 0.0, -1)
 
-      const dHalf = Math.floor(DETAIL_SIDE / 2)
-      const dMinTx = cTx - dHalf
-      const dMaxTx = dMinTx + DETAIL_SIDE
-      const dMinTy = cTy - dHalf
-      const dMaxTy = dMinTy + DETAIL_SIDE
+    const loadTileLayer = (
+      layer: ReturnType<typeof createTileLayer>,
+      targetLat: number,
+      targetLng: number,
+      targetZoom: number,
+      showSpinner = false
+    ) => {
+      const zClamped = Math.max(10, Math.min(19, targetZoom))
+      const cTx = Math.floor(lon2tile(targetLng, zClamped))
+      const cTy = Math.floor(lat2tile(targetLat, zClamped))
+      const key = `${groundStyle}:${zClamped}:${cTx}:${cTy}`
+      if (key === layer.lastKey) return
+      layer.lastKey = key
 
-      const dWest = tile2lon(dMinTx, targetZoom)
-      const dEast = tile2lon(dMaxTx, targetZoom)
-      const dNorth = tile2lat(dMinTy, targetZoom)
-      const dSouth = tile2lat(dMaxTy, targetZoom)
+      const half = Math.floor(layer.gridSide / 2)
+      const minTx = cTx - half
+      const maxTx = minTx + layer.gridSide
+      const minTy = cTy - half
+      const maxTy = minTy + layer.gridSide
 
-      const [x1, z1] = project(dNorth, dWest)
-      const [x2, z2] = project(dSouth, dEast)
+      const west = tile2lon(minTx, zClamped)
+      const east = tile2lon(maxTx, zClamped)
+      const north = tile2lat(minTy, zClamped)
+      const south = tile2lat(maxTy, zClamped)
+
+      const [x1, z1] = project(north, west)
+      const [x2, z2] = project(south, east)
       const patchW = Math.abs(x2 - x1)
       const patchH = Math.abs(z2 - z1)
-      if (!Number.isFinite(patchW) || !Number.isFinite(patchH) || patchW <= 0.05 || patchH <= 0.05) return
+      if (!Number.isFinite(patchW) || !Number.isFinite(patchH) || patchW < 1 || patchH < 1) return
 
-      const reqId = ++detailReqId
+      const reqId = ++layer.reqId
+      if (showSpinner) setTileLoading(true)
       const promises: Promise<void>[] = []
 
-      for (let dx = 0; dx < DETAIL_SIDE; dx += 1) {
-        for (let dy = 0; dy < DETAIL_SIDE; dy += 1) {
-          const tx = dMinTx + dx
-          const ty = dMinTy + dy
+      for (let dx = 0; dx < layer.gridSide; dx += 1) {
+        for (let dy = 0; dy < layer.gridSide; dy += 1) {
+          const tx = minTx + dx
+          const ty = minTy + dy
           const url =
             groundStyle === "satellite"
-              ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${targetZoom}/${ty}/${tx}`
-              : `https://tile.openstreetmap.org/${targetZoom}/${tx}/${ty}.png`
-          const cached = tileImageCache.get(url)
-          if (cached) {
+              ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zClamped}/${ty}/${tx}`
+              : `https://tile.openstreetmap.org/${zClamped}/${tx}/${ty}.png`
+          if (tileImageCache.has(url)) {
             promises.push(Promise.resolve())
           } else {
             promises.push(
@@ -715,66 +838,67 @@ export default function Fiber3DScene({
       }
 
       Promise.all(promises).then(() => {
-        if (cancelled || reqId !== detailReqId || !dCtx) return
-        dCtx.clearRect(0, 0, detailCanvas.width, detailCanvas.height)
+        if (cancelled) return
+        if (showSpinner) setTileLoading(false)
+        if (reqId !== layer.reqId || !layer.ctx) return
+        layer.ctx.fillStyle = isDark ? "#0f172a" : "#cbd5c0"
+        layer.ctx.fillRect(0, 0, layer.canvas.width, layer.canvas.height)
         let drawn = 0
-        for (let dx = 0; dx < DETAIL_SIDE; dx += 1) {
-          for (let dy = 0; dy < DETAIL_SIDE; dy += 1) {
-            const tx = dMinTx + dx
-            const ty = dMinTy + dy
+        for (let dx = 0; dx < layer.gridSide; dx += 1) {
+          for (let dy = 0; dy < layer.gridSide; dy += 1) {
+            const tx = minTx + dx
+            const ty = minTy + dy
             const url =
               groundStyle === "satellite"
-                ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${targetZoom}/${ty}/${tx}`
-                : `https://tile.openstreetmap.org/${targetZoom}/${tx}/${ty}.png`
+                ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zClamped}/${ty}/${tx}`
+                : `https://tile.openstreetmap.org/${zClamped}/${tx}/${ty}.png`
             const img = tileImageCache.get(url)
             if (img) {
-              dCtx.drawImage(img, dx * TILE_PX, dy * TILE_PX, TILE_PX, TILE_PX)
+              layer.ctx.drawImage(img, dx * TILE_PX, dy * TILE_PX, TILE_PX, TILE_PX)
               drawn += 1
             }
           }
         }
         if (drawn > 0) {
-          detailMesh.position.set((x1 + x2) / 2, 0.03, (z1 + z2) / 2)
-          detailMesh.scale.set(patchW, patchH, 1)
-          detailTex.needsUpdate = true
-          detailMesh.visible = true
+          layer.mesh.position.set((x1 + x2) / 2, layer.mesh.position.y, (z1 + z2) / 2)
+          layer.mesh.scale.set(patchW, patchH, 1)
+          layer.tex.needsUpdate = true
+          layer.mesh.visible = true
         }
       })
     }
 
-    const scheduleDetailUpdate = () => {
-      if (detailTimer !== null) window.clearTimeout(detailTimer)
-      detailTimer = window.setTimeout(() => {
-        const dist = camera.position.distanceTo(controls.target)
-        const targetZoom = dist < 12 ? 19 : dist < 34 ? 18 : dist < 90 ? 17 : dist < 210 ? 16 : zoom
-        setZoomHud({ altMeters: Math.max(2, Math.round(camera.position.y * metersPerUnit)), lodZoom: targetZoom })
-        if (targetZoom <= zoom) {
-          detailMesh.visible = false
-          lastDetailKey = ""
-          return
-        }
+    let tileUpdateTimer: number | null = null
+    const scheduleTileUpdate = () => {
+      if (tileUpdateTimer !== null) window.clearTimeout(tileUpdateTimer)
+      tileUpdateTimer = window.setTimeout(() => {
+        const altMeters = Math.max(4, Math.round(camera.position.y))
+        const targetZoom = pickLodZoomFromAlt(altMeters)
+        setZoomHud({ altMeters, lodZoom: targetZoom })
         const [tLat, tLng] = unproject(controls.target.x, controls.target.z)
         if (Number.isFinite(tLat) && Number.isFinite(tLng)) {
-          loadHighResDetailPatch(tLat, tLng, targetZoom)
+          loadTileLayer(wideLayer, tLat, tLng, Math.max(10, targetZoom - 2), false)
+          loadTileLayer(sharpLayer, tLat, tLng, targetZoom, true)
         }
-      }, 150)
+      }, 120)
     }
 
+    // Selection marker ring & beam (real-world meter scale)
     const selRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.65, 1.05, 32),
+      new THREE.RingGeometry(3.2, 5.2, 32),
       new THREE.MeshBasicMaterial({ color: 0xec4899, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
     )
     selRing.rotation.x = -Math.PI / 2
-    selRing.position.y = 0.12
+    selRing.position.y = 0.35
     selRing.visible = false
     scene.add(selRing)
     selectionRingRef.current = selRing
 
     const selBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.12, 6.4, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xec4899, transparent: true, opacity: 0.34, side: THREE.DoubleSide })
+      new THREE.CylinderGeometry(0.18, 0.55, 32, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xec4899, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
     )
-    selBeam.position.y = 3.2
+    selBeam.position.y = 16
     selBeam.visible = false
     scene.add(selBeam)
     selectionBeamRef.current = selBeam
@@ -782,9 +906,9 @@ export default function Fiber3DScene({
     if (activeFocusCoordsRef.current) {
       const [fx, fz] = project(activeFocusCoordsRef.current[0], activeFocusCoordsRef.current[1])
       if (Number.isFinite(fx) && Number.isFinite(fz)) {
-        selRing.position.set(fx, 0.12, fz)
+        selRing.position.set(fx, 0.35, fz)
         selRing.visible = true
-        selBeam.position.set(fx, 3.2, fz)
+        selBeam.position.set(fx, 16, fz)
         selBeam.visible = true
       }
     }
@@ -793,52 +917,19 @@ export default function Fiber3DScene({
     scene.add(measureGroup)
     measureGroupRef.current = measureGroup
 
-    let cancelled = false
-    setTileLoading(true)
-    const tilePromises: Promise<void>[] = []
-    for (let dx = 0; dx < side; dx += 1) {
-      for (let dy = 0; dy < side; dy += 1) {
-        const tx = minTx + dx
-        const ty = minTy + dy
-        const url =
-          groundStyle === "satellite"
-            ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`
-            : `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`
-        tilePromises.push(
-          new Promise<void>((resolve) => {
-            const img = new Image()
-            img.crossOrigin = "anonymous"
-            img.onload = () => {
-              if (!cancelled && gCtx) {
-                gCtx.drawImage(img, dx * TILE_PX, dy * TILE_PX, TILE_PX, TILE_PX)
-                groundTex.needsUpdate = true
-              }
-              resolve()
-            }
-            img.onerror = () => resolve()
-            img.src = url
-          })
-        )
-      }
-    }
-    Promise.all(tilePromises).finally(() => {
-      if (!cancelled) setTileLoading(false)
-    })
-
+    // ─── REAL-WORLD METRIC TELECOM ASSETS (1 unit = 1 meter! Clean, natural, ZERO overlapping blocks!) ───
     const pickables: THREE.Object3D[] = []
-    const deviceGroups: THREE.Group[] = []
     const labelSprites: THREE.Sprite[] = []
 
-    // Sleek, street-proportioned telecom assets (scaled uniformly on X/Y/Z — zero skyscraper distortion!)
-    const poleGeo = new THREE.CylinderGeometry(0.045, 0.062, 1.35, 10)
+    const poleGeo = new THREE.CylinderGeometry(0.18, 0.28, 9.0, 10)
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.35 })
-    const fdbBoxGeo = new THREE.BoxGeometry(0.26, 0.32, 0.2)
-    const mdbBoxGeo = new THREE.BoxGeometry(0.4, 0.48, 0.28)
-    const oltTowerGeo = new THREE.BoxGeometry(0.9, 2.4, 0.9)
-    const oltCollarGeo = new THREE.BoxGeometry(0.98, 0.2, 0.98)
-    const houseGeo = new THREE.BoxGeometry(0.46, 0.38, 0.46)
-    const roofGeo = new THREE.ConeGeometry(0.37, 0.24, 4)
-    const beaconGeo = new THREE.SphereGeometry(0.13, 12, 12)
+    const fdbBoxGeo = new THREE.BoxGeometry(1.4, 1.8, 1.0)
+    const mdbBoxGeo = new THREE.BoxGeometry(2.1, 2.6, 1.4)
+    const oltTowerGeo = new THREE.BoxGeometry(5.2, 13.0, 5.2)
+    const oltCollarGeo = new THREE.BoxGeometry(5.6, 1.1, 5.6)
+    const houseGeo = new THREE.BoxGeometry(3.2, 2.5, 3.2)
+    const roofGeo = new THREE.ConeGeometry(2.6, 1.6, 4)
+    const beaconGeo = new THREE.SphereGeometry(0.75, 12, 12)
 
     const oltMat = new THREE.MeshStandardMaterial({ color: 0x4f46e5, emissive: 0x312e81, emissiveIntensity: 0.28, roughness: 0.35 })
     const mdbMat = new THREE.MeshStandardMaterial({ color: 0x7c3aed, emissive: 0x4c1d95, emissiveIntensity: 0.28, roughness: 0.38 })
@@ -849,12 +940,10 @@ export default function Fiber3DScene({
     const onlineLedMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x10b981, emissiveIntensity: 0.9 })
     const offlineLedMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0xe11d48, emissiveIntensity: 0.9 })
 
-    const hasTrace = Boolean(highlightedNodeIds && highlightedNodeIds.size > 0)
-
     visibleDevices.forEach((item, idx) => {
       const dev = item.raw
       const [x, z] = project(item.displayCoords[0], item.displayCoords[1])
-      if (Math.abs(x) > WORLD_SIZE * 0.52 || Math.abs(z) > WORLD_SIZE * 0.52) return
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return
 
       const kind = String(dev.nodeType || "ONT").toUpperCase()
       const isMdb = kind === "SPLITTER" && String(dev.subKind || "").toUpperCase() === "MDB"
@@ -868,35 +957,35 @@ export default function Fiber3DScene({
 
       if (kind === "OLT") {
         const tower = new THREE.Mesh(oltTowerGeo, isHighlighted ? hlMat : oltMat)
-        tower.position.y = 1.2
+        tower.position.y = 6.5
         tower.castShadow = true
         tower.userData = pickData
         group.add(tower)
         pickables.push(tower)
 
         const collar = new THREE.Mesh(oltCollarGeo, isOnline ? onlineLedMat : offlineLedMat)
-        collar.position.y = 2.25
+        collar.position.y = 12.4
         group.add(collar)
 
         if (labelMode !== "off") {
           const sp = makeTextSprite(`OLT · ${dev.name}`, "#ffffff", "rgba(79,70,229,0.95)", false)
           if (sp) {
-            sp.position.set(x, 3.1, z)
-            sp.userData.baseY = 3.1
+            sp.position.set(x, 16.5, z)
+            sp.userData.baseY = 16.5
             scene.add(sp)
             labelSprites.push(sp)
           }
         }
       } else if (kind === "SPLITTER") {
         const pole = new THREE.Mesh(poleGeo, poleMat)
-        pole.position.y = 0.675
+        pole.position.y = 4.5
         pole.castShadow = true
         pole.userData = pickData
         group.add(pole)
         pickables.push(pole)
 
         const box = new THREE.Mesh(isMdb ? mdbBoxGeo : fdbBoxGeo, isHighlighted ? hlMat : isMdb ? mdbMat : fdbMat)
-        box.position.y = isMdb ? 1.48 : 1.38
+        box.position.y = isMdb ? 9.6 : 9.0
         box.castShadow = true
         box.userData = pickData
         group.add(box)
@@ -914,7 +1003,7 @@ export default function Fiber3DScene({
             true
           )
           if (sp) {
-            const by = isMdb ? 2.2 : 1.95
+            const by = isMdb ? 13.5 : 12.2
             sp.position.set(x, by, z)
             sp.userData.baseY = by
             scene.add(sp)
@@ -923,21 +1012,21 @@ export default function Fiber3DScene({
         }
       } else {
         const house = new THREE.Mesh(houseGeo, isHighlighted ? hlMat : houseMat)
-        house.position.y = 0.19
+        house.position.y = 1.25
         house.castShadow = true
         house.userData = pickData
         group.add(house)
         pickables.push(house)
 
         const roof = new THREE.Mesh(roofGeo, roofMat)
-        roof.position.y = 0.5
+        roof.position.y = 3.3
         roof.rotation.y = Math.PI / 4
         roof.userData = pickData
         group.add(roof)
         pickables.push(roof)
 
         const beacon = new THREE.Mesh(beaconGeo, isOnline ? onlineLedMat : offlineLedMat)
-        beacon.position.y = 0.72
+        beacon.position.y = 4.65
         beacon.userData = pickData
         group.add(beacon)
         pickables.push(beacon)
@@ -954,8 +1043,8 @@ export default function Fiber3DScene({
             true
           )
           if (sp) {
-            sp.position.set(x, 1.35, z)
-            sp.userData.baseY = 1.35
+            sp.position.set(x, 7.6, z)
+            sp.userData.baseY = 7.6
             scene.add(sp)
             labelSprites.push(sp)
           }
@@ -963,12 +1052,11 @@ export default function Fiber3DScene({
       }
 
       scene.add(group)
-      deviceGroups.push(group)
     })
 
     visibleCustomNodes.forEach((node) => {
       const [x, z] = project(Number(node.latitude), Number(node.longitude))
-      if (Math.abs(x) > WORLD_SIZE * 0.52 || Math.abs(z) > WORLD_SIZE * 0.52) return
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return
       const group = new THREE.Group()
       group.position.set(x, 0, z)
       const pickData = {
@@ -984,16 +1072,16 @@ export default function Fiber3DScene({
         worldPos: new THREE.Vector3(x, 0, z),
       }
       const pole = new THREE.Mesh(poleGeo, poleMat)
-      pole.position.y = 0.675
+      pole.position.y = 4.5
       pole.userData = pickData
       group.add(pole)
       pickables.push(pole)
 
       const cap = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.28),
+        new THREE.OctahedronGeometry(1.6),
         new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.45 })
       )
-      cap.position.y = 1.52
+      cap.position.y = 10.2
       cap.userData = pickData
       group.add(cap)
       pickables.push(cap)
@@ -1001,81 +1089,108 @@ export default function Fiber3DScene({
       if (labelMode === "all") {
         const sp = makeTextSprite(`${node.nodeType} · ${node.name}`, "#ffffff", "rgba(217,119,6,0.94)", true)
         if (sp) {
-          sp.position.set(x, 2.2, z)
-          sp.userData.baseY = 2.2
+          sp.position.set(x, 14, z)
+          sp.userData.baseY = 14
           scene.add(sp)
           labelSprites.push(sp)
         }
       }
       scene.add(group)
-      deviceGroups.push(group)
     })
 
-    // Group ALL fiber cables so their vertical elevation tracks uniform deviceGroups scale seamlessly!
+    // ─── NATURAL ROUND METRIC AERIAL FIBER CABLES + INSTANT CLICK-TO-TRACE HIGHLIGHTING ───
     const cablesGroup = new THREE.Group()
     scene.add(cablesGroup)
-    const cableHighlightGroup = new THREE.Group()
-    cablesGroup.add(cableHighlightGroup)
-    cableHighlightGroupRef.current = cableHighlightGroup
-    const cableMetaById = new Map<string, { pts3D: THREE.Vector3[]; colorHex: number; payload: any }>()
-    cableMetaByIdRef.current = cableMetaById
+    const chainHighlightGroup = new THREE.Group()
+    scene.add(chainHighlightGroup)
+    chainHighlightGroupRef.current = chainHighlightGroup
+
+    const cableRecords = new Map<string, CableRecord>()
+    cableRecordsRef.current = cableRecords
 
     const cableHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
     const pulseTrackers: Array<{ curve: THREE.CatmullRomCurve3; mesh: THREE.Mesh; speed: number; offset: number }> = []
-    const pulseGeo = new THREE.SphereGeometry(0.11, 8, 8)
+    const pulseGeo = new THREE.SphereGeometry(0.45, 8, 8)
     const pulseMatCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     const pulseMatPink = new THREE.MeshBasicMaterial({ color: 0xf472b6 })
 
-    const renderSelectedCableHighlight = (cableId: string | null) => {
-      while (cableHighlightGroup.children.length > 0) {
-        const ch = cableHighlightGroup.children[0]
-        cableHighlightGroup.remove(ch)
+    // Instant 0ms highlight updater — lights up upstream (magenta) + downstream (cyan) chains & fades background!
+    const applyConnectionHighlight = (primaryIds: Set<string>, secondaryIds: Set<string> = new Set()) => {
+      while (chainHighlightGroup.children.length > 0) {
+        chainHighlightGroup.remove(chainHighlightGroup.children[0])
       }
-      if (!cableId) return
-      const meta = cableMetaById.get(cableId)
-      if (!meta || meta.pts3D.length < 2) return
-      const curve = new THREE.CatmullRomCurve3(meta.pts3D)
-      const segs = Math.max(16, Math.min(96, meta.pts3D.length * 6))
-      const glowTube = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, segs, 0.13, 10, false),
-        new THREE.MeshStandardMaterial({
-          color: 0xff2e93,
-          emissive: 0xff2e93,
-          emissiveIntensity: 0.95,
-          roughness: 0.2,
-          metalness: 0.15,
-        })
-      )
-      cableHighlightGroup.add(glowTube)
+      const anyActive = primaryIds.size > 0 || secondaryIds.size > 0
 
-      // Start & End anchor beacons on the selected cable so user sees exact actual path endpoints
-      const pinGeo = new THREE.SphereGeometry(0.24, 14, 14)
-      const startPin = new THREE.Mesh(pinGeo, new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.9 }))
-      startPin.position.copy(meta.pts3D[0])
-      cableHighlightGroup.add(startPin)
+      cableRecords.forEach((rec, cid) => {
+        const mat = rec.tubeMesh.material as THREE.MeshStandardMaterial
+        const isPrimary = primaryIds.has(cid)
+        const isSecondary = !isPrimary && secondaryIds.has(cid)
+        if (!anyActive) {
+          mat.transparent = false
+          mat.opacity = 1.0
+          mat.emissiveIntensity = rec.baseEmissiveIntensity
+        } else if (isPrimary || isSecondary) {
+          mat.transparent = false
+          mat.opacity = 1.0
+          mat.emissiveIntensity = 0.75
+        } else {
+          mat.transparent = true
+          mat.opacity = 0.18
+          mat.emissiveIntensity = 0.04
+        }
+        mat.needsUpdate = true
+      })
 
-      const endPin = new THREE.Mesh(pinGeo, new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xdb2777, emissiveIntensity: 0.9 }))
-      endPin.position.copy(meta.pts3D[meta.pts3D.length - 1])
-      cableHighlightGroup.add(endPin)
+      const drawGlowTube = (cid: string, glowHex: number, pinHex: number, showMidBadge: boolean) => {
+        const rec = cableRecords.get(cid)
+        if (!rec || rec.pts3D.length < 2) return
+        const lifted = rec.pts3D.map((p) => new THREE.Vector3(p.x, p.y + 0.35, p.z))
+        const curve = new THREE.CatmullRomCurve3(lifted)
+        const segs = Math.max(16, Math.min(96, lifted.length * 5))
+        const glowMesh = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, segs, 0.22, 8, false),
+          new THREE.MeshStandardMaterial({
+            color: glowHex,
+            emissive: glowHex,
+            emissiveIntensity: 0.95,
+            roughness: 0.2,
+            metalness: 0.1,
+          })
+        )
+        chainHighlightGroup.add(glowMesh)
 
-      // Midpoint distance badge along the actual wire
-      const midPt = curve.getPointAt(0.5)
-      const distLabel = meta.payload?.details?.pathLength
-        ? `${meta.payload.name} (${meta.payload.details.pathLength})`
-        : meta.payload?.name || "Selected Fiber"
-      const sp = makeTextSprite(distLabel, "#ffffff", "rgba(219,39,119,0.96)", false)
-      if (sp) {
-        sp.position.set(midPt.x, midPt.y + 1.15, midPt.z)
-        cableHighlightGroup.add(sp)
+        const pinGeo = new THREE.SphereGeometry(1.15, 12, 12)
+        const startPin = new THREE.Mesh(pinGeo, new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.9 }))
+        startPin.position.copy(lifted[0])
+        chainHighlightGroup.add(startPin)
+
+        const endPin = new THREE.Mesh(pinGeo, new THREE.MeshStandardMaterial({ color: pinHex, emissive: pinHex, emissiveIntensity: 0.9 }))
+        endPin.position.copy(lifted[lifted.length - 1])
+        chainHighlightGroup.add(endPin)
+
+        if (showMidBadge) {
+          const midPt = curve.getPointAt(0.5)
+          const labelTxt = rec.payload?.details?.pathLength
+            ? `${rec.payload.name} (${rec.payload.details.pathLength})`
+            : rec.payload?.name || "Fiber Link"
+          const sp = makeTextSprite(labelTxt, "#ffffff", "rgba(219,39,119,0.96)", false)
+          if (sp) {
+            sp.position.set(midPt.x, midPt.y + 4.5, midPt.z)
+            chainHighlightGroup.add(sp)
+          }
+        }
       }
+
+      primaryIds.forEach((cid) => drawGlowTube(cid, 0xff2e93, 0xec4899, primaryIds.size <= 3))
+      secondaryIds.forEach((cid) => drawGlowTube(cid, 0x06b6d4, 0x0891b2, false))
     }
+    applyHighlightFnRef.current = applyConnectionHighlight
 
     const add3DCable = (
       cableId: string,
       pts3D: THREE.Vector3[],
       colorHex: number,
       radius: number,
-      dimmed: boolean,
       animate = false,
       pulseMat = pulseMatCyan,
       cablePayload?: any,
@@ -1083,26 +1198,34 @@ export default function Fiber3DScene({
     ) => {
       if (pts3D.length < 2) return
       const curve = new THREE.CatmullRomCurve3(pts3D)
-      const tubularSegs = Math.max(10, Math.min(64, pts3D.length * 4))
-      const tubeGeo = new THREE.TubeGeometry(curve, tubularSegs, radius, 7, false)
-      // Solid opaque crisp cables by default (ZERO washed-out translucent fading!); only dim slightly when another trace is active
+      const tubularSegs = Math.max(10, Math.min(56, pts3D.length * 4))
+      const tubeGeo = new THREE.TubeGeometry(curve, tubularSegs, radius, 8, false)
+      const baseEmissiveIntensity = 0.28
       const tubeMat = new THREE.MeshStandardMaterial({
         color: colorHex,
         emissive: colorHex,
-        emissiveIntensity: dimmed ? 0.08 : 0.34,
-        roughness: 0.32,
+        emissiveIntensity: baseEmissiveIntensity,
+        roughness: 0.34,
         metalness: 0.14,
-        transparent: dimmed,
-        opacity: dimmed ? 0.42 : 1.0,
+        transparent: false,
+        opacity: 1.0,
       })
       const tube = new THREE.Mesh(tubeGeo, tubeMat)
       cablesGroup.add(tube)
 
       if (cablePayload) {
-        cableMetaById.set(cableId, { pts3D, colorHex, payload: cablePayload })
-        // Dedicated generous invisible click-hit tube so thin wires are effortless to hover & click!
+        cableRecords.set(cableId, {
+          id: cableId,
+          pts3D,
+          colorHex,
+          tubeMesh: tube,
+          baseOpacity: 1.0,
+          baseEmissiveIntensity,
+          payload: cablePayload,
+        })
+        // Invisible hit tube (2.2m radius) so slender natural aerial cables are effortless to hover & click!
         const hitTube = new THREE.Mesh(
-          new THREE.TubeGeometry(curve, Math.max(8, Math.min(36, pts3D.length * 2)), Math.max(0.28, radius * 4.5), 6, false),
+          new THREE.TubeGeometry(curve, Math.max(8, Math.min(28, pts3D.length * 2)), Math.max(1.8, radius * 6), 6, false),
           cableHitMat
         )
         const midVec = curve.getPointAt(0.5)
@@ -1117,7 +1240,7 @@ export default function Fiber3DScene({
         pickables.push(hitTube)
       }
 
-      if (animate && pulseTrackers.length < 64) {
+      if (animate && pulseTrackers.length < 56) {
         const pMesh = new THREE.Mesh(pulseGeo, pulseMat)
         cablesGroup.add(pMesh)
         pulseTrackers.push({
@@ -1129,21 +1252,31 @@ export default function Fiber3DScene({
       }
     }
 
-    visibleConnections.slice(0, 500).forEach((conn) => {
+    const tierLaneCounters: Record<string, number> = {}
+    visibleConnections.slice(0, 500).forEach((conn, connIdx) => {
       const fromPt = conn.resolvedFrom || conn.from
       const toPt = conn.resolvedTo || conn.to
       if (!Array.isArray(fromPt) || !Array.isArray(toPt)) return
 
-      const isHL = Boolean(highlightedConnIds?.has(conn.id))
-      const y1 = conn.tier === "backbone" ? 2.1 : conn.tier === "distribution" ? 1.48 : 1.38
-      const y2 = conn.tier === "drop" ? 0.72 : 1.38
-      const fallbackHex = conn.tier === "backbone" ? "#6366f1" : conn.tier === "distribution" ? "#8b5cf6" : "#10b981"
-      const resolvedHexStr = isHL ? "#ec4899" : conn.coreColor ? resolveFiberColorHex(conn.coreColor, fallbackHex) : fallbackHex
-      const color = new THREE.Color(resolvedHexStr).getHex()
-      const radius = isHL ? 0.088 : conn.tier === "backbone" ? 0.068 : conn.tier === "distribution" ? 0.052 : 0.042
-      const dimmed = hasTrace && !isHL
+      const laneKey = `${conn.tier}-${conn.fromName || conn.oltId || "root"}`
+      const laneIdx = tierLaneCounters[laneKey] || 0
+      tierLaneCounters[laneKey] = laneIdx + 1
 
-      // Prefer exact road-snapped path -> else smart anti-overlap curvedPath -> else gentle sag span
+      // Distinct pole-rack vertical & lateral separation (in real meters) -> ZERO overlap / ZERO Z-fighting!
+      const rackLevel = (connIdx % 7) - 3
+      const strandYOffset = rackLevel * 0.42
+      const strandLatOffset = ((laneIdx % 5) - 2) * 0.85
+
+      const y1Base = conn.tier === "backbone" ? 11.4 : conn.tier === "distribution" ? 9.6 : 8.8
+      const y2Base = conn.tier === "drop" ? 4.5 : conn.tier === "distribution" ? 8.8 : 9.6
+      const y1 = y1Base + (conn.tier === "drop" ? 0 : strandYOffset * 0.5)
+      const y2 = y2Base + (conn.tier === "drop" ? 0 : strandYOffset * 0.5)
+
+      const fallbackHex = conn.tier === "backbone" ? "#6366f1" : conn.tier === "distribution" ? "#8b5cf6" : "#10b981"
+      const resolvedHexStr = conn.coreColor ? resolveFiberColorHex(conn.coreColor, fallbackHex) : fallbackHex
+      const color = new THREE.Color(resolvedHexStr).getHex()
+      const radius = conn.tier === "backbone" ? 0.14 : conn.tier === "distribution" ? 0.095 : 0.065
+
       const rawPath: [number, number][] =
         Array.isArray(conn.roadPath) && conn.roadPath.length >= 2
           ? conn.roadPath
@@ -1189,50 +1322,50 @@ export default function Fiber3DScene({
       if (rawPath.length > 2) {
         const step = Math.max(1, Math.floor(rawPath.length / 28))
         const sampled = rawPath.filter((_: any, i: number) => i === 0 || i === rawPath.length - 1 || i % step === 0)
+        const [sx0, sz0] = project(sampled[0][0], sampled[0][1])
+        const [ex0, ez0] = project(sampled[sampled.length - 1][0], sampled[sampled.length - 1][1])
+        const dirLen = Math.hypot(ex0 - sx0, ez0 - sz0) || 1
+        const perpX = -(ez0 - sz0) / dirLen
+        const perpZ = (ex0 - sx0) / dirLen
+
         const vecs = sampled.map((pt: [number, number], idx: number) => {
           const [rx, rz] = project(pt[0], pt[1])
           const t = idx / Math.max(1, sampled.length - 1)
-          const arch = Math.sin(t * Math.PI) * 0.14
-          const y = idx === 0 ? y1 : idx === sampled.length - 1 ? y2 : y1 * (1 - t) + y2 * t + arch
-          return new THREE.Vector3(rx, y, rz)
+          const env = Math.sin(t * Math.PI)
+          const naturalSag = -env * 0.9
+          const y = idx === 0 ? y1 : idx === sampled.length - 1 ? y2 : y1 * (1 - t) + y2 * t + strandYOffset * env + naturalSag
+          return new THREE.Vector3(rx + perpX * strandLatOffset * env, Math.max(3.2, y), rz + perpZ * strandLatOffset * env)
         })
-        add3DCable(
-          conn.id,
-          vecs,
-          color,
-          radius,
-          dimmed,
-          isHL || (!hasTrace && conn.tier === "backbone"),
-          isHL ? pulseMatPink : pulseMatCyan,
-          cablePayload,
-          midGeoPt
-        )
+        add3DCable(conn.id, vecs, color, radius, conn.tier === "backbone", pulseMatCyan, cablePayload, midGeoPt)
       } else {
         const [fx, fz] = project(fromPt[0], fromPt[1])
         const [tx, tz] = project(toPt[0], toPt[1])
-        if (Math.abs(fx) > WORLD_SIZE * 0.52 || Math.abs(tx) > WORLD_SIZE * 0.52) return
-        const midSag = Math.max(0.75, (y1 + y2) / 2 - 0.18)
-        const mid = new THREE.Vector3((fx + tx) / 2, midSag, (fz + tz) / 2)
+        if (!Number.isFinite(fx) || !Number.isFinite(tx)) return
+        const dirLen = Math.hypot(tx - fx, tz - fz) || 1
+        const perpX = -(tz - fz) / dirLen
+        const perpZ = (tx - fx) / dirLen
+        const midSag = Math.max(3.5, (y1 + y2) / 2 - 1.1 + strandYOffset)
+        const mid = new THREE.Vector3((fx + tx) / 2 + perpX * strandLatOffset, midSag, (fz + tz) / 2 + perpZ * strandLatOffset)
         add3DCable(
           conn.id,
           [new THREE.Vector3(fx, y1, fz), mid, new THREE.Vector3(tx, y2, tz)],
           color,
           radius,
-          dimmed,
-          isHL || (!hasTrace && conn.tier === "backbone"),
-          isHL ? pulseMatPink : pulseMatCyan,
+          conn.tier === "backbone",
+          pulseMatCyan,
           cablePayload,
           midGeoPt
         )
       }
     })
 
-    visibleRoutes.forEach((rt) => {
+    visibleRoutes.forEach((rt, rtIdx) => {
       const pathPts = Array.isArray(rt.pathJson) ? rt.pathJson : []
       if (pathPts.length < 2) return
+      const routeY = 10.5 + (rtIdx % 5) * 0.5
       const vecs = pathPts.map((pt: [number, number]) => {
         const [rx, rz] = project(pt[0], pt[1])
-        return new THREE.Vector3(rx, 1.7, rz)
+        return new THREE.Vector3(rx, routeY, rz)
       })
       let meters = Number(rt.lengthMeters || 0)
       if (!meters) {
@@ -1245,8 +1378,7 @@ export default function Fiber3DScene({
         routeId,
         vecs,
         hex,
-        0.085,
-        false,
+        0.16,
         true,
         pulseMatPink,
         {
@@ -1273,18 +1405,287 @@ export default function Fiber3DScene({
       )
     })
 
-    // Re-apply cable highlight if a cable was already selected across re-renders
-    if (selectedCableIdRef.current) {
-      renderSelectedCableHighlight(selectedCableIdRef.current)
+    // Render Imported KMZ / KML routes & markers in 3D when KMZ layer is ON
+    if (Array.isArray(kmzFeatures) && kmzFeatures.length > 0) {
+      kmzFeatures.slice(0, 400).forEach((feat, kIdx) => {
+        if (feat.type === "Line" && Array.isArray(feat.path) && feat.path.length >= 2) {
+          const step = Math.max(1, Math.floor(feat.path.length / 32))
+          const sampled = feat.path.filter((_: any, i: number) => i === 0 || i === feat.path.length - 1 || i % step === 0)
+          const vecs = sampled.map((pt: [number, number]) => {
+            const [rx, rz] = project(Number(pt[0]), Number(pt[1]))
+            return new THREE.Vector3(rx, 6.2 + (kIdx % 3) * 0.25, rz)
+          })
+          const kmzId = `kmz-line-${feat._key || kIdx}`
+          let meters = 0
+          for (let i = 1; i < feat.path.length; i += 1) meters += haversineMeters(feat.path[i - 1], feat.path[i])
+          const midPt = feat.path[Math.floor(feat.path.length / 2)]
+          add3DCable(
+            kmzId,
+            vecs,
+            0x14b8a6,
+            0.12,
+            false,
+            pulseMatCyan,
+            {
+              id: kmzId,
+              cableId: kmzId,
+              isCable: true,
+              source: "KMZ_IMPORT",
+              nodeType: "KMZ_ROUTE",
+              subKind: feat._fileName || "KMZ",
+              name: feat.name || `KMZ Path #${kIdx + 1}`,
+              status: "active",
+              coords: midPt,
+              details: {
+                file: feat._fileName || "Imported KMZ",
+                pathLength: formatDist(meters),
+                waypoints: `${feat.path.length} pts`,
+              },
+            },
+            midPt
+          )
+        } else if (feat.type === "Point" && Array.isArray(feat.coords)) {
+          const [px, pz] = project(Number(feat.coords[0]), Number(feat.coords[1]))
+          if (!Number.isFinite(px) || !Number.isFinite(pz)) return
+          const marker = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.45, 0.45, 4.5, 8),
+            new THREE.MeshStandardMaterial({ color: 0x14b8a6, emissive: 0x0f766e, emissiveIntensity: 0.35 })
+          )
+          marker.position.set(px, 2.25, pz)
+          marker.userData = {
+            payload: {
+              id: `kmz-pt-${feat._key || kIdx}`,
+              source: "KMZ_IMPORT",
+              nodeType: "KMZ_NODE",
+              subKind: feat._fileName || "KMZ",
+              name: feat.name || `KMZ Point #${kIdx + 1}`,
+              status: "active",
+              coords: feat.coords,
+              details: { file: feat._fileName || "Imported KMZ" },
+            },
+            coords: feat.coords,
+            worldPos: new THREE.Vector3(px, 0, pz),
+          }
+          scene.add(marker)
+          pickables.push(marker)
+        }
+      })
     }
 
+    // Apply initial external trace highlight (from 2D sidebar ONT selection)
+    if (highlightedConnIds && highlightedConnIds.size > 0) {
+      applyConnectionHighlight(highlightedConnIds)
+    }
+
+    // ─── 3D SVG-TEXTURED AI FIELD STAFF CHARACTERS (REAL PATROL & FAULT DISPATCH) ───
+    interface AiAgentTracker {
+      group: THREE.Group
+      leftArm: THREE.Mesh
+      rightArm: THREE.Mesh
+      leftLeg: THREE.Mesh
+      rightLeg: THREE.Mesh
+      scanRing: THREE.Mesh
+      waypoints3D: THREE.Vector3[]
+      wpIndex: number
+      wpProgress: number
+      isDispatched: boolean
+      speedMetersPerSec: number
+    }
+    const aiAgentTrackers: AiAgentTracker[] = []
+
+    if (showAiCrew && Array.isArray(aiFieldStaff) && aiFieldStaff.length > 0) {
+      const legGeo = new THREE.BoxGeometry(0.42, 1.35, 0.42)
+      const armGeo = new THREE.BoxGeometry(0.36, 1.25, 0.36)
+      const torsoGeo = new THREE.BoxGeometry(1.15, 1.45, 0.65)
+      const headGeo = new THREE.SphereGeometry(0.52, 14, 14)
+      const helmetGeo = new THREE.SphereGeometry(0.6, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)
+      const visorGeo = new THREE.BoxGeometry(0.76, 0.24, 0.25)
+      const tabletGeo = new THREE.BoxGeometry(0.65, 0.45, 0.08)
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 })
+      const helmetMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.25, roughness: 0.3 })
+      const visorMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85 })
+      const tabletMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.45 })
+
+      aiFieldStaff.forEach((agent, aIdx) => {
+        const isFault = agent.state === "DISPATCHED_FAULT"
+        const [ax, az] = project(Number(agent.latitude), Number(agent.longitude))
+        if (!Number.isFinite(ax) || !Number.isFinite(az)) return
+
+        const wpList: THREE.Vector3[] = Array.isArray(agent.patrolWaypoints)
+          ? agent.patrolWaypoints
+              .map((pt: [number, number]) => {
+                const [wx, wz] = project(Number(pt[0]), Number(pt[1]))
+                return Number.isFinite(wx) && Number.isFinite(wz) ? new THREE.Vector3(wx, 0, wz) : null
+              })
+              .filter(Boolean)
+          : []
+        if (wpList.length === 0) wpList.push(new THREE.Vector3(ax, 0, az))
+
+        const agentGroup = new THREE.Group()
+        agentGroup.position.set(ax, 0, az)
+        // Slight scale-up so 3D technicians are cleanly visible at street & district altitudes
+        agentGroup.scale.set(2.1, 2.1, 2.1)
+
+        const agentPayload = {
+          id: `ai-staff-${agent.agentId}`,
+          isAiFieldStaff: true,
+          source: "AI_FIELD_STAFF",
+          nodeType: "AI_ENGINEER",
+          subKind: isFault ? "INSPECTING FAULT" : "MONITORING",
+          name: agent.name,
+          status: agent.state,
+          coords: [Number(agent.latitude), Number(agent.longitude)] as [number, number],
+          agentData: agent,
+          details: {
+            role: agent.role,
+            department: agent.department,
+            sector: agent.sectorName,
+            task: agent.currentTaskLabel,
+            monitoredSplitters: agent.monitoredCounts?.splitters ?? 0,
+            monitoredOnts: agent.monitoredCounts?.onts ?? 0,
+            sectorIssues: agent.monitoredCounts?.issuesCount ?? 0,
+          },
+        }
+        const pickData = { payload: agentPayload, coords: agentPayload.coords, worldPos: new THREE.Vector3(ax, 0, az) }
+
+        const vestColor = agent.vestColor || "#0891b2"
+        const accentColor = agent.accentColor || "#22d3ee"
+        const vestMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(vestColor),
+          emissive: new THREE.Color(vestColor),
+          emissiveIntensity: 0.25,
+          roughness: 0.45,
+        })
+
+        // Legs
+        const leftLeg = new THREE.Mesh(legGeo, pantsMat)
+        leftLeg.position.set(-0.28, 0.68, 0)
+        leftLeg.castShadow = true
+        leftLeg.userData = pickData
+        agentGroup.add(leftLeg)
+        pickables.push(leftLeg)
+
+        const rightLeg = new THREE.Mesh(legGeo, pantsMat)
+        rightLeg.position.set(0.28, 0.68, 0)
+        rightLeg.castShadow = true
+        rightLeg.userData = pickData
+        agentGroup.add(rightLeg)
+        pickables.push(rightLeg)
+
+        // Safety Vest Torso
+        const torso = new THREE.Mesh(torsoGeo, vestMat)
+        torso.position.set(0, 2.08, 0)
+        torso.castShadow = true
+        torso.userData = pickData
+        agentGroup.add(torso)
+        pickables.push(torso)
+
+        // Arms + OTDR Tablet in right hand
+        const leftArm = new THREE.Mesh(armGeo, vestMat)
+        leftArm.position.set(-0.8, 2.05, 0)
+        leftArm.userData = pickData
+        agentGroup.add(leftArm)
+        pickables.push(leftArm)
+
+        const rightArm = new THREE.Mesh(armGeo, vestMat)
+        rightArm.position.set(0.8, 2.05, 0)
+        rightArm.userData = pickData
+        agentGroup.add(rightArm)
+
+        const tablet = new THREE.Mesh(tabletGeo, tabletMat)
+        tablet.position.set(0, -0.58, 0.24)
+        tablet.rotation.x = -0.5
+        rightArm.add(tablet)
+
+        // Head + Hard Hat + Glowing AI Visor
+        const head = new THREE.Mesh(headGeo, skinMat)
+        head.position.set(0, 3.22, 0)
+        head.userData = pickData
+        agentGroup.add(head)
+        pickables.push(head)
+
+        const helmet = new THREE.Mesh(helmetGeo, helmetMat)
+        helmet.position.set(0, 3.36, 0)
+        helmet.userData = pickData
+        agentGroup.add(helmet)
+        pickables.push(helmet)
+
+        const visor = new THREE.Mesh(visorGeo, visorMat)
+        visor.position.set(0, 3.24, 0.45)
+        agentGroup.add(visor)
+
+        // Crisp SVG Portrait Badge floating beside/above technician
+        const svgTex = makeSvgAiAgentBadgeTexture(vestColor, accentColor, isFault)
+        const svgBadge = new THREE.Sprite(new THREE.SpriteMaterial({ map: svgTex, transparent: true, depthTest: false }))
+        svgBadge.position.set(0, 4.95, 0)
+        svgBadge.scale.set(1.75, 1.75, 1)
+        svgBadge.userData = pickData
+        agentGroup.add(svgBadge)
+        pickables.push(svgBadge)
+
+        // Ground Radar / Inspection Halo Ring
+        const scanRing = new THREE.Mesh(
+          new THREE.RingGeometry(1.1, 1.45, 32),
+          new THREE.MeshBasicMaterial({
+            color: isFault ? 0xf43f5e : 0x10b981,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.78,
+          })
+        )
+        scanRing.rotation.x = -Math.PI / 2
+        scanRing.position.y = 0.08
+        agentGroup.add(scanRing)
+
+        // Floating Status Pill Label
+        if (labelMode !== "off") {
+          const shortName = agent.name.replace(/\s*AI\s*Agent/i, "").replace(/\s*Specialist/i, "").trim()
+          const pillText = isFault ? `${shortName} · FAULT` : `${shortName} · LIVE`
+          const pill = makeTextSprite(
+            pillText,
+            "#ffffff",
+            isFault ? "rgba(225,29,72,0.94)" : "rgba(5,150,105,0.94)",
+            true
+          )
+          if (pill) {
+            pill.position.set(ax, 13.8, az)
+            scene.add(pill)
+            labelSprites.push(pill)
+            // Keep pill attached in world coords via agentGroup.userData.pillSprite
+            agentGroup.userData.pillSprite = pill
+          }
+        }
+
+        scene.add(agentGroup)
+        aiAgentTrackers.push({
+          group: agentGroup,
+          leftArm,
+          rightArm,
+          leftLeg,
+          rightLeg,
+          scanRing,
+          waypoints3D: wpList,
+          wpIndex: aIdx % wpList.length,
+          wpProgress: 0,
+          isDispatched: isFault,
+          speedMetersPerSec: 8 + (aIdx % 3) * 2.5,
+        })
+      })
+    }
+
+    // ─── INTERACTION: SILK-SMOOTH ZERO-VIBRATION PAN + CLICK-TO-TRACE ONT/SPLITTER/OLT/CABLE ───
     const raycaster = new THREE.Raycaster()
     const mouse = new THREE.Vector2()
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
     let pointerDownPos = { x: 0, y: 0 }
     let groundPanActive = false
-    let groundPanLastPt = new THREE.Vector3()
+    let panLastClient = { x: 0, y: 0 }
     let groundPanPrevEnable = true
+    const panPending = new THREE.Vector3()
+    const panForward = new THREE.Vector3()
+    const panRight = new THREE.Vector3()
+    const upVec = new THREE.Vector3(0, 1, 0)
 
     const castRay = (e: MouseEvent) => {
       const rect = renderer.domElement.getBoundingClientRect()
@@ -1297,73 +1698,64 @@ export default function Fiber3DScene({
       castRay(e)
       const hit = raycaster.ray.intersectPlane(groundPlane, out)
       if (!hit) return false
-      // Reject extreme horizon intersections far behind/beyond camera
       const dist = camera.position.distanceTo(out)
       const camDist = camera.position.distanceTo(controls.target)
-      return Number.isFinite(dist) && dist < Math.max(2400, camDist * 14)
+      return Number.isFinite(dist) && dist < Math.max(80000, camDist * 14)
     }
 
     const pickGroundOrDeviceCoords = (e: MouseEvent): [number, number] | null => {
       castRay(e)
       const devHits = raycaster.intersectObjects(pickables, false)
-      if (devHits.length > 0 && devHits[0].object?.userData?.coords) {
-        return devHits[0].object.userData.coords
+      const best = devHits.find((h) => !h.object?.userData?.isCable) || devHits[0]
+      if (best && best.object?.userData?.coords) {
+        return best.object.userData.coords
       }
       const planeHit = new THREE.Vector3()
       if (intersectGroundPlane(e, planeHit)) {
         return unproject(planeHit.x, planeHit.z)
-      }
-      const groundHits = raycaster.intersectObject(groundMesh, false)
-      if (groundHits.length > 0) {
-        const p = groundHits[0].point
-        return unproject(p.x, p.z)
       }
       return null
     }
 
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY }
-      // True 1:1 ground-plane drag panning in Move mode (left-drag) or Right-drag in Rotate mode or Shift+Left-drag
       const wantsGroundPan =
         (navModeRef.current === "pan" && e.button === 0 && !e.altKey) ||
         (navModeRef.current === "orbit" && (e.button === 2 || (e.button === 0 && (e.shiftKey || e.ctrlKey))))
       if (wantsGroundPan) {
-        const hit = new THREE.Vector3()
-        if (intersectGroundPlane(e, hit)) {
-          flyAnimRef.current.active = false
-          groundPanActive = true
-          groundPanLastPt.copy(hit)
-          groundPanPrevEnable = controls.enabled
-          controls.enabled = false
-          renderer.domElement.setPointerCapture?.(e.pointerId)
-          renderer.domElement.style.cursor = "grabbing"
-          e.stopImmediatePropagation()
-        }
+        flyAnimRef.current.active = false
+        panPending.set(0, 0, 0)
+        groundPanActive = true
+        panLastClient = { x: e.clientX, y: e.clientY }
+        groundPanPrevEnable = controls.enabled
+        controls.enabled = false
+        controls.enableDamping = false
+        renderer.domElement.setPointerCapture?.(e.pointerId)
+        renderer.domElement.style.cursor = "grabbing"
+        e.stopImmediatePropagation()
       }
     }
+
     const onPointerMove = (e: PointerEvent) => {
       if (groundPanActive) {
-        const curPt = new THREE.Vector3()
-        if (intersectGroundPlane(e, curPt)) {
-          const dx = groundPanLastPt.x - curPt.x
-          const dz = groundPanLastPt.z - curPt.z
-          const maxStep = Math.max(40, camera.position.distanceTo(controls.target) * 0.45)
-          const clampedDx = THREE.MathUtils.clamp(dx, -maxStep, maxStep)
-          const clampedDz = THREE.MathUtils.clamp(dz, -maxStep, maxStep)
-          if (Number.isFinite(clampedDx) && Number.isFinite(clampedDz)) {
-            camera.position.x += clampedDx
-            camera.position.z += clampedDz
-            controls.target.x += clampedDx
-            controls.target.z += clampedDz
-            lastCameraRef.current = {
-              pos: [camera.position.x, camera.position.y, camera.position.z],
-              target: [controls.target.x, controls.target.y, controls.target.z],
-            }
-            scheduleDetailUpdate()
-          }
-          // Re-intersect after camera moved so anchor stays locked under cursor
-          intersectGroundPlane(e, groundPanLastPt)
-        }
+        const dxPx = e.clientX - panLastClient.x
+        const dyPx = e.clientY - panLastClient.y
+        panLastClient = { x: e.clientX, y: e.clientY }
+        if (dxPx === 0 && dyPx === 0) return
+
+        camera.getWorldDirection(panForward)
+        panForward.y = 0
+        if (panForward.lengthSq() < 1e-6) panForward.set(0, 0, -1)
+        panForward.normalize()
+        panRight.crossVectors(panForward, upVec).normalize()
+
+        const camDist = Math.max(8, camera.position.distanceTo(controls.target))
+        const viewH = Math.max(1, renderer.domElement.clientHeight)
+        const unitsPerPx = (2 * camDist * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / viewH
+
+        panPending.addScaledVector(panRight, -dxPx * unitsPerPx)
+        panPending.addScaledVector(panForward, dyPx * unitsPerPx)
+        scheduleTileUpdate()
         return
       }
       if (e.buttons !== 0) return
@@ -1384,10 +1776,12 @@ export default function Fiber3DScene({
         setHoveredName(null)
       }
     }
+
     const onPointerUp = (e: PointerEvent) => {
       if (groundPanActive) {
         groundPanActive = false
         controls.enabled = groundPanPrevEnable
+        controls.enableDamping = true
         renderer.domElement.releasePointerCapture?.(e.pointerId)
         renderer.domElement.style.cursor = ""
       }
@@ -1410,34 +1804,51 @@ export default function Fiber3DScene({
 
       castRay(e)
       const hits = raycaster.intersectObjects(pickables, false)
-      // Prefer node hit over cable hit when overlapping right at a pole, otherwise pick the cable!
       const chosenHit = hits.find((h) => !h.object?.userData?.isCable) || hits[0]
       if (chosenHit && chosenHit.object?.userData?.payload) {
         const ud = chosenHit.object.userData
         const nextItem = { ...ud.payload, coords: ud.coords }
         setSelectedItem(nextItem)
+
         if (ud.isCable && ud.cableId) {
           setSelectedCableId(ud.cableId)
           setSelectedHierarchy(null)
-          renderSelectedCableHighlight(ud.cableId)
+          setActiveTraceSummary(null)
+          applyConnectionHighlight(new Set([ud.cableId]))
           if (selectionRingRef.current) selectionRingRef.current.visible = false
           if (selectionBeamRef.current) selectionBeamRef.current.visible = false
         } else {
           setSelectedCableId(null)
-          renderSelectedCableHighlight(null)
           setSelectedHierarchy(computeLocalHierarchy(nextItem))
+          // IMMEDIATELY highlight this clicked Splitter / ONT / OLT's complete upstream + downstream connection paths!
+          const chain = computeDeviceConnectionChain(nextItem)
+          applyConnectionHighlight(chain.upstream, chain.downstream)
+          setActiveTraceSummary(
+            chain.upstream.size + chain.downstream.size > 0
+              ? { upstreamCount: chain.upstream.size, downstreamCount: chain.downstream.size }
+              : null
+          )
           activeFocusCoordsRef.current = ud.coords
           if (ud.worldPos) {
             if (selectionRingRef.current) {
-              selectionRingRef.current.position.set(ud.worldPos.x, 0.12, ud.worldPos.z)
+              selectionRingRef.current.position.set(ud.worldPos.x, 0.35, ud.worldPos.z)
               selectionRingRef.current.visible = true
             }
             if (selectionBeamRef.current) {
-              selectionBeamRef.current.position.set(ud.worldPos.x, 3.2, ud.worldPos.z)
+              selectionBeamRef.current.position.set(ud.worldPos.x, 16, ud.worldPos.z)
               selectionBeamRef.current.visible = true
             }
           }
         }
+      } else {
+        // Clicking empty ground clears active selection/highlight cleanly
+        setSelectedItem(null)
+        setSelectedHierarchy(null)
+        setSelectedCableId(null)
+        setActiveTraceSummary(null)
+        applyConnectionHighlight(new Set())
+        if (selectionRingRef.current) selectionRingRef.current.visible = false
+        if (selectionBeamRef.current) selectionBeamRef.current.visible = false
       }
     }
 
@@ -1455,13 +1866,13 @@ export default function Fiber3DScene({
       const hit = new THREE.Vector3()
       if (!intersectGroundPlane(e, hit)) return
       const curOffset = new THREE.Vector3().subVectors(camera.position, controls.target)
-      const nextDist = Math.max(4.5, curOffset.length() * 0.5)
+      const nextDist = Math.max(24, curOffset.length() * 0.48)
       curOffset.setLength(nextDist)
-      const nextTarget = new THREE.Vector3(hit.x, 0.6, hit.z)
+      const nextTarget = new THREE.Vector3(hit.x, 3, hit.z)
       const nextPos = nextTarget.clone().add(curOffset)
-      nextPos.y = Math.max(2.2, nextPos.y)
+      nextPos.y = Math.max(12, nextPos.y)
       flyAnimRef.current = { endPos: nextPos, endTarget: nextTarget, active: true }
-      scheduleDetailUpdate()
+      scheduleTileUpdate()
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1511,12 +1922,30 @@ export default function Fiber3DScene({
         camera.position.lerp(flyAnimRef.current.endPos, alpha)
         controls.target.lerp(flyAnimRef.current.endTarget, alpha)
         if (
-          camera.position.distanceTo(flyAnimRef.current.endPos) < 0.35 &&
-          controls.target.distanceTo(flyAnimRef.current.endTarget) < 0.35
+          camera.position.distanceTo(flyAnimRef.current.endPos) < 0.8 &&
+          controls.target.distanceTo(flyAnimRef.current.endTarget) < 0.8
         ) {
           camera.position.copy(flyAnimRef.current.endPos)
           controls.target.copy(flyAnimRef.current.endTarget)
           flyAnimRef.current.active = false
+          scheduleTileUpdate()
+        }
+      }
+
+      if (panPending.lengthSq() > 1e-4) {
+        const panAlpha = Math.min(1, delta * 20)
+        const stepX = panPending.x * panAlpha
+        const stepZ = panPending.z * panAlpha
+        camera.position.x += stepX
+        camera.position.z += stepZ
+        controls.target.x += stepX
+        controls.target.z += stepZ
+        panPending.x -= stepX
+        panPending.z -= stepZ
+        if (panPending.lengthSq() < 1e-3) panPending.set(0, 0, 0)
+        lastCameraRef.current = {
+          pos: [camera.position.x, camera.position.y, camera.position.z],
+          target: [controls.target.x, controls.target.y, controls.target.z],
         }
       }
 
@@ -1526,10 +1955,10 @@ export default function Fiber3DScene({
         camera.getWorldDirection(forward)
         forward.y = 0
         forward.normalize()
-        right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize()
+        right.crossVectors(forward, upVec).normalize()
 
         const camDist = camera.position.distanceTo(controls.target)
-        const panStep = Math.max(45, camDist * 0.85) * delta
+        const panStep = Math.max(30, camDist * 0.85) * delta
         moveVec.set(0, 0, 0)
         if (keys.has("w") || keys.has("arrowup")) moveVec.addScaledVector(forward, panStep)
         if (keys.has("s") || keys.has("arrowdown")) moveVec.addScaledVector(forward, -panStep)
@@ -1539,7 +1968,7 @@ export default function Fiber3DScene({
         if (moveVec.lengthSq() > 0) {
           camera.position.add(moveVec)
           controls.target.add(moveVec)
-          scheduleDetailUpdate()
+          scheduleTileUpdate()
         }
       }
 
@@ -1548,44 +1977,77 @@ export default function Fiber3DScene({
         p.curve.getPointAt(t, p.mesh.position)
       }
 
-      // Uniform Ratio-Based Zoom LOD Scaling (X=Y=Z) + matched cable Y-elevation — ZERO distortion, ZERO crowding!
-      const camDist = camera.position.distanceTo(controls.target)
-      const assetScale = THREE.MathUtils.clamp(camDist / 75, 0.22, 1.65)
-      for (const grp of deviceGroups) {
-        grp.scale.set(assetScale, assetScale, assetScale)
+      // Animate 3D SVG AI Field Staff characters — ALL agents continuously patrol & inspect across their sector!
+      for (let i = 0; i < aiAgentTrackers.length; i += 1) {
+        const ag = aiAgentTrackers[i]
+        if (ag.waypoints3D.length >= 2) {
+          const fromWp = ag.waypoints3D[ag.wpIndex % ag.waypoints3D.length]
+          const toWp = ag.waypoints3D[(ag.wpIndex + 1) % ag.waypoints3D.length]
+          const segLen = Math.max(8, fromWp.distanceTo(toWp))
+          // Fault-dispatched agents inspect at waypoint 0 briefly, then patrol to verify adjacent splitters/ONTs
+          const speed = ag.isDispatched ? ag.speedMetersPerSec * 0.72 : ag.speedMetersPerSec
+          ag.wpProgress += (speed * delta) / segLen
+          if (ag.wpProgress >= 1) {
+            ag.wpProgress = 0
+            ag.wpIndex = (ag.wpIndex + 1) % ag.waypoints3D.length
+          }
+          const nx = THREE.MathUtils.lerp(fromWp.x, toWp.x, ag.wpProgress)
+          const nz = THREE.MathUtils.lerp(fromWp.z, toWp.z, ag.wpProgress)
+          ag.group.position.set(nx, 0, nz)
+          const angle = Math.atan2(toWp.x - fromWp.x, toWp.z - fromWp.z)
+          ag.group.rotation.y = angle
+          if (ag.group.userData.pillSprite) {
+            ag.group.userData.pillSprite.position.set(nx, 13.8, nz)
+          }
+          const gait = Math.sin(elapsed * 6.5 + i) * 0.45
+          ag.leftLeg.rotation.x = gait
+          ag.rightLeg.rotation.x = -gait
+          ag.leftArm.rotation.x = -gait * 0.75
+          ag.rightArm.rotation.x = ag.isDispatched ? -0.55 + Math.sin(elapsed * 4 + i) * 0.2 : gait * 0.45 - 0.35
+        } else {
+          const inspectSwing = Math.sin(elapsed * 3.5 + i) * 0.18
+          ag.rightArm.rotation.x = -0.65 + inspectSwing
+          ag.leftArm.rotation.x = -0.2
+          ag.group.rotation.y = Math.sin(elapsed * 0.9 + i) * 0.55
+        }
+        const ringPulse = 1 + ((elapsed * 1.1 + i * 0.25) % 1) * 1.25
+        ag.scanRing.scale.set(ringPulse, ringPulse, 1)
+        const rMat = ag.scanRing.material as THREE.MeshBasicMaterial
+        rMat.opacity = Math.max(0.12, 0.85 - ((elapsed * 1.1 + i * 0.25) % 1) * 0.72)
       }
-      cablesGroup.scale.y = assetScale
-      const lblFactor = THREE.MathUtils.clamp(camDist / 60, 0.16, 1.5)
+
+      const camDist = camera.position.distanceTo(controls.target)
+      const lblFactor = THREE.MathUtils.clamp(camDist / 240, 0.25, 2.6)
       for (const sp of labelSprites) {
-        const base = (sp.userData.baseScale as [number, number]) || [4.4, 0.78]
+        const base = (sp.userData.baseScale as [number, number]) || [18, 3.2]
         sp.scale.set(base[0] * lblFactor, base[1] * lblFactor, 1)
-        if (typeof sp.userData.baseY === "number") {
-          sp.position.y = sp.userData.baseY * assetScale + 0.35 * lblFactor
+      }
+      for (const ch of chainHighlightGroup.children) {
+        if (ch instanceof THREE.Sprite) {
+          const base = (ch.userData.baseScale as [number, number]) || [24, 4.2]
+          ch.scale.set(base[0] * lblFactor, base[1] * lblFactor, 1)
         }
       }
       if (selectionRingRef.current && selectionRingRef.current.visible) {
-        const pulse = (1 + Math.sin(elapsed * 4) * 0.14) * assetScale
+        const pulse = 1 + Math.sin(elapsed * 4) * 0.14
         selectionRingRef.current.scale.set(pulse, pulse, 1)
       }
-      if (selectionBeamRef.current && selectionBeamRef.current.visible) {
-        selectionBeamRef.current.scale.set(assetScale, assetScale, assetScale)
-        selectionBeamRef.current.position.y = 3.2 * assetScale
-      }
 
-      controls.update()
+      if (!groundPanActive) {
+        controls.update()
+      }
       renderer.render(scene, camera)
     }
     animate()
 
-    // Trigger street-level crisp LOD tiles on initial view & whenever camera stops moving/zooming
-    controls.addEventListener("change", scheduleDetailUpdate)
-    scheduleDetailUpdate()
+    controls.addEventListener("change", scheduleTileUpdate)
+    scheduleTileUpdate()
 
     return () => {
       cancelled = true
-      if (detailTimer !== null) window.clearTimeout(detailTimer)
+      if (tileUpdateTimer !== null) window.clearTimeout(tileUpdateTimer)
       cancelAnimationFrame(animId)
-      controls.removeEventListener("change", scheduleDetailUpdate)
+      controls.removeEventListener("change", scheduleTileUpdate)
       controls.removeEventListener("start", onControlStart)
       controls.removeEventListener("change", onControlChange)
       window.removeEventListener("resize", onResize)
@@ -1600,25 +2062,25 @@ export default function Fiber3DScene({
       controls.dispose()
       renderer.dispose()
     }
-  }, [visibleDevices, visibleCustomNodes, visibleConnections, visibleRoutes, bounds, groundStyle, labelMode, isDark, highlightedNodeIds, highlightedConnIds])
+  }, [visibleDevices, visibleCustomNodes, visibleConnections, visibleRoutes, kmzFeatures, aiFieldStaff, showAiCrew, origin, groundStyle, labelMode, isDark, highlightedNodeIds, highlightedConnIds])
 
   const setCameraPreset = (preset: "iso" | "top" | "low") => {
     const cam = cameraRef.current
     const ctrl = controlsRef.current
     if (!cam || !ctrl) return
     flyAnimRef.current.active = false
+    const tx = ctrl.target.x
+    const tz = ctrl.target.z
     if (preset === "iso") {
-      cam.position.set(0, 145, 185)
-      ctrl.target.set(0, 0.8, 0)
+      cam.position.set(0, 380, 520)
+      ctrl.target.set(0, 3, 0)
     } else if (preset === "top") {
-      cam.position.set(0, 380, 10)
-      ctrl.target.set(0, 0, 0)
+      cam.position.set(tx, 950, tz + 25)
+      ctrl.target.set(tx, 0, tz)
     } else {
-      // True street-level inspection angle centered on current target
-      const tx = ctrl.target.x
-      const tz = ctrl.target.z
-      cam.position.set(tx + 14, 7.5, tz + 18)
-      ctrl.target.set(tx, 0.7, tz)
+      // Crisp 45m street-level perspective right over current focus
+      cam.position.set(tx + 55, 34, tz + 72)
+      ctrl.target.set(tx, 4, tz)
     }
     ctrl.update()
   }
@@ -1627,17 +2089,17 @@ export default function Fiber3DScene({
     const cam = cameraRef.current
     const ctrl = controlsRef.current
     if (!cam || !ctrl || !selectedCableId) return
-    const meta = cableMetaByIdRef.current.get(selectedCableId)
-    if (!meta || meta.pts3D.length < 2) return
+    const rec = cableRecordsRef.current.get(selectedCableId)
+    if (!rec || rec.pts3D.length < 2) return
     const box = new THREE.Box3()
-    for (const p of meta.pts3D) box.expandByPoint(p)
+    for (const p of rec.pts3D) box.expandByPoint(p)
     const center = new THREE.Vector3()
     const size = new THREE.Vector3()
     box.getCenter(center)
     box.getSize(size)
-    const span = Math.max(8, Math.max(size.x, size.z) * 1.45)
-    const endTarget = new THREE.Vector3(center.x, 0.8, center.z)
-    const endPos = new THREE.Vector3(center.x + span * 0.45, Math.max(6, span * 0.65), center.z + span * 0.75)
+    const span = Math.max(45, Math.max(size.x, size.z) * 1.4)
+    const endTarget = new THREE.Vector3(center.x, 4, center.z)
+    const endPos = new THREE.Vector3(center.x + span * 0.45, Math.max(35, span * 0.65), center.z + span * 0.75)
     flyAnimRef.current = { endPos, endTarget, active: true }
   }
 
@@ -1652,7 +2114,7 @@ export default function Fiber3DScene({
     forward.normalize()
     const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize()
     const camDist = cam.position.distanceTo(ctrl.target)
-    const step = Math.max(25, camDist * 0.28)
+    const step = Math.max(25, camDist * 0.3)
     const offset = new THREE.Vector3().addScaledVector(right, dxDir * step).addScaledVector(forward, dzDir * step)
     cam.position.add(offset)
     ctrl.target.add(offset)
@@ -1665,10 +2127,21 @@ export default function Fiber3DScene({
     if (!cam || !ctrl) return
     flyAnimRef.current.active = false
     const dir = new THREE.Vector3().subVectors(cam.position, ctrl.target)
-    const newLen = Math.max(0.9, Math.min(1600, dir.length() * factor))
+    const newLen = Math.max(8, Math.min(120000, dir.length() * factor))
     dir.setLength(newLen)
     cam.position.copy(ctrl.target).add(dir)
     ctrl.update()
+  }
+
+  const clearSelection = () => {
+    setSelectedItem(null)
+    setSelectedHierarchy(null)
+    setSelectedCableId(null)
+    setActiveTraceSummary(null)
+    activeFocusCoordsRef.current = null
+    applyHighlightFnRef.current?.(new Set())
+    if (selectionRingRef.current) selectionRingRef.current.visible = false
+    if (selectionBeamRef.current) selectionBeamRef.current.visible = false
   }
 
   const hudLeftClass = sidebarOpen ? "left-[368px]" : "left-4"
@@ -1736,15 +2209,25 @@ export default function Fiber3DScene({
         <Button size="sm" variant="outline" className="h-7 text-[11px] px-2 gap-1" onClick={onExit3D}>
           <RotateCcw className="h-3 w-3" /> 2D
         </Button>
+        <Button
+          size="sm"
+          variant={showAiCrew ? "default" : "outline"}
+          className={`h-7 text-[11px] px-2 gap-1 ${showAiCrew ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
+          onClick={() => setShowAiCrew((v) => !v)}
+          title="Toggle live 3D AI Field Staff characters"
+        >
+          <UserCheck className="h-3 w-3" />
+          AI Crew ({aiFieldStaff.length})
+        </Button>
         <Badge variant="outline" className="font-mono text-[10px] px-2 h-6 bg-muted/40">
           Alt {zoomHud.altMeters >= 1000 ? `${(zoomHud.altMeters / 1000).toFixed(1)}km` : `${zoomHud.altMeters}m`} · Z{zoomHud.lodZoom}
         </Badge>
-        {tileLoading && <span className="text-[10px] text-muted-foreground ml-1">Loading tiles…</span>}
+        {tileLoading && <span className="text-[10px] text-muted-foreground ml-1">HD tiles…</span>}
       </div>
 
       {hoveredName && (
         <div className={`pointer-events-none absolute top-[116px] ${hudLeftClass} z-20 rounded-lg border px-2.5 py-1 text-[11px] font-semibold shadow-md transition-all ${solidSurface}`}>
-          {navMode === "measure" ? "Snap point to: " : "Click to inspect: "}
+          {navMode === "measure" ? "Snap point to: " : "Click to trace & inspect: "}
           <span className="text-indigo-500">{hoveredName}</span>
         </div>
       )}
@@ -1881,8 +2364,8 @@ export default function Fiber3DScene({
           {navMode === "measure"
             ? "Click points/devices to measure · Right-click to Complete · WASD/Arrows to Pan"
             : navMode === "pan"
-              ? "Left-drag: Move Map (1:1) · Double-click: Fly Here · Right-drag: Rotate · WASD/Arrows: Pan"
-              : "Left-drag: Rotate 3D · Right-drag / Shift+Drag: Move Map · Double-click: Fly Here · WASD/Arrows: Pan"}
+              ? "Left-drag: Move Map · Click any ONT/Splitter/Wire: Highlight Path · Double-click: Zoom In · Right-drag: Rotate"
+              : "Left-drag: Rotate 3D · Right-drag / Shift+Drag: Move Map · Click any ONT/Splitter/Wire: Highlight Path"}
         </div>
         <div className="flex flex-wrap gap-3 pt-0.5">
           <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-indigo-600" /> OLT</span>
@@ -1890,8 +2373,88 @@ export default function Fiber3DScene({
           <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-cyan-600" /> FDB</span>
           <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> ONT Online</span>
           <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> ONT Offline</span>
+          <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-pink-500" /> Upstream Trace</span>
+          <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-cyan-400" /> Downstream Links</span>
         </div>
       </div>
+
+      {showAiCrew && aiFieldStaff.length > 0 && (
+        <div className={`absolute bottom-[106px] ${hudLeftClass} z-20 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-390px)] transition-all duration-300`}>
+          {aiFieldStaff.map((agent) => {
+            const isFault = agent.state === "DISPATCHED_FAULT"
+            const isSelected = selectedItem?.id === `ai-staff-${agent.agentId}`
+            return (
+              <button
+                key={agent.agentId}
+                type="button"
+                onClick={() => {
+                  const coords: [number, number] = [Number(agent.latitude), Number(agent.longitude)]
+                  setSelectedItem({
+                    id: `ai-staff-${agent.agentId}`,
+                    isAiFieldStaff: true,
+                    source: "AI_FIELD_STAFF",
+                    nodeType: "AI_ENGINEER",
+                    subKind: isFault ? "INSPECTING FAULT" : "MONITORING",
+                    name: agent.name,
+                    status: agent.state,
+                    coords,
+                    agentData: agent,
+                    details: {
+                      role: agent.role,
+                      department: agent.department,
+                      sector: agent.sectorName,
+                      task: agent.currentTaskLabel,
+                      monitoredSplitters: agent.monitoredCounts?.splitters ?? 0,
+                      monitoredOnts: agent.monitoredCounts?.onts ?? 0,
+                      sectorIssues: agent.monitoredCounts?.issuesCount ?? 0,
+                    },
+                  })
+                  setSelectedCableId(null)
+                  setSelectedHierarchy(null)
+                  setActiveTraceSummary(null)
+                  if (projectFnRef.current && cameraRef.current && controlsRef.current) {
+                    const [fx, fz] = projectFnRef.current(coords[0], coords[1])
+                    if (Number.isFinite(fx) && Number.isFinite(fz)) {
+                      flyAnimRef.current = {
+                        endTarget: new THREE.Vector3(fx, 4, fz),
+                        endPos: new THREE.Vector3(fx + 38, 42, fz + 55),
+                        active: true,
+                      }
+                    }
+                  }
+                }}
+                className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10.5px] font-semibold shadow-md transition-all ${
+                  isSelected
+                    ? "border-pink-500 bg-pink-600 text-white"
+                    : isDark
+                      ? "bg-slate-950/95 border-slate-800 text-slate-100 hover:border-slate-600"
+                      : "bg-white/95 border-slate-200 text-slate-900 hover:border-slate-400"
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${isFault ? "bg-rose-500 animate-pulse" : "bg-emerald-500"}`}
+                />
+                <span className="truncate max-w-[130px]">
+                  {agent.name.replace(/\s*AI\s*Agent/i, "").replace(/\s*Specialist/i, "").trim()}
+                </span>
+                <span className="opacity-70 font-mono text-[9.5px]">
+                  {agent.monitoredCounts?.issuesCount ? `${agent.monitoredCounts.issuesCount} iss` : "OK"}
+                </span>
+              </button>
+            )
+          })}
+          {onRefreshAiFieldStaff && (
+            <button
+              type="button"
+              onClick={onRefreshAiFieldStaff}
+              title="Refresh live AI Field Staff telemetry"
+              className={`rounded-lg border p-1.5 shadow-md ${solidSurface}`}
+            >
+              <RefreshCw className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      )}
 
       <div className={`absolute bottom-6 right-4 z-20 flex flex-col items-center gap-1.5 rounded-xl border p-2 shadow-xl ${solidSurface}`}>
         <div className="grid grid-cols-3 gap-1">
@@ -1916,10 +2479,10 @@ export default function Fiber3DScene({
           <div />
         </div>
         <div className="flex items-center gap-1 pt-1 border-t border-border/60 w-full justify-center">
-          <Button size="icon" variant="outline" className="h-7 w-9" onClick={() => zoomBy(0.75)} title="Zoom In">
+          <Button size="icon" variant="outline" className="h-7 w-9" onClick={() => zoomBy(0.7)} title="Zoom In">
             <Plus className="h-3.5 w-3.5" />
           </Button>
-          <Button size="icon" variant="outline" className="h-7 w-9" onClick={() => zoomBy(1.33)} title="Zoom Out">
+          <Button size="icon" variant="outline" className="h-7 w-9" onClick={() => zoomBy(1.42)} title="Zoom Out">
             <Minus className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -1933,23 +2496,22 @@ export default function Fiber3DScene({
                 {selectedItem.source} · {selectedItem.subKind || selectedItem.nodeType}
               </Badge>
               <h4 className="font-bold text-sm">{selectedItem.name}</h4>
+              {activeTraceSummary && (
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {activeTraceSummary.upstreamCount > 0 && (
+                    <Badge className="bg-pink-600 text-white text-[9.5px] px-1.5 py-0">
+                      {activeTraceSummary.upstreamCount} Upstream Highlighted
+                    </Badge>
+                  )}
+                  {activeTraceSummary.downstreamCount > 0 && (
+                    <Badge className="bg-cyan-600 text-white text-[9.5px] px-1.5 py-0">
+                      {activeTraceSummary.downstreamCount} Downstream Highlighted
+                    </Badge>
+                  )}
+                </div>
+              )}
             </div>
-            <button
-              onClick={() => {
-                setSelectedItem(null)
-                setSelectedHierarchy(null)
-                setSelectedCableId(null)
-                activeFocusCoordsRef.current = null
-                if (selectionRingRef.current) selectionRingRef.current.visible = false
-                if (selectionBeamRef.current) selectionBeamRef.current.visible = false
-                if (cableHighlightGroupRef.current) {
-                  while (cableHighlightGroupRef.current.children.length > 0) {
-                    cableHighlightGroupRef.current.remove(cableHighlightGroupRef.current.children[0])
-                  }
-                }
-              }}
-              className="text-muted-foreground hover:text-foreground"
-            >
+            <button onClick={clearSelection} className="text-muted-foreground hover:text-foreground">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -1982,6 +2544,119 @@ export default function Fiber3DScene({
                   </React.Fragment>
                 ))}
           </div>
+
+          {selectedItem.isAiFieldStaff && selectedItem.agentData && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-bold">
+                <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  Live Sector Issues ({selectedItem.agentData.activeIssues?.length || 0})
+                </span>
+                <Badge
+                  className={`text-[9.5px] ${
+                    selectedItem.agentData.state === "DISPATCHED_FAULT"
+                      ? "bg-rose-600 text-white"
+                      : "bg-emerald-600 text-white"
+                  }`}
+                >
+                  {selectedItem.agentData.state === "DISPATCHED_FAULT" ? "FAULT DISPATCHED" : "MONITORING"}
+                </Badge>
+              </div>
+
+              {Array.isArray(selectedItem.agentData.activeIssues) && selectedItem.agentData.activeIssues.length > 0 ? (
+                <div className="space-y-1 max-h-40 overflow-y-auto">
+                  {selectedItem.agentData.activeIssues.map((iss: any) => (
+                    <button
+                      key={iss.id}
+                      type="button"
+                      onClick={() => {
+                        if (projectFnRef.current && cameraRef.current && controlsRef.current) {
+                          const [ix, iz] = projectFnRef.current(Number(iss.latitude), Number(iss.longitude))
+                          if (Number.isFinite(ix) && Number.isFinite(iz)) {
+                            flyAnimRef.current = {
+                              endTarget: new THREE.Vector3(ix, 3, iz),
+                              endPos: new THREE.Vector3(ix + 28, 36, iz + 42),
+                              active: true,
+                            }
+                          }
+                        }
+                      }}
+                      className="w-full text-left rounded-md border bg-background/85 px-2 py-1.5 text-[10.5px] hover:border-indigo-500 transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-semibold truncate">{iss.title}</span>
+                        <Badge
+                          variant={iss.severity === "CRITICAL" || iss.severity === "HIGH" ? "destructive" : "secondary"}
+                          className="text-[9px] px-1 py-0 shrink-0"
+                        >
+                          {iss.severity}
+                        </Badge>
+                      </div>
+                      <div className="text-[9.5px] text-muted-foreground flex items-center justify-between mt-0.5">
+                        <span>{iss.kind.replace(/_/g, " ")} · {iss.status}</span>
+                        <span className="text-indigo-500 font-medium">Fly to →</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-[11px] text-muted-foreground">
+                  No open faults in this sector — continuously monitoring splitters &amp; ONTs.
+                </div>
+              )}
+
+              {lastDispatchReport[selectedItem.agentData.agentId] && (
+                <div className="rounded-md border border-indigo-500/30 bg-indigo-500/10 p-2 text-[10.5px] text-indigo-950 dark:text-indigo-200">
+                  <div className="font-semibold mb-0.5">Latest Live Inspection Report:</div>
+                  <div>{lastDispatchReport[selectedItem.agentData.agentId]}</div>
+                </div>
+              )}
+
+              {onDispatchAiFieldStaff && (
+                <Button
+                  size="sm"
+                  className="w-full h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                  disabled={dispatchingAgentId === selectedItem.agentData.agentId}
+                  onClick={async () => {
+                    const ag = selectedItem.agentData
+                    const topIssue = ag.activeIssues?.[0] || null
+                    setDispatchingAgentId(ag.agentId)
+                    try {
+                      const res = await onDispatchAiFieldStaff({
+                        agentId: ag.agentId,
+                        sectorName: ag.sectorName,
+                        targetType: topIssue?.kind || "SECTOR",
+                        customerId: topIssue?.customerId || null,
+                        ticketId: topIssue?.ticketId || null,
+                        serialNumber: topIssue?.serialNumber || null,
+                        issueSummary: topIssue?.title || ag.sectorName,
+                        latitude: topIssue?.latitude || ag.latitude,
+                        longitude: topIssue?.longitude || ag.longitude,
+                      })
+                      if (res?.data?.resultSummary) {
+                        const ceoMsg = res.data.escalatedToCeo
+                          ? ` [Escalated to CEO AI #${res.data.ceoApprovalId}]`
+                          : ""
+                        setLastDispatchReport((prev) => ({
+                          ...prev,
+                          [ag.agentId]: `${res.data.resultSummary}${ceoMsg}`,
+                        }))
+                      }
+                    } finally {
+                      setDispatchingAgentId(null)
+                    }
+                  }}
+                >
+                  {dispatchingAgentId === selectedItem.agentData.agentId ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <UserCheck className="h-3 w-3" />
+                  )}
+                  Run Live AI Field Check
+                </Button>
+              )}
+            </div>
+          )}
 
           {selectedHierarchy && selectedHierarchy.segments.length > 0 && (
             <div className="rounded-lg border border-indigo-500/25 bg-indigo-500/5 p-2.5 space-y-2">
