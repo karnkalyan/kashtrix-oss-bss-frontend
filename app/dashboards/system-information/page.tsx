@@ -3,12 +3,15 @@
 import React, { useEffect, useState } from "react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { apiRequest } from "@/lib/api"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Loader2, RefreshCw, Cpu, Database, Activity } from "lucide-react"
 
 export default function SystemInformationPage() {
+  const { isPageItemPermitted } = usePlatformCustomization()
+  const showSystemHealth = isPageItemPermitted("dashboard_widgets", "system_health")
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<any>(null)
 
@@ -46,6 +49,7 @@ export default function SystemInformationPage() {
           </Button>
         </div>
 
+        {showSystemHealth && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <Card>
             <CardHeader><CardTitle className="text-base flex items-center gap-2"><Cpu className="h-4 w-4" /> Runtime & Hardware</CardTitle></CardHeader>
@@ -88,6 +92,7 @@ export default function SystemInformationPage() {
             </CardContent>
           </Card>
         </div>
+        )}
       </div>
     </DashboardLayout>
   )

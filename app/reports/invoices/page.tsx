@@ -38,6 +38,7 @@ import {
 import { AccountingApiLogsDialog } from "@/components/finance/accounting-api-logs-dialog"
 import { apiRequest, getDynamicBaseUrl } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { toast } from "react-hot-toast"
 
 interface InvoiceReportRow {
@@ -158,12 +159,41 @@ function formatNPR(value: number | null | undefined): string {
 }
 
 export default function BillingInvoicesReportPage() {
-  const { user, hasPermission } = useAuth()
-  const roleLower = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase()
-  const isAdmin = ["administrator", "admin", "isp_admin", "super_admin", "super admin", "global admin", "global_admin"].includes(roleLower)
-  const isAdminOrGlobal = isAdmin || roleLower === "global manager" || roleLower === "global support" || roleLower === "global_support" || roleLower.startsWith("global ") || roleLower.startsWith("global_")
-  const canExport = isAdmin || (hasPermission("export_data") && !hasPermission("customer_disable_excel_export_report"))
-  const canViewAccountingUrl = isAdminOrGlobal || hasPermission("billing_view_accounting_url")
+  const { user, isPlatformSuperAdmin, isSystemAdmin, hasPermission } = useAuth()
+  const { isPageItemPermitted, getPageOverride, isReportColumnAllowed, isPermissionDisabled } = usePlatformCustomization()
+  const roleLower = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").trim().toLowerCase()
+  const isAdminOrGlobal =
+    isSystemAdmin ||
+    roleLower === "global manager" ||
+    roleLower === "global support" ||
+    roleLower === "global_support" ||
+    roleLower.startsWith("global ") ||
+    roleLower.startsWith("global_")
+  const pageOverride = getPageOverride("/reports/invoices")
+  const showSummary = isPageItemPermitted("reports_invoices", "summary")
+  const showByOrgBranch = isPageItemPermitted("reports_invoices", "byOrgBranch")
+  const showByPaymentMode = isPageItemPermitted("reports_invoices", "byPaymentMode")
+  const showByDate = isPageItemPermitted("reports_invoices", "byDate")
+  const showTable = isPageItemPermitted("reports_invoices", "table")
+  const showAccountingLogs = isPageItemPermitted("reports_invoices", "accountingLogs")
+  const showPrintInvoice = isPageItemPermitted("reports_invoices", "printInvoice")
+  const canExport =
+    (isPlatformSuperAdmin || (hasPermission("export_data") && !hasPermission("customer_disable_excel_export_report"))) &&
+    isPageItemPermitted("reports_invoices", "export")
+  const canViewAccountingUrl =
+    isPlatformSuperAdmin ||
+    (!isPermissionDisabled("billing_view_accounting_url") &&
+      (isAdminOrGlobal || hasPermission("billing_view_accounting_url")))
+  const showColInv = isReportColumnAllowed("invoices", "invoiceNumber") || isReportColumnAllowed("invoices", "orderId")
+  const showColDate = isReportColumnAllowed("invoices", "billingDate") || isReportColumnAllowed("invoices", "dueDate")
+  const showColCust = isReportColumnAllowed("invoices", "customerName") || isReportColumnAllowed("invoices", "username") || isReportColumnAllowed("invoices", "customerCode") || isReportColumnAllowed("invoices", "phone")
+  const showColOrg = isReportColumnAllowed("invoices", "organization") || isReportColumnAllowed("invoices", "branch")
+  const showColPkg = isReportColumnAllowed("invoices", "packageName")
+  const showColDisc = isReportColumnAllowed("invoices", "discount")
+  const showColAmt = isReportColumnAllowed("invoices", "amount")
+  const showColStatus = isReportColumnAllowed("invoices", "status")
+  const showColPayMode = isReportColumnAllowed("invoices", "paymentMode")
+  const showColAcc = canViewAccountingUrl && isReportColumnAllowed("invoices", "accountingRef")
   const [apiLogsTarget, setApiLogsTarget] = useState<{ orderId: number; label: string } | null>(null)
 
   const today = useMemo(() => getTodayStr(), [])
@@ -342,15 +372,16 @@ export default function BillingInvoicesReportPage() {
     <DashboardLayout>
       <div className="w-full px-4 py-6 space-y-5">
         <PageHeader
-          title="Billing Invoices Report"
-          description="Generate detailed invoice reports across organizations, branches, dates, statuses, invoice numbers, and amounts"
+          title={pageOverride?.title || "Billing Invoices Report"}
+          description={pageOverride?.description || "Generate detailed invoice reports across organizations, branches, dates, statuses, invoice numbers, and amounts"}
           actions={[
             { label: "Reports Hub", href: "/reports", variant: "outline" },
-            { label: "Print", onClick: () => window.print(), icon: <Printer className="h-4 w-4" />, variant: "outline" },
+            ...(showPrintInvoice ? [{ label: "Print", onClick: () => window.print(), icon: <Printer className="h-4 w-4" />, variant: "outline" as const }] : []),
           ]}
         />
 
         {/* KPI Cards */}
+        {showSummary && (
         <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
           <CardContainer title="Total Billed">
             <div className="flex items-center justify-between">
@@ -407,6 +438,7 @@ export default function BillingInvoicesReportPage() {
             </div>
           </CardContainer>
         </div>
+        )}
 
         {/* Filter Panel */}
         <CardContainer
@@ -615,11 +647,11 @@ export default function BillingInvoicesReportPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border print:hidden">
               <div className="flex flex-wrap gap-1.5">
                 {([
-                  ["detailed", "Invoice List", FileText],
-                  ["org_branch", "By Organization / Branch", Building2],
-                  ["payment_mode", "By Payment Mode", CreditCard],
-                  ["date_wise", "By Date", Calendar],
-                ] as const).map(([key, label, Icon]) => (
+                  ...(showTable ? [["detailed", "Invoice List", FileText] as const] : []),
+                  ...(showByOrgBranch ? [["org_branch", "By Organization / Branch", Building2] as const] : []),
+                  ...(showByPaymentMode ? [["payment_mode", "By Payment Mode", CreditCard] as const] : []),
+                  ...(showByDate ? [["date_wise", "By Date", Calendar] as const] : []),
+                ]).map(([key, label, Icon]) => (
                   <Button
                     key={key}
                     type="button"
@@ -684,66 +716,89 @@ export default function BillingInvoicesReportPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Invoice No</TableHead>
-                      <TableHead>Billing Date</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead>Organization / Branch</TableHead>
-                      <TableHead>Plan / Package</TableHead>
-                      <TableHead className="text-right">Discount</TableHead>
-                      <TableHead className="text-right">Amount</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Payment Mode</TableHead>
-                      {canViewAccountingUrl && <TableHead>Accounting</TableHead>}
+                      {showColInv && <TableHead>Invoice No</TableHead>}
+                      {showColDate && <TableHead>Billing Date</TableHead>}
+                      {showColCust && <TableHead>Customer</TableHead>}
+                      {showColOrg && <TableHead>Organization / Branch</TableHead>}
+                      {showColPkg && <TableHead>Plan / Package</TableHead>}
+                      {showColDisc && <TableHead className="text-right">Discount</TableHead>}
+                      {showColAmt && <TableHead className="text-right">Amount</TableHead>}
+                      {showColStatus && <TableHead>Status</TableHead>}
+                      {showColPayMode && <TableHead>Payment Mode</TableHead>}
+                      {showColAcc && <TableHead>Accounting</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {(data?.rows || []).length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={canViewAccountingUrl ? 10 : 9} className="text-center py-12 text-muted-foreground">
+                        <TableCell colSpan={10} className="text-center py-12 text-muted-foreground">
                           No billing invoices found matching selected filters.
                         </TableCell>
                       </TableRow>
                     ) : (
                       (data?.rows || []).map((row) => (
                         <TableRow key={row.id}>
-                          <TableCell className="font-mono text-xs">
-                            <div className="font-semibold text-foreground">{row.invoiceNumber}</div>
-                            <div className="text-[11px] text-muted-foreground">Order {row.orderId}</div>
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            <div>{row.orderDate ? new Date(row.orderDate).toLocaleDateString() : "—"}</div>
-                            {row.dueDate && <div className="text-[11px] text-muted-foreground">Due: {new Date(row.dueDate).toLocaleDateString()}</div>}
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            <Link href={`/customers/${row.customerId}`} className="font-semibold text-primary hover:underline">
-                              {row.customerName}
-                            </Link>
-                            <div className="text-[11px] text-muted-foreground">{row.username || row.customerUniqueId} • {row.phone || "—"}</div>
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span>{row.orgBranchLabel}</span>
-                              {row.isReseller && (
-                                <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">
-                                  <Tag className="h-2.5 w-2.5 mr-0.5" /> Reseller
-                                </Badge>
+                          {showColInv && (
+                            <TableCell className="font-mono text-xs">
+                              {isReportColumnAllowed("invoices", "invoiceNumber") && (
+                                <div className="font-semibold text-foreground">{row.invoiceNumber}</div>
                               )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-xs">{row.packageLabel}</TableCell>
-                          <TableCell className="text-right text-xs text-amber-600 dark:text-amber-400">
-                            {row.discountAmount > 0 ? `NPR ${formatNPR(row.discountAmount)}` : "—"}
-                          </TableCell>
-                          <TableCell className="text-right text-xs font-bold">NPR {formatNPR(row.totalAmount)}</TableCell>
-                          <TableCell>{renderStatusBadge(row.status)}</TableCell>
-                          <TableCell className="text-xs font-medium">{row.paymentMode}</TableCell>
-                          {canViewAccountingUrl && (
+                              {isReportColumnAllowed("invoices", "orderId") && (
+                                <div className="text-[11px] text-muted-foreground">Order {row.orderId}</div>
+                              )}
+                            </TableCell>
+                          )}
+                          {showColDate && (
+                            <TableCell className="text-xs">
+                              {isReportColumnAllowed("invoices", "billingDate") && (
+                                <div>{row.orderDate ? new Date(row.orderDate).toLocaleDateString() : "—"}</div>
+                              )}
+                              {isReportColumnAllowed("invoices", "dueDate") && row.dueDate && (
+                                <div className="text-[11px] text-muted-foreground">Due: {new Date(row.dueDate).toLocaleDateString()}</div>
+                              )}
+                            </TableCell>
+                          )}
+                          {showColCust && (
+                            <TableCell className="text-xs">
+                              {isReportColumnAllowed("invoices", "customerName") && (
+                                <Link href={`/customers/${row.customerId}`} className="font-semibold text-primary hover:underline">
+                                  {row.customerName}
+                                </Link>
+                              )}
+                              <div className="text-[11px] text-muted-foreground">
+                                {isReportColumnAllowed("invoices", "username") ? (row.username || row.customerUniqueId) : ""}
+                                {isReportColumnAllowed("invoices", "phone") ? ` • ${row.phone || "—"}` : ""}
+                              </div>
+                            </TableCell>
+                          )}
+                          {showColOrg && (
+                            <TableCell className="text-xs">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span>{row.orgBranchLabel}</span>
+                                {row.isReseller && (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">
+                                    <Tag className="h-2.5 w-2.5 mr-0.5" /> Reseller
+                                  </Badge>
+                                )}
+                              </div>
+                            </TableCell>
+                          )}
+                          {showColPkg && <TableCell className="text-xs">{row.packageLabel}</TableCell>}
+                          {showColDisc && (
+                            <TableCell className="text-right text-xs text-amber-600 dark:text-amber-400">
+                              {row.discountAmount > 0 ? `NPR ${formatNPR(row.discountAmount)}` : "—"}
+                            </TableCell>
+                          )}
+                          {showColAmt && <TableCell className="text-right text-xs font-bold">NPR {formatNPR(row.totalAmount)}</TableCell>}
+                          {showColStatus && <TableCell>{renderStatusBadge(row.status)}</TableCell>}
+                          {showColPayMode && <TableCell className="text-xs font-medium">{row.paymentMode}</TableCell>}
+                          {showColAcc && (
                             <TableCell className="text-xs">
                               <div className="space-y-1">
                                 {row.accountingInvoiceId ? (
                                   <div className="space-y-0.5">
                                     <div className="font-medium">{row.accountingProvider} #{row.accountingInvoiceId}</div>
-                                    {row.accountingInvoiceUrl && (
+                                    {showPrintInvoice && row.accountingInvoiceUrl && (
                                       <a href={row.accountingInvoiceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:underline">
                                         Print <ExternalLink className="h-2.5 w-2.5" />
                                       </a>
@@ -752,15 +807,17 @@ export default function BillingInvoicesReportPage() {
                                 ) : (
                                   <span className="text-muted-foreground">—</span>
                                 )}
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
-                                  onClick={() => setApiLogsTarget({ orderId: row.id, label: row.invoiceNumber })}
-                                >
-                                  <Code2 className="mr-1 h-3 w-3" /> API Logs
-                                </Button>
+                                {showAccountingLogs && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                                    onClick={() => setApiLogsTarget({ orderId: row.id, label: row.invoiceNumber })}
+                                  >
+                                    <Code2 className="mr-1 h-3 w-3" /> API Logs
+                                  </Button>
+                                )}
                               </div>
                             </TableCell>
                           )}

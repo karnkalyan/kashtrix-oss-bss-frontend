@@ -257,6 +257,7 @@ const SIDEBAR_PERMISSION_TREE: SidebarSectionGroup[] = [
         items: [
           { label: "Support Tickets", perms: ["tickets_manage"] },
           { label: "Create Ticket", perms: ["nav_tickets_create"] },
+          { label: "Software Support Forum (View, Create & Reply)", perms: ["nav_support_software_forum", "support_software_forum_create", "support_software_forum_reply"] },
         ],
       },
     ],
@@ -407,6 +408,7 @@ const SPECIAL_PERMISSION_GROUPS: {
       { label: "Collection & Recharge Report Access", perms: ["nav_reports_collection"] },
       { label: "General Reports Access", perms: ["nav_reports_general"] },
       { label: "Search All Branches (Override Branch Scope)", perms: ["search_all_branches"] },
+      { label: "Software Support Forum: Change Status", perms: ["support_software_forum_status"] },
     ],
   },
 ]

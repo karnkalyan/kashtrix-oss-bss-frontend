@@ -23,10 +23,35 @@ export const oltApi = {
 
 // Splitter specific API functions
 export const splitterApi = {
-  getAll: () => apiRequest<Splitter[]>('/splitter'),
+  getAll: async (limit = 500): Promise<Splitter[]> => {
+    const res = await apiRequest<any>(`/splitter?limit=${limit}`)
+    const raw = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []
+    return raw.map((sp: any) => {
+      const loc =
+        typeof sp.location === "string"
+          ? sp.location
+          : sp.location && typeof sp.location === "object"
+            ? sp.location.site || sp.location.description || (sp.location.latitude && sp.location.longitude ? `${Number(sp.location.latitude).toFixed(5)}, ${Number(sp.location.longitude).toFixed(5)}` : "—")
+            : "—"
+      return {
+        ...sp,
+        id: String(sp.id),
+        name: String(sp.name || sp.splitterId || `Splitter #${sp.id}`),
+        type: String(sp.type || sp.splitRatio || `1:${sp.portCount || 8}`).replace(":", "x"),
+        location: loc,
+        connectedOltName: String(sp.connectedOltName || sp.olt?.name || sp.oltName || sp.masterSplitterId || "—"),
+        usedCapacity: Number(sp.usedCapacity ?? sp.usedPorts ?? 0),
+        totalCapacity: Number(sp.totalCapacity ?? sp.portCount ?? 8),
+        status: sp.status || "active",
+      }
+    })
+  },
   getById: (id: string) => apiRequest<Splitter>(`/splitter/${id}`),
   getStats: () => apiRequest<SplitterStats>('/splitter/stats'),
-  getAvailableOlts: () => apiRequest<OLT[]>('/splitter/available-olts'),
+  getAvailableOlts: async (): Promise<OLT[]> => {
+    const res = await apiRequest<any>('/splitter/available-olts')
+    return Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []
+  },
   create: (data: CreateSplitterDTO) => apiRequest<Splitter>('/splitter', {
     method: 'POST',
     body: JSON.stringify(data),

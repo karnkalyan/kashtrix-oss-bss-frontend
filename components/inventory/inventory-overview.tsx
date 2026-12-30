@@ -30,14 +30,18 @@ import {
     Layers,
     UserCheck,
     RefreshCw,
-    ShieldCheck
+    RotateCcw,
+    ShieldCheck,
+    Eye
 } from "lucide-react"
 import { apiRequest } from "@/lib/api"
+import { useAuth } from "@/contexts/AuthContext"
 import { toast } from "@/hooks/use-toast"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { AssignDeviceDialog } from "@/components/inventory/assign-device-dialog"
+import { ItemBatchesDialog } from "@/components/inventory/item-batches-dialog"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
@@ -73,6 +77,7 @@ type InventoryGroup = {
     rootSerial: string
     totalQty: number
     availableQty: number
+    usedQty: number
     lastUpdated: string
 }
 
@@ -103,6 +108,11 @@ const getItemLocationLabel = (item: any) => {
 
 export function InventoryOverview() {
     const router = useRouter()
+    const { user, hasPermission } = useAuth()
+    const currentRoleLower = String(typeof user?.role === "string" ? user.role : (user?.role as any)?.name || "").toLowerCase()
+    const isAdminUser = Boolean((user as any)?.isPlatformSuperAdmin) || ["administrator", "admin", "isp_admin", "super_admin", "super admin", "global admin", "global_admin"].includes(currentRoleLower)
+    const isGlobalSupportUser = !(user as any)?.branchId && (currentRoleLower.startsWith("global") || currentRoleLower.includes("support"))
+    const canReturnToStock = isAdminUser || isGlobalSupportUser || hasPermission("inventory_return_to_stock")
     const [inventoryTab, setInventoryTab] = useState<string>("stock")
     const [items, setItems] = useState<any[]>([])
     const [branches, setBranches] = useState<any[]>([])
@@ -144,6 +154,7 @@ export function InventoryOverview() {
     const [historyLogs, setHistoryLogs] = useState<any[]>([])
     const [loadingLogs, setLoadingLogs] = useState(false)
     const [detailsGroup, setDetailsGroup] = useState<InventoryGroup | null>(null)
+    const [batchModalItem, setBatchModalItem] = useState<any>(null)
     const [editingItem, setEditingItem] = useState<any>(null)
     const [editForm, setEditForm] = useState({
         type: "ONT",
@@ -155,6 +166,8 @@ export function InventoryOverview() {
         macAddress: "",
         branchId: "none",
         qty: "1",
+        unit: "",
+        unitSymbol: "",
         condition: "Good",
         vendorId: "none"
     })
@@ -209,6 +222,123 @@ export function InventoryOverview() {
     const [serverStats, setServerStats] = useState<{ total: number; inStock: number; installed: number; faulty: number; customerAssigned: number; userAssigned: number; unassigned: number } | null>(null)
     const [serverBreakdown, setServerBreakdown] = useState<any[] | null>(null)
     const [serverItemGroups, setServerItemGroups] = useState<Array<{ name: string; count: number }>>([])
+
+    // All Batch Items tab state
+    const [allBatches, setAllBatches] = useState<any[]>([])
+    const [loadingAllBatches, setLoadingAllBatches] = useState(false)
+    const [batchSearch, setBatchSearch] = useState("")
+    const [batchStatusFilter, setBatchStatusFilter] = useState("ALL")
+    const [batchPage, setBatchPage] = useState(1)
+    const [batchLimit, setBatchLimit] = useState(25)
+    const [batchPagination, setBatchPagination] = useState<{ page: number; limit: number; total: number; totalPages: number }>({
+        page: 1,
+        limit: 25,
+        total: 0,
+        totalPages: 1,
+    })
+    const [allBatchesStats, setAllBatchesStats] = useState<{ total: number; available: number; used: number; missingPon: number } | null>(null)
+    const [assigningBatchRow, setAssigningBatchRow] = useState<any>(null)
+    const [assignBatchBranchId, setAssignBatchBranchId] = useState("none")
+    const [assignBatchUserId, setAssignBatchUserId] = useState("none")
+    const [reassignBatchReceivedByUserId, setReassignBatchReceivedByUserId] = useState("")
+    const [reassignBatchNote, setReassignBatchNote] = useState("")
+    const [savingBatchAssign, setSavingBatchAssign] = useState(false)
+
+    const [returningBatchRow, setReturningBatchRow] = useState<any>(null)
+    const [returnBatchReceivedByUserId, setReturnBatchReceivedByUserId] = useState("")
+    const [returnBatchMode, setReturnBatchMode] = useState<"USER_CUSTODY" | "BRANCH_STOCK" | "HEAD_OFFICE">("USER_CUSTODY")
+    const [returnBatchTargetBranchId, setReturnBatchTargetBranchId] = useState("none")
+    const [returnBatchNote, setReturnBatchNote] = useState("")
+    const [savingBatchReturn, setSavingBatchReturn] = useState(false)
+
+    const fetchAllBatches = async (opts?: { page?: number; limit?: number; search?: string; status?: string }) => {
+        setLoadingAllBatches(true)
+        try {
+            const p = opts?.page ?? batchPage
+            const l = opts?.limit ?? batchLimit
+            const q = opts?.search ?? batchSearch
+            const st = opts?.status ?? batchStatusFilter
+            const params = new URLSearchParams({ page: String(p), limit: String(l) })
+            if (q && q.trim()) params.set("search", q.trim())
+            if (st && st !== "ALL") params.set("status", st)
+            const res: any = await apiRequest(`/inventory/batches?${params.toString()}`)
+            setAllBatches(Array.isArray(res?.data) ? res.data : [])
+            if (res?.pagination) setBatchPagination(res.pagination)
+            if (res?.stats) setAllBatchesStats(res.stats)
+        } catch (error: any) {
+            toast({ title: "Error", description: error?.message || "Failed to fetch batch items", variant: "destructive" })
+        } finally {
+            setLoadingAllBatches(false)
+        }
+    }
+
+    const handleSaveBatchRowAssign = async () => {
+        if (!assigningBatchRow) return
+        const isCustomerReassign = Boolean(assigningBatchRow.customerId || assigningBatchRow.status === "ASSIGNED_TO_CUSTOMER")
+        if (isCustomerReassign && !reassignBatchReceivedByUserId) {
+            toast({ title: "Required", description: "Please select the staff user who physically received this device from the customer.", variant: "destructive" })
+            return
+        }
+        setSavingBatchAssign(true)
+        try {
+            await apiRequest(`/inventory/batches/${assigningBatchRow.id}/assign`, {
+                method: "PUT",
+                body: JSON.stringify({
+                    branchId: assignBatchBranchId === "none" ? null : Number(assignBatchBranchId),
+                    userId: assignBatchUserId === "none" ? null : Number(assignBatchUserId),
+                    ...(isCustomerReassign ? { reassign: true, receivedByUserId: Number(reassignBatchReceivedByUserId) } : {}),
+                    ...(reassignBatchNote.trim() ? { note: reassignBatchNote.trim() } : {}),
+                }),
+            })
+            toast({ title: "Success", description: `Batch #${assigningBatchRow.accountingBatchId} ${isCustomerReassign ? "reassigned" : "assignment updated"}` })
+            setAssigningBatchRow(null)
+            setReassignBatchReceivedByUserId("")
+            setReassignBatchNote("")
+            await fetchAllBatches()
+            await fetchInventory()
+        } catch (err: any) {
+            toast({ title: "Error", description: err?.message || "Failed to assign batch", variant: "destructive" })
+        } finally {
+            setSavingBatchAssign(false)
+        }
+    }
+
+    const handleSaveBatchRowReturn = async () => {
+        if (!returningBatchRow) return
+        if (!returnBatchReceivedByUserId) {
+            toast({ title: "Required", description: "Please select the staff user who physically received this device.", variant: "destructive" })
+            return
+        }
+        setSavingBatchReturn(true)
+        try {
+            const res: any = await apiRequest(`/inventory/batches/${returningBatchRow.id}/return`, {
+                method: "POST",
+                body: JSON.stringify({
+                    receivedByUserId: Number(returnBatchReceivedByUserId),
+                    returnMode: returnBatchMode,
+                    targetBranchId: returnBatchMode === "BRANCH_STOCK" && returnBatchTargetBranchId !== "none" ? Number(returnBatchTargetBranchId) : null,
+                    note: returnBatchNote.trim() || undefined,
+                }),
+            })
+            toast({ title: "Returned", description: res?.message || `Batch #${returningBatchRow.accountingBatchId} returned successfully` })
+            setReturningBatchRow(null)
+            setReturnBatchReceivedByUserId("")
+            setReturnBatchNote("")
+            await fetchAllBatches()
+            await fetchInventory()
+        } catch (err: any) {
+            toast({ title: "Error", description: err?.message || "Failed to return batch", variant: "destructive" })
+        } finally {
+            setSavingBatchReturn(false)
+        }
+    }
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            fetchAllBatches()
+        }, batchSearch ? 250 : 0)
+        return () => clearTimeout(timer)
+    }, [batchPage, batchLimit, batchSearch, batchStatusFilter])
 
     const fetchInventory = async (opts?: { page?: number; limit?: number; search?: string; type?: string; itemGroup?: string; status?: string }) => {
         setLoading(true)
@@ -265,7 +395,14 @@ export function InventoryOverview() {
     useEffect(() => {
         apiRequest("/branches").then(data => setBranches(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])).catch(() => {})
         apiRequest("/vendors").then(data => setVendors(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])).catch(() => {})
-        apiRequest("/users").then(data => setUsers(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])).catch(() => {})
+        apiRequest("/users").then(data => {
+            const raw = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : []
+            setUsers(raw.filter((u: any) => {
+                if (u?.customerId !== null && u?.customerId !== undefined) return false
+                const r = String(typeof u?.role === "string" ? u.role : u?.role?.name || "").trim().toLowerCase()
+                return r !== "customer"
+            }))
+        }).catch(() => {})
     }, [])
 
     useEffect(() => {
@@ -358,6 +495,8 @@ export function InventoryOverview() {
             macAddress: item.macAddress || "",
             branchId: item.branchId ? String(item.branchId) : "none",
             qty: String(item.qty || 1),
+            unit: item.unit || "",
+            unitSymbol: item.unitSymbol || "",
             condition: item.condition || "Good",
             vendorId: item.vendorId ? String(item.vendorId) : "none"
         })
@@ -467,15 +606,27 @@ export function InventoryOverview() {
                 return new Date(record.updatedAt).getTime() > new Date(latest).getTime() ? record.updatedAt : latest
             }, sortedRecords[0]?.updatedAt)
 
+            const hasBatchTracked = Number(primary?.batchCount || 0) > 0 && Number(primary?.batchTotalQty || 0) > 0
+            const totalQty = hasBatchTracked
+                ? Number(primary.batchTotalQty)
+                : sortedRecords.reduce((sum, record) => sum + Number(record.qty || 1), 0)
+            const availableQty = hasBatchTracked
+                ? Number(primary.batchRemainingQty ?? 0)
+                : sortedRecords
+                    .filter(record => record.status === "IN_STOCK" || record.status === "ASSIGNED_TO_BRANCH")
+                    .reduce((sum, record) => sum + Number(record.availableQty || 0), 0)
+            const usedQty = hasBatchTracked
+                ? Number(primary.batchUsedQty ?? Math.max(0, totalQty - availableQty))
+                : Math.max(0, totalQty - availableQty)
+
             return {
                 key,
                 primary,
                 records: sortedRecords,
                 rootSerial: getRootSerial(primary.serialNumber),
-                totalQty: sortedRecords.reduce((sum, record) => sum + Number(record.qty || 1), 0),
-                availableQty: sortedRecords
-                    .filter(record => record.status === "IN_STOCK" || record.status === "ASSIGNED_TO_BRANCH")
-                    .reduce((sum, record) => sum + Number(record.availableQty || 0), 0),
+                totalQty,
+                availableQty,
+                usedQty,
                 lastUpdated
             }
         }).sort((a, b) => new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime())
@@ -593,9 +744,10 @@ export function InventoryOverview() {
     }, [items, branches, serverBreakdown])
 
     const filteredGroupedItems = groupedItems.filter(group => {
-        const search = searchTerm.toLowerCase()
-        const matchesSearch = group.records.some(item =>
+        const search = searchTerm.trim().toLowerCase()
+        const matchesSearch = Boolean(serverPagination) || !search || group.records.some(item =>
             item.name?.toLowerCase().includes(search) ||
+            item.itemCode?.toLowerCase().includes(search) ||
             item.serialNumber?.toLowerCase().includes(search) ||
             item.macAddress?.toLowerCase().includes(search) ||
             item.customer?.customerUniqueId?.toLowerCase().includes(search) ||
@@ -682,6 +834,10 @@ export function InventoryOverview() {
                             <Package className="h-4 w-4" />
                             Stock Items ({filteredGroupedItems.length})
                         </TabsTrigger>
+                        <TabsTrigger value="batches" className="gap-2 px-4">
+                            <HardDrive className="h-4 w-4" />
+                            Batch Items ({allBatchesStats?.total ?? allBatches.length})
+                        </TabsTrigger>
                         <TabsTrigger value="breakdown" className="gap-2 px-4">
                             <Layers className="h-4 w-4" />
                             Hardware Breakdown ({typeBreakdowns.length})
@@ -743,7 +899,7 @@ export function InventoryOverview() {
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input 
-                            placeholder="Search by name, serial, or MAC..." 
+                            placeholder="Search by item name, code, serial, batch MAC (BatchNo), SNO, or PON SNO..." 
                             className="pl-10"
                             value={searchTerm}
                             onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
@@ -910,6 +1066,15 @@ export function InventoryOverview() {
                                                 <div>
                                                     <div className="font-bold text-sm flex items-center gap-1.5 flex-wrap">
                                                         <span>{item.name}</span>
+                                                        {Number(item.batchCount || 0) > 0 && (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="text-[10px] cursor-pointer border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
+                                                                onClick={() => setBatchModalItem(item)}
+                                                            >
+                                                                {item.batchCount} {Number(item.batchCount) === 1 ? "batch" : "batches"}
+                                                            </Badge>
+                                                        )}
                                                         {item.isUsedInAccounting && (
                                                             <Badge variant="secondary" className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
                                                                 Used in Accounting
@@ -920,7 +1085,7 @@ export function InventoryOverview() {
                                                         <span>{item.type}</span>
                                                         {item.itemGroup && <span>• {item.itemGroup}</span>}
                                                         {item.itemCode && <span>• {item.itemCode}</span>}
-                                                        {item.unitSymbol && <span>• {item.unitSymbol}</span>}
+                                                        {(item.unitSymbol || item.unit) && <span>• {item.unitSymbol || item.unit}</span>}
                                                     </div>
                                                     {group.records.length > 1 && (
                                                         <Badge variant="outline" className="mt-1 text-[10px]">
@@ -932,10 +1097,21 @@ export function InventoryOverview() {
                                         </TableCell>
                                         <TableCell>
                                             <div className="space-y-1">
-                                                <div className="text-xs font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded w-fit">SN: {group.rootSerial || item.serialNumber || "N/A"}</div>
-                                                {item.macAddress && <div className="text-xs font-mono text-muted-foreground">MAC: {item.macAddress}</div>}
+                                                {Number(item.batchCount || 0) > 1 ? (
+                                                    <div className="text-xs font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded w-fit">SN: N/A (Batch-Tracked)</div>
+                                                ) : (
+                                                    <>
+                                                        <div className="text-xs font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded w-fit">SN: {group.rootSerial || item.serialNumber || "N/A"}</div>
+                                                        {item.macAddress && <div className="text-xs font-mono text-muted-foreground">MAC: {item.macAddress}</div>}
+                                                    </>
+                                                )}
                                                 <div className="text-xs text-muted-foreground">
-                                                    Remaining Qty <span className="font-bold text-foreground">{group.availableQty}</span>/{group.totalQty}
+                                                    Remaining Qty <span className="font-bold text-foreground">{group.availableQty}</span>/{group.totalQty}{(item.unitSymbol || item.unit) ? ` ${item.unitSymbol || item.unit}` : ""}
+                                                    {group.usedQty > 0 && (
+                                                        <span className="ml-1.5 text-amber-600 dark:text-amber-400 font-medium">
+                                                            ({group.usedQty} used)
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
                                         </TableCell>
@@ -978,20 +1154,36 @@ export function InventoryOverview() {
                                             </div>
                                         </TableCell>
                                         <TableCell>
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                                                        <MoreVertical className="h-4 w-4" />
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end">
-                                                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                    <DropdownMenuItem
-                                                        className="gap-2 cursor-pointer"
-                                                        onClick={() => setDetailsGroup(group)}
-                                                    >
-                                                        <HardDrive className="h-4 w-4" /> View Details
-                                                    </DropdownMenuItem>
+                                            <div className="flex items-center justify-end gap-1">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-8 w-8 text-sky-600 hover:text-sky-700 hover:bg-sky-50 dark:text-sky-400 dark:hover:bg-sky-950/40"
+                                                    title="View Batch Details (MAC / SNO / PON SNO)"
+                                                    onClick={() => setBatchModalItem(item)}
+                                                >
+                                                    <Eye className="h-4 w-4" />
+                                                </Button>
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <Button variant="ghost" size="icon" className="h-8 w-8">
+                                                            <MoreVertical className="h-4 w-4" />
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                                                        <DropdownMenuItem
+                                                            className="gap-2 cursor-pointer"
+                                                            onClick={() => setBatchModalItem(item)}
+                                                        >
+                                                            <Eye className="h-4 w-4" /> View Batch Details
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem
+                                                            className="gap-2 cursor-pointer"
+                                                            onClick={() => setDetailsGroup(group)}
+                                                        >
+                                                            <HardDrive className="h-4 w-4" /> View Details
+                                                        </DropdownMenuItem>
                                                     <DropdownMenuItem
                                                         className="gap-2 cursor-pointer"
                                                         onClick={() => openEditDialog(item)}
@@ -1016,25 +1208,29 @@ export function InventoryOverview() {
                                                     >
                                                         <History className="h-4 w-4" /> View History
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuSeparator />
-                                                    <DropdownMenuItem
-                                                        className="gap-2 cursor-pointer text-amber-600 dark:text-amber-500"
-                                                        onClick={() => {
-                                                            setReturnItemObj(item)
-                                                            setReturnDialogOpen(true)
-                                                        }}
-                                                    >
-                                                        <CheckCircle2 className="h-4 w-4" /> Return to Stock
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuItem
-                                                        className="gap-2 cursor-pointer text-rose-600 dark:text-rose-500"
-                                                        onClick={() => {
-                                                            setFaultyItemObj(item)
-                                                            setFaultyDialogOpen(true)
-                                                        }}
-                                                    >
-                                                        <AlertCircle className="h-4 w-4" /> Mark Faulty
-                                                    </DropdownMenuItem>
+                                                    {canReturnToStock && (
+                                                        <>
+                                                            <DropdownMenuSeparator />
+                                                            <DropdownMenuItem
+                                                                className="gap-2 cursor-pointer text-amber-600 dark:text-amber-500"
+                                                                onClick={() => {
+                                                                    setReturnItemObj(item)
+                                                                    setReturnDialogOpen(true)
+                                                                }}
+                                                            >
+                                                                <CheckCircle2 className="h-4 w-4" /> Return to Stock
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem
+                                                                className="gap-2 cursor-pointer text-rose-600 dark:text-rose-500"
+                                                                onClick={() => {
+                                                                    setFaultyItemObj(item)
+                                                                    setFaultyDialogOpen(true)
+                                                                }}
+                                                            >
+                                                                <AlertCircle className="h-4 w-4" /> Mark Faulty
+                                                            </DropdownMenuItem>
+                                                        </>
+                                                    )}
                                                     {item.status === "FAULTY" && (
                                                         <>
                                                             <DropdownMenuItem
@@ -1081,6 +1277,7 @@ export function InventoryOverview() {
                                                     </DropdownMenuItem>
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                     )
@@ -1160,7 +1357,492 @@ export function InventoryOverview() {
             </CardContainer>
                 </TabsContent>
 
-                {/* TAB 2: Hardware Inventory Breakdown */}
+                {/* TAB 2: All Batch Items */}
+                <TabsContent value="batches" className="m-0 space-y-4">
+                    <CardContainer title="All Batch Items">
+                        <div className="flex flex-col md:flex-row gap-3 mb-4">
+                            <div className="relative flex-1">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                <Input
+                                    placeholder="Search by BatchNo (MAC), SNO, PON SNO, Batch ID, parent item name/code, or customer..."
+                                    className="pl-10"
+                                    value={batchSearch}
+                                    onChange={(e) => { setBatchSearch(e.target.value); setBatchPage(1); }}
+                                />
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                                {[
+                                    { key: "ALL", label: `All (${allBatchesStats?.total ?? 0})` },
+                                    { key: "IN_STOCK", label: `Available (${allBatchesStats?.available ?? 0})` },
+                                    { key: "ASSIGNED_TO_USER", label: "User Assigned" },
+                                    { key: "ASSIGNED_TO_CUSTOMER", label: `Used (${allBatchesStats?.used ?? 0})` },
+                                ].map((st) => (
+                                    <Button
+                                        key={st.key}
+                                        size="sm"
+                                        variant={batchStatusFilter === st.key ? "default" : "outline"}
+                                        onClick={() => { setBatchStatusFilter(st.key); setBatchPage(1); }}
+                                        className="h-8 text-xs"
+                                    >
+                                        {st.label}
+                                    </Button>
+                                ))}
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => fetchAllBatches()}
+                                    disabled={loadingAllBatches}
+                                    className="h-8 text-xs"
+                                >
+                                    <RefreshCw className={`h-3.5 w-3.5 mr-1 ${loadingAllBatches ? "animate-spin" : ""}`} />
+                                    Refresh
+                                </Button>
+                            </div>
+                        </div>
+
+                        {returningBatchRow && (
+                            <div className="mb-4 rounded-lg border border-amber-300/80 bg-amber-50/50 dark:border-amber-800/70 dark:bg-amber-950/20 p-3 space-y-2.5">
+                                <div className="flex items-center justify-between text-xs font-semibold">
+                                    <span className="flex items-center gap-1.5 text-amber-900 dark:text-amber-200">
+                                        <RotateCcw className="h-3.5 w-3.5" />
+                                        Return Batch #{returningBatchRow.accountingBatchId} ({returningBatchRow.batchNo || returningBatchRow.serialNumber || "Unit"})
+                                        {returningBatchRow.customer?.customerUniqueId ? ` from ${returningBatchRow.customer.customerUniqueId}` : ""}
+                                    </span>
+                                    <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setReturningBatchRow(null)}>
+                                        Cancel
+                                    </Button>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <Select value={returnBatchReceivedByUserId} onValueChange={setReturnBatchReceivedByUserId}>
+                                        <SelectTrigger className="h-8 text-xs">
+                                            <SelectValue placeholder="Physically Received By (Staff) *" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {users.map((u) => (
+                                                <SelectItem key={u.id} value={String(u.id)}>
+                                                    {u.name || u.email}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+
+                                    <Select value={returnBatchMode} onValueChange={(v) => setReturnBatchMode(v as any)}>
+                                        <SelectTrigger className="h-8 text-xs">
+                                            <SelectValue placeholder="Return Custody Mode" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="USER_CUSTODY">Assign to Receiver (My Assigned)</SelectItem>
+                                            <SelectItem value="BRANCH_STOCK">Direct to Branch Stock</SelectItem>
+                                            <SelectItem value="HEAD_OFFICE">Direct to Head Office Stock</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+
+                                    {returnBatchMode === "BRANCH_STOCK" ? (
+                                        <Select value={returnBatchTargetBranchId} onValueChange={setReturnBatchTargetBranchId}>
+                                            <SelectTrigger className="h-8 text-xs">
+                                                <SelectValue placeholder="Target Branch" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="none">Receiver&apos;s Branch / Head Office</SelectItem>
+                                                {branches.map((b) => (
+                                                    <SelectItem key={b.id} value={String(b.id)}>
+                                                        {b.name}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    ) : (
+                                        <Input
+                                            value={returnBatchNote}
+                                            onChange={(e) => setReturnBatchNote(e.target.value)}
+                                            placeholder="Return remarks (optional)"
+                                            className="h-8 text-xs"
+                                        />
+                                    )}
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    {returnBatchMode === "BRANCH_STOCK" ? (
+                                        <Input
+                                            value={returnBatchNote}
+                                            onChange={(e) => setReturnBatchNote(e.target.value)}
+                                            placeholder="Return remarks (optional)"
+                                            className="h-8 text-xs flex-1 min-w-[200px]"
+                                        />
+                                    ) : (
+                                        <span className="text-[11px] text-muted-foreground">
+                                            Logs both who performed this return and who physically received the device.
+                                        </span>
+                                    )}
+                                    <Button
+                                        size="sm"
+                                        className="h-8 text-xs bg-amber-600 hover:bg-amber-700 text-white"
+                                        disabled={savingBatchReturn || !returnBatchReceivedByUserId}
+                                        onClick={handleSaveBatchRowReturn}
+                                    >
+                                        {savingBatchReturn ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
+                                        Confirm Return
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+
+                        {assigningBatchRow && (
+                            <div className="mb-4 rounded-lg border bg-muted/30 p-3 space-y-2.5">
+                                <div className="flex items-center justify-between text-xs font-semibold">
+                                    <span>
+                                        {assigningBatchRow.customerId ? "Reassign" : "Assign"} Batch #{assigningBatchRow.accountingBatchId} ({assigningBatchRow.batchNo || assigningBatchRow.serialNumber || "Unit"})
+                                        {assigningBatchRow.parentItem?.name ? ` — ${assigningBatchRow.parentItem.name}` : ""}
+                                        {assigningBatchRow.customer?.customerUniqueId ? ` (${assigningBatchRow.customer.customerUniqueId})` : ""}
+                                    </span>
+                                    <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setAssigningBatchRow(null)}>
+                                        Cancel
+                                    </Button>
+                                </div>
+                                {Boolean(assigningBatchRow.customerId || assigningBatchRow.status === "ASSIGNED_TO_CUSTOMER") && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <Select value={reassignBatchReceivedByUserId} onValueChange={setReassignBatchReceivedByUserId}>
+                                            <SelectTrigger className="h-8 text-xs border-amber-400">
+                                                <SelectValue placeholder="Physically Received From Customer By (Staff) *" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {users.map((u) => (
+                                                    <SelectItem key={u.id} value={String(u.id)}>
+                                                        {u.name || u.email}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <Input
+                                            value={reassignBatchNote}
+                                            onChange={(e) => setReassignBatchNote(e.target.value)}
+                                            placeholder="Reassignment remarks (optional)"
+                                            className="h-8 text-xs"
+                                        />
+                                    </div>
+                                )}
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <Select value={assignBatchBranchId} onValueChange={setAssignBatchBranchId}>
+                                        <SelectTrigger className="h-8 text-xs">
+                                            <SelectValue placeholder="Assign to Branch" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="none">Head Office / Unassigned</SelectItem>
+                                            {branches.map((b) => (
+                                                <SelectItem key={b.id} value={String(b.id)}>
+                                                    {b.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+
+                                    <Select value={assignBatchUserId} onValueChange={setAssignBatchUserId}>
+                                        <SelectTrigger className="h-8 text-xs">
+                                            <SelectValue placeholder="Assign to Staff User" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="none">No Specific User</SelectItem>
+                                            {users.map((u) => (
+                                                <SelectItem key={u.id} value={String(u.id)}>
+                                                    {u.name || u.email}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+
+                                    <Button
+                                        size="sm"
+                                        className="h-8 text-xs"
+                                        disabled={savingBatchAssign || (Boolean(assigningBatchRow.customerId) && !reassignBatchReceivedByUserId)}
+                                        onClick={handleSaveBatchRowAssign}
+                                    >
+                                        {savingBatchAssign ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <UserCheck className="mr-1.5 h-3.5 w-3.5" />}
+                                        {assigningBatchRow.customerId ? "Confirm Reassign" : "Save Assignment"}
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="rounded-lg border overflow-x-auto">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow className="bg-slate-50/70 dark:bg-slate-900/70">
+                                        <TableHead className="w-[90px]">Batch ID</TableHead>
+                                        <TableHead>Batch No</TableHead>
+                                        <TableHead>Parent Item</TableHead>
+                                        <TableHead>Batch Attributes</TableHead>
+                                        <TableHead className="w-[85px] text-right">Qty</TableHead>
+                                        <TableHead>Status / Location</TableHead>
+                                        <TableHead className="w-[90px] text-right">Action</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {loadingAllBatches ? (
+                                        <TableRow>
+                                            <TableCell colSpan={7} className="h-32 text-center">
+                                                <div className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                                                    <Loader2 className="h-4 w-4 animate-spin" /> Loading batch items...
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : allBatches.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell colSpan={7} className="h-32 text-center text-sm text-muted-foreground">
+                                                No batch items found matching your search.
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : (
+                                        allBatches.map((b) => {
+                                            const isOntOrRouter = ["ONT", "ROUTE", "ROUTER"].includes(String(b.parentItem?.type || "").trim().toUpperCase())
+                                            let parsedAttrs: Array<{ attribute: string; value: string }> = []
+                                            if (b.rawAttributesJson) {
+                                                try {
+                                                    const rawArr = JSON.parse(b.rawAttributesJson)
+                                                    if (Array.isArray(rawArr)) {
+                                                        parsedAttrs = rawArr
+                                                            .map((e: any) => ({
+                                                                attribute: String(e?.Attribute ?? e?.attribute ?? e?.Name ?? e?.name ?? "").trim(),
+                                                                value: String(e?.Value ?? e?.value ?? "").trim(),
+                                                            }))
+                                                            .filter((x) => x.attribute || x.value)
+                                                    }
+                                                } catch {}
+                                            }
+                                            return (
+                                            <TableRow key={b.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
+                                                <TableCell className="font-mono text-xs font-semibold">
+                                                    #{b.accountingBatchId}
+                                                </TableCell>
+                                                <TableCell className="font-mono text-xs">
+                                                    <div className="flex flex-col">
+                                                        <span>{b.batchNo || "—"}</span>
+                                                        {isOntOrRouter && b.batchNo && (
+                                                            <span className="text-[10px] text-muted-foreground">MAC</span>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="text-[11px] font-medium cursor-pointer border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
+                                                            onClick={() => {
+                                                                if (b.parentItem) {
+                                                                    setBatchModalItem(b.parentItem)
+                                                                }
+                                                            }}
+                                                        >
+                                                            {b.parentItem?.name || b.itemName || `Item #${b.accountingItemId}`}
+                                                        </Badge>
+                                                        {b.parentItem?.itemCode && (
+                                                            <span className="text-[10px] font-mono text-muted-foreground">
+                                                                {b.parentItem.itemCode}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="text-xs">
+                                                    {isOntOrRouter ? (
+                                                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                                                            <Badge variant="secondary" className="font-normal">
+                                                                SNO: {b.serialNumber || "—"}
+                                                            </Badge>
+                                                            {b.ponSerialNumber ? (
+                                                                <Badge variant="outline" className="border-emerald-300 text-emerald-700 dark:text-emerald-400 font-normal">
+                                                                    PON: {b.ponSerialNumber}
+                                                                </Badge>
+                                                            ) : (
+                                                                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 font-normal">
+                                                                    PON: Missing
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    ) : parsedAttrs.length > 0 ? (
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {parsedAttrs.map((a, idx) => (
+                                                                <Badge key={idx} variant="secondary" className="font-mono text-[11px] font-normal">
+                                                                    {a.attribute ? `${a.attribute}: ` : ""}{a.value || "—"}
+                                                                </Badge>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-muted-foreground">—</span>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="text-right font-mono text-xs">
+                                                    {b.stockQty}{b.parentItem?.unitSymbol || b.parentItem?.unit ? ` ${b.parentItem.unitSymbol || b.parentItem.unit}` : ""}
+                                                </TableCell>
+                                                <TableCell className="text-xs">
+                                                    <div className="flex flex-wrap items-center gap-1">
+                                                        <Badge variant="outline" className="text-[10px]">
+                                                            {b.status}
+                                                        </Badge>
+                                                        {b.branch?.name && (
+                                                            <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground">
+                                                                <Building2 className="h-3 w-3" /> {b.branch.name}
+                                                            </span>
+                                                        )}
+                                                        {b.user?.name && (
+                                                            <span className="text-[11px] text-muted-foreground">• {b.user.name}</span>
+                                                        )}
+                                                        {b.customer?.customerUniqueId && (
+                                                            <span className="text-[11px] font-medium text-primary">• {b.customer.customerUniqueId}</span>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                                        {!b.customerId ? (
+                                                            <>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="h-7 px-2 text-xs"
+                                                                    onClick={() => {
+                                                                        setReturningBatchRow(null)
+                                                                        setAssigningBatchRow(b)
+                                                                        setAssignBatchBranchId(b.branchId ? String(b.branchId) : "none")
+                                                                        setAssignBatchUserId(b.userId ? String(b.userId) : "none")
+                                                                        setReassignBatchReceivedByUserId("")
+                                                                        setReassignBatchNote("")
+                                                                    }}
+                                                                >
+                                                                    Assign
+                                                                </Button>
+                                                                {canReturnToStock && (b.userId || b.branchId) && (
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        className="h-7 px-2 text-xs border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300"
+                                                                        onClick={() => {
+                                                                            setAssigningBatchRow(null)
+                                                                            setReturningBatchRow(b)
+                                                                            setReturnBatchReceivedByUserId("")
+                                                                            setReturnBatchMode("HEAD_OFFICE")
+                                                                            setReturnBatchTargetBranchId("none")
+                                                                            setReturnBatchNote("")
+                                                                        }}
+                                                                    >
+                                                                        <RotateCcw className="h-3 w-3 mr-1" />
+                                                                        Return
+                                                                    </Button>
+                                                                )}
+                                                            </>
+                                                        ) : canReturnToStock ? (
+                                                            <>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="h-7 px-2 text-xs border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300"
+                                                                    onClick={() => {
+                                                                        setAssigningBatchRow(null)
+                                                                        setReturningBatchRow(b)
+                                                                        setReturnBatchReceivedByUserId("")
+                                                                        setReturnBatchMode("USER_CUSTODY")
+                                                                        setReturnBatchTargetBranchId(b.branchId ? String(b.branchId) : "none")
+                                                                        setReturnBatchNote("")
+                                                                    }}
+                                                                >
+                                                                    <RotateCcw className="h-3 w-3 mr-1" />
+                                                                    Return
+                                                                </Button>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="h-7 px-2 text-xs"
+                                                                    onClick={() => {
+                                                                        setReturningBatchRow(null)
+                                                                        setAssigningBatchRow(b)
+                                                                        setAssignBatchBranchId(b.branchId ? String(b.branchId) : "none")
+                                                                        setAssignBatchUserId("none")
+                                                                        setReassignBatchReceivedByUserId("")
+                                                                        setReassignBatchNote("")
+                                                                    }}
+                                                                >
+                                                                    <ArrowRightLeft className="h-3 w-3 mr-1" />
+                                                                    Reassign
+                                                                </Button>
+                                                            </>
+                                                        ) : null}
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                            )
+                                        })
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </div>
+
+                        {batchPagination.total > 0 && (
+                            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t mt-4">
+                                <div className="text-sm text-muted-foreground">
+                                    Showing{" "}
+                                    <span className="font-medium text-foreground">
+                                        {Math.min(batchPagination.total, (batchPage - 1) * batchLimit + 1)}
+                                    </span>{" "}
+                                    to{" "}
+                                    <span className="font-medium text-foreground">
+                                        {Math.min(batchPagination.total, batchPage * batchLimit)}
+                                    </span>{" "}
+                                    of <span className="font-medium text-foreground">{batchPagination.total.toLocaleString()}</span> batch items
+                                </div>
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <div className="flex items-center space-x-2">
+                                        <span className="text-sm text-muted-foreground">Rows per page:</span>
+                                        <select
+                                            className="h-8 rounded-md border border-input bg-background px-2 py-1 text-sm"
+                                            value={batchLimit}
+                                            onChange={(e) => {
+                                                setBatchLimit(Number(e.target.value) || 25)
+                                                setBatchPage(1)
+                                            }}
+                                        >
+                                            {[10, 25, 50, 100].map((lim) => (
+                                                <option key={lim} value={lim}>{lim}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="flex items-center space-x-1">
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setBatchPage((p) => Math.max(1, p - 1))}
+                                            disabled={batchPage <= 1}
+                                        >
+                                            Previous
+                                        </Button>
+                                        {Array.from({ length: batchPagination.totalPages }, (_, i) => i + 1)
+                                            .filter((p) => Math.abs(p - batchPage) <= 2 || p === 1 || p === batchPagination.totalPages)
+                                            .map((p, idx, arr) => (
+                                                <React.Fragment key={p}>
+                                                    {idx > 0 && arr[idx - 1] !== p - 1 && (
+                                                        <span className="px-2 text-muted-foreground">…</span>
+                                                    )}
+                                                    <Button
+                                                        variant={batchPage === p ? "default" : "outline"}
+                                                        size="sm"
+                                                        onClick={() => setBatchPage(p)}
+                                                    >
+                                                        {p}
+                                                    </Button>
+                                                </React.Fragment>
+                                            ))}
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setBatchPage((p) => Math.min(batchPagination.totalPages, p + 1))}
+                                            disabled={batchPage >= batchPagination.totalPages}
+                                        >
+                                            Next
+                                        </Button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </CardContainer>
+                </TabsContent>
+
+                {/* TAB 3: Hardware Inventory Breakdown */}
                 <TabsContent value="breakdown" className="m-0 space-y-4">
                     <div className="space-y-3">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1560,7 +2242,23 @@ export function InventoryOverview() {
                                 disabled={serializedTypes.has(editForm.type)}
                             />
                         </div>
-                        <div className="space-y-2 md:col-span-2">
+                        <div className="space-y-2">
+                            <Label>Unit (e.g. Pieces, Roll, Meter)</Label>
+                            <Input
+                                value={editForm.unit}
+                                onChange={(e) => updateEditForm("unit", e.target.value)}
+                                placeholder="Pieces"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Unit Symbol (e.g. Pcs, Mtr, Roll)</Label>
+                            <Input
+                                value={editForm.unitSymbol}
+                                onChange={(e) => updateEditForm("unitSymbol", e.target.value)}
+                                placeholder="Pcs"
+                            />
+                        </div>
+                        <div className="space-y-2">
                             <Label>Condition</Label>
                             <Input value={editForm.condition} onChange={(e) => updateEditForm("condition", e.target.value)} />
                         </div>
@@ -1603,7 +2301,12 @@ export function InventoryOverview() {
                                 </div>
                                 <div className="rounded-lg border p-3">
                                     <div className="text-xs text-muted-foreground">Quantity</div>
-                                    <div className="font-semibold"><span className="font-bold text-foreground">{detailsGroup.availableQty}</span>/{detailsGroup.totalQty} remaining</div>
+                                    <div className="font-semibold">
+                                        <span className="font-bold text-foreground">{detailsGroup.availableQty}</span>/{detailsGroup.totalQty} remaining
+                                        {detailsGroup.usedQty > 0 && (
+                                            <span className="ml-1.5 text-xs text-amber-600 dark:text-amber-400">({detailsGroup.usedQty} used)</span>
+                                        )}
+                                    </div>
                                 </div>
                                 <div className="rounded-lg border p-3">
                                     <div className="text-xs text-muted-foreground">Records</div>
@@ -1642,7 +2345,9 @@ export function InventoryOverview() {
                                                 </TableCell>
                                                 <TableCell>{getStatusBadge(record.status)}</TableCell>
                                                 <TableCell>
-                                                    <div className="text-sm font-medium"><span className="font-bold text-foreground">{record.availableQty || 0}</span>/{record.qty || 1}</div>
+                                                    <div className="text-sm font-medium">
+                                                        <span className="font-bold text-foreground">{record.availableQty || 0}</span>/{record.qty || 1}{(record.unitSymbol || record.unit) ? ` ${record.unitSymbol || record.unit}` : ""}
+                                                    </div>
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="text-xs">
@@ -1838,7 +2543,26 @@ export function InventoryOverview() {
                                                     <span className="text-foreground capitalize">{((log.toStatus || log.action || '').replace(/_/g, ' ')).toLowerCase()}</span>
                                                     <span className="text-muted-foreground font-normal">{new Date(log.createdAt).toLocaleString()}</span>
                                                 </div>
-                                                <div className="text-xs text-muted-foreground">{log.note || 'No notes provided.'}</div>
+                                                {(log.actionByUser || log.toUser || log.toBranch) && (
+                                                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                                        {log.actionByUser && (
+                                                            <Badge variant="outline" className="text-[10px] font-normal">
+                                                                Action By: {log.actionByUser.name || log.actionByUser.email}
+                                                            </Badge>
+                                                        )}
+                                                        {log.toUser && (
+                                                            <Badge variant="secondary" className="text-[10px] font-normal bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                                                                Received / Assigned To: {log.toUser.name || log.toUser.email}
+                                                            </Badge>
+                                                        )}
+                                                        {log.toBranch && (
+                                                            <Badge variant="secondary" className="text-[10px] font-normal">
+                                                                Branch: {log.toBranch.name}
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                )}
+                                                <div className="text-xs text-muted-foreground break-words">{log.note || 'No notes provided.'}</div>
                                             </div>
                                         </div>
                                     ))
@@ -1848,6 +2572,16 @@ export function InventoryOverview() {
                     )}
                 </SheetContent>
             </Sheet>
+            <ItemBatchesDialog
+                open={Boolean(batchModalItem)}
+                onOpenChange={(open) => {
+                    if (!open) setBatchModalItem(null)
+                }}
+                item={batchModalItem}
+                branches={branches}
+                users={users}
+                onBatchUpdated={fetchInventory}
+            />
         </div>
     )
 }

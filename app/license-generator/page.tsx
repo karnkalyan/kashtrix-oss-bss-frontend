@@ -19,7 +19,7 @@ import { LicenseStatus } from "@/components/master-settings/license-settings"
 
 export default function LicenseGeneratorPage() {
   const router = useRouter()
-  const { user, loading } = useAuth()
+  const { user, loading, isPlatformSuperAdmin } = useAuth()
   const [status, setStatus] = useState<LicenseStatus | null>(null)
   const [token, setToken] = useState("")
   const [activating, setActivating] = useState(false)
@@ -27,10 +27,11 @@ export default function LicenseGeneratorPage() {
 
   const isAdmin = useMemo(() => {
     if (!user) return false
+    if (isPlatformSuperAdmin) return true
     const roleStr = typeof user.role === "string" ? user.role : user.role?.name || ""
     const roleName = roleStr.toLowerCase()
     return roleName === "administrator" || roleName === "admin"
-  }, [user])
+  }, [user, isPlatformSuperAdmin])
 
   useEffect(() => {
     if (!loading && !isAdmin) {

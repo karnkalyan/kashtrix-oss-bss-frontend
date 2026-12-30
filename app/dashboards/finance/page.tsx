@@ -3,12 +3,17 @@
 import React, { useEffect, useState, useCallback } from "react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { apiRequest } from "@/lib/api"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Loader2, RefreshCw } from "lucide-react"
 
 export default function FinanceDashboardPage() {
+  const { isPageItemPermitted } = usePlatformCustomization()
+  const showKpis = isPageItemPermitted("dashboard_widgets", "finance_kpis")
+  const showOrgCollection = isPageItemPermitted("dashboard_widgets", "finance_org_collection")
+  const showPaymentMethods = isPageItemPermitted("dashboard_widgets", "finance_payment_methods")
   const todayStr = new Date().toISOString().slice(0, 10)
   const [fromDate, setFromDate] = useState(todayStr)
   const [toDate, setToDate] = useState(todayStr)
@@ -54,6 +59,7 @@ export default function FinanceDashboardPage() {
           </div>
         </div>
 
+        {showKpis && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <Card className="bg-emerald-600 text-white border-0"><CardContent className="p-4"><div className="text-xl font-bold">NPR {Number(kpis.totalAmount || 0).toLocaleString()}</div><div className="text-xs opacity-90">Total Collected</div></CardContent></Card>
           <Card className="bg-rose-600 text-white border-0"><CardContent className="p-4"><div className="text-xl font-bold">NPR {Number(kpis.remainingBalance || 0).toLocaleString()}</div><div className="text-xs opacity-90">Remaining Unpaid Balance</div></CardContent></Card>
@@ -61,8 +67,10 @@ export default function FinanceDashboardPage() {
           <Card className="bg-amber-500 text-white border-0"><CardContent className="p-4"><div className="text-xl font-bold">NPR {Number(kpis.onlineAmount || 0).toLocaleString()}</div><div className="text-xs opacity-90">Online</div></CardContent></Card>
           <Card className="bg-cyan-600 text-white border-0"><CardContent className="p-4"><div className="text-xl font-bold">NPR {Number(kpis.otherAmount || 0).toLocaleString()}</div><div className="text-xs opacity-90">Other / Bank</div></CardContent></Card>
         </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {showOrgCollection && (
           <Card className="lg:col-span-2">
             <CardHeader><CardTitle className="text-base">Org / Branch Collection</CardTitle></CardHeader>
             <CardContent className="overflow-x-auto">
@@ -92,8 +100,10 @@ export default function FinanceDashboardPage() {
               </table>
             </CardContent>
           </Card>
+          )}
 
           <div className="space-y-6">
+            {showPaymentMethods && (
             <Card>
               <CardHeader><CardTitle className="text-base">Income by Payment Method</CardTitle></CardHeader>
               <CardContent>
@@ -111,6 +121,7 @@ export default function FinanceDashboardPage() {
                 )}
               </CardContent>
             </Card>
+            )}
 
             <Card>
               <CardHeader><CardTitle className="text-base">Daily Collection</CardTitle></CardHeader>

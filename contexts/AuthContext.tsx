@@ -45,6 +45,7 @@ interface AuthContextType {
   impersonating: boolean;
   defaultReadPermissions: boolean;
   isSystemAdmin: boolean;
+  isPlatformSuperAdmin: boolean;
   setUser: (user: AuthUser | null) => void;
   refreshUser: () => Promise<void>;
   hasPermission: (permission: string) => boolean;
@@ -60,6 +61,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [impersonating, setImpersonating] = useState(false);
   const [defaultReadPermissions, setDefaultReadPermissions] = useState(true);
+  const [platformDisabledPermissions, setPlatformDisabledPermissions] = useState<string[]>([]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const custom = e as CustomEvent<string[]>;
+      setPlatformDisabledPermissions(Array.isArray(custom.detail) ? custom.detail : []);
+    };
+    window.addEventListener("platform-disabled-permissions", handler);
+    return () => window.removeEventListener("platform-disabled-permissions", handler);
+  }, []);
 
   const setUser = useCallback((u: AuthUser | null) => {
     setUserState(u);
@@ -107,6 +118,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         setUser(data.user);
         setImpersonating(Boolean(data.impersonating));
+        if (Array.isArray((data as any).platformDisabledPermissions)) {
+          setPlatformDisabledPermissions((data as any).platformDisabledPermissions);
+        } else if (Array.isArray((data.user as any).platformDisabledPermissions)) {
+          setPlatformDisabledPermissions((data.user as any).platformDisabledPermissions);
+        }
         if (data.defaultReadPermissions !== undefined) {
           setDefaultReadPermissions(Boolean(data.defaultReadPermissions));
         }
@@ -120,24 +136,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [setUser]);
 
-  const roleNameLower = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase();
+  const roleNameLower = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").trim().toLowerCase();
+  const isPlatformSuperAdmin = Boolean(user?.isPlatformSuperAdmin);
   const isSystemAdmin =
+    isPlatformSuperAdmin ||
     roleNameLower === "administrator" ||
     roleNameLower === "admin" ||
     roleNameLower === "super admin" ||
     roleNameLower === "superadmin" ||
     roleNameLower === "isp_admin" ||
-    roleNameLower === "isp admin";
+    roleNameLower === "isp admin" ||
+    roleNameLower === "global admin" ||
+    roleNameLower === "global_admin";
 
   const hasPermission = useCallback(
     (permission: string) => {
       if (!permission) return true;
+      const lower = permission.toLowerCase();
+      const isNegativeRestrictionFlag =
+        lower.includes("_disable_") ||
+        lower.startsWith("disable_") ||
+        lower.endsWith("_readonly") ||
+        lower === "sub_readonly";
+
+      if (isNegativeRestrictionFlag) {
+        if (isPlatformSuperAdmin || isSystemAdmin) return false;
+        const permList = (user as any)?.effectivePermissions ?? user?.role?.permissions;
+        if (!Array.isArray(permList)) return false;
+        return permList.some((p: any) => p?.name === permission);
+      }
+
+      if (isPlatformSuperAdmin) return true;
+      if (platformDisabledPermissions.some((p) => String(p).toLowerCase() === lower)) {
+        return false;
+      }
       if (isSystemAdmin) return true;
       const permList = (user as any)?.effectivePermissions ?? user?.role?.permissions;
       if (!Array.isArray(permList)) return false;
       return permList.some((p: any) => p?.name === permission);
     },
-    [user, isSystemAdmin]
+    [user, isPlatformSuperAdmin, isSystemAdmin, platformDisabledPermissions]
   );
 
   const logout = useCallback(async () => {
@@ -216,7 +254,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, impersonating, defaultReadPermissions, isSystemAdmin, setUser, refreshUser, hasPermission, logout, switchUser, revertToAdmin }}
+      value={{ user, loading, impersonating, defaultReadPermissions, isSystemAdmin, isPlatformSuperAdmin, setUser, refreshUser, hasPermission, logout, switchUser, revertToAdmin }}
     >
       {children}
     </AuthContext.Provider>

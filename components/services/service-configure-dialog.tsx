@@ -191,6 +191,20 @@ const defaultServiceTemplates: Record<string, { baseUrl: string; apiVersion: str
             sim_slot: "",
             device_id: ""
         }, null, 2)
+    },
+    TWILIO: {
+        baseUrl: "https://api.twilio.com/2010-04-01",
+        apiVersion: "2010-04-01",
+        config: JSON.stringify({
+            timeout: 15000,
+            defaultCredentials: {
+                account_sid: "",
+                auth_token: "",
+                from_number: "",
+                messaging_service_sid: "",
+                voice_twiml_url: ""
+            }
+        }, null, 2)
     }
 };
 

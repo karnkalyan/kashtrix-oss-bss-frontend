@@ -31,7 +31,7 @@ interface PageHeaderProps {
 
   breadcrumbs?: Breadcrumb[]
 
-  actions?: PageAction[]
+  actions?: PageAction[] | React.ReactNode
 }
 
 export function PageHeader({
@@ -43,7 +43,7 @@ export function PageHeader({
   actions,
 }: PageHeaderProps) {
   return (
-    <header data-ui="page-header" className="space-y-4 border-b border-border pb-5">
+    <header data-ui="page-header" className="app-page-header space-y-4 border-b border-border pb-5">
       {/* Breadcrumbs */}
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center text-[11px] text-muted-foreground">
@@ -100,28 +100,36 @@ export function PageHeader({
         </div>
 
         {/* Actions */}
-        {actions && actions.length > 0 && (
-          <div className="flex shrink-0 flex-wrap gap-2">
-            {actions.map((action, index) =>
-              action.component ? (
-                <React.Fragment key={index}>
-                  {action.component}
-                </React.Fragment>
-              ) : action.href ? (
-                <Button asChild key={index} variant={action.variant}>
-                  <Link href={action.href}>
-                    {action.icon}
-                    {action.label}
-                  </Link>
-                </Button>
-              ) : (
-                <Button key={index} variant={action.variant} onClick={action.onClick}>
-                  {action.icon}
-                  {action.label}
-                </Button>
-              )
-            )}
-          </div>
+        {actions && (
+          Array.isArray(actions) ? (
+            actions.length > 0 ? (
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {actions.map((action, index) =>
+                  action.component ? (
+                    <React.Fragment key={index}>
+                      {action.component}
+                    </React.Fragment>
+                  ) : action.href ? (
+                    <Button asChild key={index} variant={action.variant}>
+                      <Link href={action.href}>
+                        {action.icon}
+                        {action.label}
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button key={index} variant={action.variant} onClick={action.onClick}>
+                      {action.icon}
+                      {action.label}
+                    </Button>
+                  )
+                )}
+              </div>
+            ) : null
+          ) : (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {actions}
+            </div>
+          )
         )}
       </div>
     </header>

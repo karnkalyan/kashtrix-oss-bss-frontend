@@ -28,8 +28,8 @@ import dynamic from 'next/dynamic'
 import "leaflet/dist/leaflet.css"
 import { useMapEvents, useMap } from 'react-leaflet'
 
-// Dynamically import Leaflet components
-const MapContainer = dynamic(() => import('react-leaflet').then(mod => mod.MapContainer), { ssr: false })
+// Dynamically import SafeMapContainer to prevent React 19 double-init crash
+const MapContainer = dynamic(() => import('@/components/maps/safe-map-container').then(mod => mod.SafeMapContainer), { ssr: false })
 const TileLayer = dynamic(() => import('react-leaflet').then(mod => mod.TileLayer), { ssr: false })
 const Marker = dynamic(() => import('react-leaflet').then(mod => mod.Marker), { ssr: false })
 const Popup = dynamic(() => import('react-leaflet').then(mod => mod.Popup), { ssr: false })

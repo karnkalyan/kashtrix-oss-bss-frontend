@@ -61,6 +61,15 @@ export function ExtraChargesSettings() {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [inventoryGroupOptions, setInventoryGroupOptions] = useState<Option[]>([])
+  const [allowLocalChargeCreation, setAllowLocalChargeCreation] = useState<boolean>(false)
+
+  useEffect(() => {
+    apiRequest<any>("/settings")
+      .then((cfg) => {
+        setAllowLocalChargeCreation(String(cfg?.allowLocalOneTimeChargeCreation || "false").toLowerCase() === "true")
+      })
+      .catch(() => setAllowLocalChargeCreation(false))
+  }, [])
 
   const ITEM_TYPES: Option[] = [
     { value: "INTERNET", label: "Internet" },
@@ -521,13 +530,19 @@ export function ExtraChargesSettings() {
 
       {!isAdding && !editingId && (
         <div className="flex flex-wrap justify-between items-center gap-2 mb-6">
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={() => setIsAdding(true)}
-              className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white"
-            >
-              <Plus className="mr-2 h-4 w-4" /> Add New Item
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {allowLocalChargeCreation ? (
+              <Button
+                onClick={() => setIsAdding(true)}
+                className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white"
+              >
+                <Plus className="mr-2 h-4 w-4" /> Add New Item
+              </Button>
+            ) : (
+                <span className="inline-flex items-center rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                  Accounting Sync Only — Local item creation disabled
+                </span>
+            )}
 
             <Button
               onClick={handleSyncWithTshul}
@@ -597,6 +612,11 @@ export function ExtraChargesSettings() {
                           {charge.isDropWireDynamic && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-600 border border-amber-500/20">
                               Drop Wire Dynamic/m
+                            </span>
+                          )}
+                          {(charge as any).accountingBatchId && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-sky-500/10 text-sky-600 border border-sky-500/20">
+                              Batch #{(charge as any).accountingBatchId}
                             </span>
                           )}
                         </div>

@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input"
 import { CalendarDateInput } from "@/components/ui/calendar-date-input"
 import { useState, useEffect } from "react"
 import { apiRequest } from "@/lib/api"
+import { useAuth } from "@/contexts/AuthContext"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { toast } from "react-hot-toast"
 import {
     Download,
@@ -29,6 +31,19 @@ import {
 } from "lucide-react"
 
 export default function LeadReportsPage() {
+    const { isPlatformSuperAdmin, hasPermission } = useAuth()
+    const { isPageItemPermitted, getPageOverride } = usePlatformCustomization()
+    const pageOverride = getPageOverride("/leads/reports")
+    const showSummary = isPageItemPermitted("leads_reports", "summary")
+    const showByStatus = isPageItemPermitted("leads_reports", "byStatus")
+    const showBySource = isPageItemPermitted("leads_reports", "bySource")
+    const showRecentLeads = isPageItemPermitted("leads_reports", "recentLeads")
+    const canExport =
+        isPlatformSuperAdmin ||
+        (isPageItemPermitted("leads_reports", "export") &&
+            hasPermission("export_data") &&
+            !hasPermission("customer_disable_excel_export_report"))
+
     const [reportData, setReportData] = useState<any>(null)
     const [loading, setLoading] = useState(false)
     const [dateRange, setDateRange] = useState({
@@ -130,8 +145,8 @@ export default function LeadReportsPage() {
         <DashboardLayout>
             <div className="space-y-6">
                 <PageHeader
-                    title="Lead Reports"
-                    description="Analyze lead performance and conversion metrics"
+                    title={pageOverride?.title || "Lead Reports"}
+                    description={pageOverride?.description || "Analyze lead performance and conversion metrics"}
                     showBackButton
                 />
 
@@ -177,10 +192,12 @@ export default function LeadReportsPage() {
                             {loading ? "Generating..." : "Refresh Report"}
                         </Button>
 
+                        {canExport && (
                         <Button variant="outline" onClick={handleExport} className="flex items-center gap-2">
                             <Download className="h-4 w-4" />
                             Export CSV
                         </Button>
+                        )}
                     </div>
                 </CardContainer>
 
@@ -189,6 +206,7 @@ export default function LeadReportsPage() {
                 ) : reportData ? (
                     <>
                         {/* Summary Stats */}
+                        {showSummary && (
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <div className="bg-white border rounded-lg p-4">
                                 <div className="flex items-center justify-between">
@@ -236,11 +254,13 @@ export default function LeadReportsPage() {
                                 </div>
                             </div>
                         </div>
+                        )}
 
                         {/* Detailed Report */}
                         <CardContainer title="Detailed Analysis" description="Breakdown of lead statistics">
                             <div className="space-y-6">
                                 {/* Status Distribution */}
+                                {showByStatus && (
                                 <div>
                                     <h4 className="font-medium mb-3">Lead Status Distribution</h4>
                                     <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -280,9 +300,10 @@ export default function LeadReportsPage() {
                                         </div>
                                     </div>
                                 </div>
+                                )}
 
                                 {/* Source Distribution */}
-                                {reportData.sourceDistribution && Object.keys(reportData.sourceDistribution).length > 0 && (
+                                {showBySource && reportData.sourceDistribution && Object.keys(reportData.sourceDistribution).length > 0 && (
                                     <div>
                                         <h4 className="font-medium mb-3">Lead Source Distribution</h4>
                                         <div className="space-y-2">
@@ -307,7 +328,7 @@ export default function LeadReportsPage() {
                                 )}
 
                                 {/* Recent Leads */}
-                                {reportData.leads && reportData.leads.length > 0 && (
+                                {showRecentLeads && reportData.leads && reportData.leads.length > 0 && (
                                     <div>
                                         <h4 className="font-medium mb-3">Recent Leads ({reportData.leads.length})</h4>
                                         <div className="border rounded-lg overflow-hidden">

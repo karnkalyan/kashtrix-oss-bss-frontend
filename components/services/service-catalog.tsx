@@ -30,7 +30,7 @@ const categories: (ServiceCategory | 'ALL')[] = [
     'OTHER'
 ];
 
-const SMS_PROVIDER_CODES = ["AAKASHSMS", "SPARROWSMS", "KASHTRIX_SMS_GATEWAY"];
+const SMS_PROVIDER_CODES = ["AAKASHSMS", "SPARROWSMS", "KASHTRIX_SMS_GATEWAY", "TWILIO"];
 const VOIP_PROVIDER_CODES = ["YEASTAR", "ASTERISK"];
 const BILLING_PROVIDER_CODES = ["TSHUL", "NEPURIX"];
 const AI_PROVIDER_CODES = ["GEMINI", "OPENAI", "ANTHROPIC"];
@@ -68,6 +68,20 @@ const defaultProviderTemplates: Record<string, { baseUrl: string; apiVersion: st
         config: {
             sim_slot: "",
             device_id: ""
+        }
+    },
+    TWILIO: {
+        baseUrl: "https://api.twilio.com/2010-04-01",
+        apiVersion: "2010-04-01",
+        config: {
+            timeout: 15000,
+            defaultCredentials: {
+                account_sid: "",
+                auth_token: "",
+                from_number: "",
+                messaging_service_sid: "",
+                voice_twiml_url: ""
+            }
         }
     },
     YEASTAR: {

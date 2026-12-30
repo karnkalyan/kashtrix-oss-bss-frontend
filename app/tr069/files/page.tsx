@@ -71,7 +71,7 @@ export default function FilesPage() {
     }
     try {
       setIsUploading(true);
-      toast.loading("Uploading file to GenieACS storage...", { id: "file-up" });
+      toast.loading("Uploading file to ACS storage...", { id: "file-up" });
       const res = await apiRequest<{ success: boolean; message: string }>("/services/genieacs/files", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

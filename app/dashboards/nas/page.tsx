@@ -3,12 +3,15 @@
 import React, { useEffect, useState } from "react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { apiRequest } from "@/lib/api"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Loader2, RefreshCw, Server } from "lucide-react"
 
 export default function NasDashboardPage() {
+  const { isPageItemPermitted } = usePlatformCustomization()
+  const showNasSessions = isPageItemPermitted("dashboard_widgets", "nas_sessions")
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<any>(null)
 
@@ -44,12 +47,15 @@ export default function NasDashboardPage() {
           </Button>
         </div>
 
+        {showNasSessions && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Card className="bg-blue-600 text-white border-0"><CardContent className="p-4"><div className="text-2xl font-bold">{data?.totalNas ?? 0}</div><div className="text-xs opacity-90">Total NAS Devices</div></CardContent></Card>
           <Card className="bg-emerald-600 text-white border-0"><CardContent className="p-4"><div className="text-2xl font-bold">{data?.activeNas ?? 0}</div><div className="text-xs opacity-90">Active NAS</div></CardContent></Card>
           <Card className="bg-indigo-600 text-white border-0"><CardContent className="p-4"><div className="text-2xl font-bold">{data?.totalActiveSessions ?? 0}</div><div className="text-xs opacity-90">Total Active RADIUS Sessions</div></CardContent></Card>
         </div>
+        )}
 
+        {showNasSessions && (
         <Card>
           <CardHeader><CardTitle className="text-base flex items-center gap-2"><Server className="h-4 w-4" /> NAS Devices & Sessions</CardTitle></CardHeader>
           <CardContent className="overflow-x-auto">
@@ -85,6 +91,7 @@ export default function NasDashboardPage() {
             </table>
           </CardContent>
         </Card>
+        )}
       </div>
     </DashboardLayout>
   )

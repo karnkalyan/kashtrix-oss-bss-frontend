@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react"
 import Link from "next/link"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { apiRequest } from "@/lib/api"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -13,6 +14,10 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from "recha
 const COLORS = ["#2563eb", "#16a34a", "#f59e0b", "#e11d48", "#7c3aed", "#0891b2", "#64748b", "#ea580c"]
 
 export default function CustomerDashboardPage() {
+  const { isPageItemPermitted } = usePlatformCustomization()
+  const showCustKpis = isPageItemPermitted("dashboard_widgets", "customer_kpis")
+  const showPlanDist = isPageItemPermitted("dashboard_widgets", "customer_plan_distribution")
+  const showBranchBreakdown = isPageItemPermitted("dashboard_widgets", "customer_branch_breakdown")
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<any>(null)
 
@@ -52,6 +57,7 @@ export default function CustomerDashboardPage() {
           </Button>
         </div>
 
+        {showCustKpis && (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
           <Link href="/customers/all" className="block"><Card className="bg-blue-600 text-white border-0 h-full hover:brightness-105 transition cursor-pointer"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.total ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Total Customers</div></CardContent></Card></Link>
           <Link href="/customers/all?status=active" className="block"><Card className="bg-emerald-600 text-white border-0 h-full hover:brightness-105 transition cursor-pointer"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.active ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Active</div></CardContent></Card></Link>
@@ -61,7 +67,9 @@ export default function CustomerDashboardPage() {
           <Card className="bg-cyan-600 text-white border-0"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.activeConnections ?? kpis.onlineSessions ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Online (RADIUS Sessions)</div></CardContent></Card>
           <Link href="/customers/all?onlineStatus=offline" className="block"><Card className="bg-slate-600 text-white border-0 h-full hover:brightness-105 transition cursor-pointer"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.offline ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Offline</div></CardContent></Card></Link>
         </div>
+        )}
 
+        {showPlanDist && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader><CardTitle className="text-base">Customer Package Distribution</CardTitle></CardHeader>
@@ -108,7 +116,9 @@ export default function CustomerDashboardPage() {
             </CardContent>
           </Card>
         </div>
+        )}
 
+        {showBranchBreakdown && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {branches.map((b: any) => (
             <Card key={b.branchId}>
@@ -136,6 +146,7 @@ export default function CustomerDashboardPage() {
             </Card>
           ))}
         </div>
+        )}
       </div>
     </DashboardLayout>
   )

@@ -19,6 +19,7 @@ import {
 import { Service } from "@/types/service.types";
 import { ServiceConfigureDialog } from "./service-configure-dialog";
 import { useState } from "react";
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext";
 
 interface ServiceCatalogCardProps {
     service: Service;
@@ -56,6 +57,7 @@ const categoryColors: Record<string, string> = {
 
 export function ServiceCatalogCard({ service }: ServiceCatalogCardProps) {
     const [showConfigure, setShowConfigure] = useState(false);
+    const { getServiceLabel } = usePlatformCustomization();
 
     return (
         <>
@@ -67,7 +69,7 @@ export function ServiceCatalogCard({ service }: ServiceCatalogCardProps) {
                                 {serviceIcons[service.code] || <Settings className="h-5 w-5" />}
                             </div>
                             <div>
-                                <h3 className="font-semibold">{service.name}</h3>
+                                <h3 className="font-semibold">{getServiceLabel(service.code, service.name)}</h3>
                                 <div className="flex items-center gap-2 mt-1">
                                     <Badge variant="outline" className={`text-xs ${categoryColors[service.category]}`}>
                                         {service.category}

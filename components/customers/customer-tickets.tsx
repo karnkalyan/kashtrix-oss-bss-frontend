@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { CardContainer } from "@/components/ui/card-container"
+import { ProfileSectionCard } from "@/components/customers/customer-profile-artwork"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -317,25 +317,25 @@ export function CustomerTickets({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <LifeBuoy className="h-5 w-5 text-primary" />
-          <h3 className="text-lg font-semibold">Support Tickets</h3>
-          <Badge variant="secondary">{tickets.length}</Badge>
-        </div>
+    <ProfileSectionCard
+      icon={<LifeBuoy className="h-4 w-4" />}
+      title="Support Tickets"
+      subtitle="Subscriber trouble tickets, status updates, and staff escalations"
+      badge={`${tickets.length} ticket${tickets.length === 1 ? "" : "s"}`}
+      badgeTone="amber"
+      actions={
         <div className="flex items-center gap-2">
           {showCommentsEnabled === false && (
             <div className="flex items-center gap-1.5 text-xs text-amber-600 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 px-2.5 py-1 rounded-full">
               <EyeOff className="h-3 w-3" />
-              <span>Comments hidden from customers</span>
+              <span>Comments hidden</span>
             </div>
           )}
           {hasPermission("tickets_create") && (
           <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
             <DialogTrigger asChild>
-              <Button size="sm" className="gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white border-0 shadow-sm hover:shadow-md transition-all">
-                <Plus className="h-4 w-4" /> Create Ticket
+              <Button size="sm" className="h-8 gap-1.5 rounded-xl bg-gradient-to-r from-[#5b3ff2] to-[#7c3aed] text-xs font-semibold text-white border-0 shadow-sm hover:opacity-95 transition-all">
+                <Plus className="h-3.5 w-3.5" /> Create Ticket
               </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-2xl md:max-w-3xl p-6">
@@ -478,18 +478,18 @@ export function CustomerTickets({
           </Dialog>
           )}
         </div>
-      </div>
-
+      }
+    >
       {tickets.length === 0 ? (
-        <div className="flex flex-col items-center justify-center p-12 text-center border-2 border-dashed rounded-xl bg-slate-50 dark:bg-slate-900">
-          <LifeBuoy className="h-12 w-12 text-slate-300 mb-4" />
-          <h3 className="text-lg font-medium">No Support Tickets</h3>
-          <p className="text-muted-foreground">No tickets have been created for this customer yet.</p>
+        <div className="flex flex-col items-center justify-center p-10 text-center border border-dashed border-violet-200/80 rounded-2xl bg-violet-50/30 dark:border-slate-800 dark:bg-slate-900/40">
+          <LifeBuoy className="h-10 w-10 text-violet-300 dark:text-slate-600 mb-3" />
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">No Support Tickets</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">No tickets have been created for this customer yet.</p>
         </div>
       ) : (
         <div className="space-y-3">
           {tickets.map((ticket) => (
-            <div key={ticket.id} className="rounded-xl border bg-card shadow-sm hover:shadow-md transition-all overflow-hidden">
+            <div key={ticket.id} className="rounded-xl border border-violet-100/90 bg-white/80 dark:border-slate-800 dark:bg-slate-900/60 shadow-xs hover:border-violet-300/80 hover:shadow-sm transition-all overflow-hidden">
               <div
                 className="p-4 cursor-pointer flex items-center justify-between"
                 onClick={() => loadTicketDetails(ticket.id)}
@@ -604,6 +604,6 @@ export function CustomerTickets({
           ))}
         </div>
       )}
-    </div>
+    </ProfileSectionCard>
   )
 }

@@ -1,0 +1,2951 @@
+/* ============================================================================
+   SIMUL OSS BSS — COMPLETE DEEP UI ARCHITECTURE & LAYOUT ENGINE
+   Transforms:
+     • Canvas, Cards, Card Headers, Shadows, Borders, Radius
+     • Inputs, Textareas, Selects, Checkboxes, Switches, Focus Rings
+     • Buttons (shape, elevation, typography, uppercase/glow)
+     • Tables (header bar, borders, striping, row padding, hover tints)
+     • Charts (Recharts tooltip, axis labels, gridlines, palette variables)
+     • Sidebar Icons (completely strips Simul gradient squares/shadows on other themes!)
+     • Sidebar & Navbar Geometry (Vertical, Horizontal, Compact Rail, Detached Floating)
+     • Layout Editor Overrides (Font Size, Font Family, Width, Density, Radius, Sidebar Tone, Card Style)
+   ============================================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Lexend+Deca:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&family=Public+Sans:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap');
+
+/* ============================================================================
+   GLOBAL RESET FOR ALL NON-DEFAULT TEMPLATES
+   1) Strip Simul's emerald page glow & CardContainer neon circles
+   2) Strip Simul's colored gradient squares & drop-shadows on .sidebar-icon
+   ============================================================================ */
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .page-background {
+  background-image: none !important;
+  background-color: var(--theme-bg) !important;
+}
+
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .card-container-glow {
+  display: none !important;
+}
+
+/* Completely eliminate Simul's gradient square badges & shadows on sidebar icons */
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-dashboard,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-management,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-services,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-finance,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-support,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-analytics,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-infrastructure,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-resources,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-marketing,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-voip,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-communication,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-operations,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-registration,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-system,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon-active {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+  transform: none !important;
+  border-radius: 0 !important;
+  width: 1.25rem !important;
+  height: 1.25rem !important;
+}
+
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-sidebar .sidebar-icon svg {
+  color: currentColor !important;
+  filter: none !important;
+  width: 1.05rem !important;
+  height: 1.05rem !important;
+  stroke-width: 1.75 !important;
+}
+
+/* Recharts / Chart global visual polish per template */
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-default-tooltip {
+  background-color: var(--theme-card) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: var(--radius) !important;
+  color: var(--theme-text) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12) !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-cartesian-axis-tick-value {
+  fill: var(--theme-muted-foreground) !important;
+  font-size: 11px !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-cartesian-grid line {
+  stroke: var(--theme-border) !important;
+  stroke-opacity: 0.7 !important;
+}
+
+/* ============================================================================
+   TEMPLATE 1: SKOTE (https://skote-v-light.react.themesbrand.com/dashboard)
+   Signature: #2a3042 Navy Sidebar, #f8f8fb Canvas, Borderless Diffused-Shadow 4px Cards,
+   Classic Bootstrap 5 Inputs (#ced4da), Cobalt #556ee6 Primary, Soft Light Table Headers
+   ============================================================================ */
+html[data-ui-template="skote"] {
+  --background: 240 25% 98%;
+  --foreground: 210 11% 31%;
+  --card: 0 0% 100%;
+  --card-foreground: 210 11% 31%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 210 11% 31%;
+  --primary: 229 74% 62%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 218 33% 95%;
+  --secondary-foreground: 210 11% 31%;
+  --muted: 220 27% 95%;
+  --muted-foreground: 230 11% 50%;
+  --accent: 220 27% 94%;
+  --accent-foreground: 229 74% 55%;
+  --destructive: 0 85% 69%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 220 23% 92%;
+  --input: 210 14% 83%;
+  --ring: 229 74% 62%;
+  --radius: 0.25rem;
+  --primary-rgb: 85, 110, 230;
+  --chart-1: 229 74% 62%;
+  --chart-2: 158 58% 48%;
+  --chart-3: 38 85% 62%;
+  --chart-4: 207 85% 63%;
+  --theme-bg: #f8f8fb;
+  --theme-text: #495057;
+  --theme-card: #ffffff;
+  --theme-card-foreground: #495057;
+  --theme-border: #eff2f7;
+  --theme-muted: #eff2f7;
+  --theme-muted-foreground: #74788d;
+}
+html.dark[data-ui-template="skote"] {
+  --background: 225 23% 17%;
+  --foreground: 210 17% 92%;
+  --card: 225 22% 21%;
+  --card-foreground: 210 17% 92%;
+  --popover: 225 22% 21%;
+  --popover-foreground: 210 17% 92%;
+  --primary: 229 74% 64%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 225 22% 25%;
+  --secondary-foreground: 210 17% 92%;
+  --muted: 225 22% 25%;
+  --muted-foreground: 225 25% 73%;
+  --accent: 225 22% 27%;
+  --accent-foreground: 0 0% 100%;
+  --border: 225 20% 28%;
+  --input: 225 20% 32%;
+  --ring: 229 74% 64%;
+  --theme-bg: #222736;
+  --theme-text: #e9ecef;
+  --theme-card: #2a3042;
+  --theme-card-foreground: #e9ecef;
+  --theme-border: #32394e;
+  --theme-muted: #32394e;
+  --theme-muted-foreground: #a6b0cf;
+}
+
+html[data-ui-template="skote"] body {
+  font-family: "Poppins", "Inter", sans-serif !important;
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template="skote"] .app-sidebar {
+  background: #2a3042 !important;
+  color: #a6b0cf !important;
+  border-right: none !important;
+  box-shadow: 0 0.75rem 1.5rem rgba(18, 38, 63, 0.14) !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="skote"] .app-sidebar-header {
+  height: 70px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
+}
+html[data-ui-template="skote"] .app-sidebar-header span,
+html[data-ui-template="skote"] .app-sidebar-header button {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+html[data-ui-template="skote"] .app-sidebar-category {
+  color: #6a7187 !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em !important;
+}
+html[data-ui-template="skote"] .app-sidebar a,
+html[data-ui-template="skote"] .app-sidebar nav button {
+  color: #a6b0cf !important;
+  border-radius: 4px !important;
+  font-size: 13px !important;
+  padding-top: 0.55rem !important;
+  padding-bottom: 0.55rem !important;
+}
+html[data-ui-template="skote"] .app-sidebar a:hover,
+html[data-ui-template="skote"] .app-sidebar nav button:hover {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+html[data-ui-template="skote"] .app-sidebar [aria-current="page"],
+html[data-ui-template="skote"] .app-sidebar .app-sidebar-item-active {
+  color: #ffffff !important;
+  background: rgba(85, 110, 230, 0.18) !important;
+  font-weight: 500 !important;
+}
+html[data-ui-template="skote"] .app-sidebar-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+  color: #79829c !important;
+}
+html[data-ui-template="skote"] .app-navbar {
+  background: #ffffff !important;
+  border-bottom: none !important;
+  box-shadow: 0 0.75rem 1.5rem rgba(18, 38, 63, 0.04) !important;
+  backdrop-filter: none !important;
+}
+html.dark[data-ui-template="skote"] .app-navbar {
+  background: #262b3c !important;
+  box-shadow: 0 0.75rem 1.5rem rgba(0, 0, 0, 0.25) !important;
+}
+html[data-ui-template="skote"] .app-navbar > div {
+  height: 66px !important;
+}
+/* Skote Cards: borderless with soft diffuse shadow */
+html[data-ui-template="skote"] [data-ui="card"],
+html[data-ui-template="skote"] .card-container,
+html[data-ui-template="skote"] .glass-card {
+  background: var(--theme-card) !important;
+  border: none !important;
+  border-radius: 0.25rem !important;
+  box-shadow: 0 0.75rem 1.5rem rgba(18, 38, 63, 0.05) !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="skote"] [data-ui="card-title"] {
+  font-size: 0.975rem !important;
+  font-weight: 600 !important;
+}
+/* Skote Inputs: classic Bootstrap 5 crisp 4px box */
+html[data-ui-template="skote"] [data-ui="input"],
+html[data-ui-template="skote"] textarea,
+html[data-ui-template="skote"] select,
+html[data-ui-template="skote"] [role="combobox"] {
+  border-radius: 0.25rem !important;
+  border: 1px solid hsl(var(--input)) !important;
+  background-color: var(--theme-card) !important;
+  font-size: 0.8125rem !important;
+  box-shadow: none !important;
+}
+html[data-ui-template="skote"] [data-ui="input"]:focus,
+html[data-ui-template="skote"] textarea:focus {
+  border-color: #556ee6 !important;
+  box-shadow: 0 0 0 0.15rem rgba(85, 110, 230, 0.18) !important;
+}
+html[data-ui-template="skote"] [data-ui="button"] {
+  border-radius: 0.25rem !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+}
+html[data-ui-template="skote"] [data-ui="tabs-list"],
+html[data-ui-template="skote"] [role="tablist"] {
+  background: transparent !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  gap: 0.5rem;
+}
+html[data-ui-template="skote"] [data-ui="tabs-trigger"],
+html[data-ui-template="skote"] [role="tab"] {
+  border-radius: 0 !important;
+  font-size: 0.8125rem !important;
+}
+html[data-ui-template="skote"] [data-ui="tabs-trigger"][data-state="active"],
+html[data-ui-template="skote"] [role="tab"][data-state="active"] {
+  background: transparent !important;
+  color: #556ee6 !important;
+  border-bottom: 2px solid #556ee6 !important;
+  box-shadow: none !important;
+}
+html[data-ui-template="skote"] main thead th {
+  background: var(--theme-muted) !important;
+  color: var(--theme-text) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  padding: 0.75rem 0.85rem !important;
+}
+html[data-ui-template="skote"] main tbody td {
+  border-bottom: 1px solid var(--theme-border) !important;
+  padding: 0.7rem 0.85rem !important;
+  font-size: 13px !important;
+}
+html[data-ui-template="skote"] main tbody tr:hover {
+  background: rgba(85, 110, 230, 0.04) !important;
+}
+html[data-ui-template="skote"] [data-ui="badge"] {
+  border-radius: 0.25rem !important;
+  font-weight: 500 !important;
+}
+
+/* ============================================================================
+   TEMPLATE 2: ONEUI (https://demo.pixelcave.com/oneui/be_pages_dashboard.html)
+   Signature: #1f2937 Slate Sidebar w/ Blue Left Bar, #ebeef2 Canvas,
+   Tinted Block-Header Cards, Utility-Filled Inputs, Zebra-Striped Tables
+   ============================================================================ */
+html[data-ui-template="oneui"] {
+  --background: 214 20% 94%;
+  --foreground: 215 28% 17%;
+  --card: 0 0% 100%;
+  --card-foreground: 215 28% 17%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 215 28% 17%;
+  --primary: 212 94% 42%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 215 22% 91%;
+  --secondary-foreground: 215 28% 17%;
+  --muted: 216 20% 96%;
+  --muted-foreground: 215 16% 47%;
+  --accent: 214 32% 92%;
+  --accent-foreground: 212 94% 38%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 216 20% 88%;
+  --input: 216 19% 82%;
+  --ring: 212 94% 42%;
+  --radius: 0.25rem;
+  --primary-rgb: 6, 101, 208;
+  --chart-1: 212 94% 42%;
+  --chart-2: 215 16% 47%;
+  --chart-3: 158 64% 40%;
+  --chart-4: 18 82% 49%;
+  --theme-bg: #ebeef2;
+  --theme-text: #1f2937;
+  --theme-card: #ffffff;
+  --theme-card-foreground: #1f2937;
+  --theme-border: #dfe3ea;
+  --theme-muted: #f6f7f9;
+  --theme-muted-foreground: #64748b;
+}
+html.dark[data-ui-template="oneui"] {
+  --background: 218 27% 13%;
+  --foreground: 214 32% 91%;
+  --card: 218 27% 17%;
+  --card-foreground: 214 32% 91%;
+  --popover: 218 27% 17%;
+  --popover-foreground: 214 32% 91%;
+  --primary: 217 91% 60%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 218 25% 22%;
+  --secondary-foreground: 214 32% 91%;
+  --muted: 218 25% 21%;
+  --muted-foreground: 215 20% 65%;
+  --accent: 218 25% 24%;
+  --accent-foreground: 217 91% 72%;
+  --border: 218 24% 26%;
+  --input: 218 24% 28%;
+  --ring: 217 91% 60%;
+  --theme-bg: #181e29;
+  --theme-text: #e2e8f0;
+  --theme-card: #202837;
+  --theme-card-foreground: #e2e8f0;
+  --theme-border: #2f3a4f;
+  --theme-muted: #283244;
+  --theme-muted-foreground: #94a3b8;
+}
+
+html[data-ui-template="oneui"] body {
+  font-family: "Inter", system-ui, sans-serif !important;
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template="oneui"] .app-sidebar {
+  background: #1f2937 !important;
+  color: #cbd5e1 !important;
+  border-right: 1px solid #2b3749 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="oneui"] .app-sidebar-header {
+  background: #171f2b !important;
+  border-bottom: 1px solid #2b3749 !important;
+  color: #ffffff !important;
+}
+html[data-ui-template="oneui"] .app-sidebar-header span,
+html[data-ui-template="oneui"] .app-sidebar-header button {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+html[data-ui-template="oneui"] .app-sidebar-category {
+  color: #6b7280 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.09em !important;
+}
+html[data-ui-template="oneui"] .app-sidebar a,
+html[data-ui-template="oneui"] .app-sidebar nav button {
+  color: #cbd5e1 !important;
+  border-radius: 3px !important;
+  font-size: 13px !important;
+}
+html[data-ui-template="oneui"] .app-sidebar a:hover,
+html[data-ui-template="oneui"] .app-sidebar nav button:hover {
+  background: #273242 !important;
+  color: #ffffff !important;
+}
+html[data-ui-template="oneui"] .app-sidebar [aria-current="page"],
+html[data-ui-template="oneui"] .app-sidebar .app-sidebar-item-active {
+  background: #273242 !important;
+  color: #ffffff !important;
+  border-left: 3px solid #0665d0 !important;
+  font-weight: 600 !important;
+}
+html[data-ui-template="oneui"] .app-sidebar [aria-current="page"] .sidebar-icon,
+html[data-ui-template="oneui"] .app-sidebar .app-sidebar-item-active .sidebar-icon {
+  color: #60a5fa !important;
+}
+html[data-ui-template="oneui"] .app-sidebar-footer {
+  border-top: 1px solid #2b3749 !important;
+  color: #94a3b8 !important;
+}
+html[data-ui-template="oneui"] .app-navbar {
+  background: var(--theme-card) !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+  backdrop-filter: none !important;
+}
+/* OneUI Signature: Structured Block Cards with Tinted Header Band */
+html[data-ui-template="oneui"] [data-ui="card"],
+html[data-ui-template="oneui"] .card-container,
+html[data-ui-template="oneui"] .glass-card {
+  background: var(--theme-card) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  backdrop-filter: none !important;
+  overflow: hidden;
+}
+html[data-ui-template="oneui"] [data-ui="card-header"] {
+  background: var(--theme-muted) !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  padding: 0.85rem 1.25rem !important;
+  margin-bottom: 0.75rem;
+}
+html[data-ui-template="oneui"] [data-ui="card-title"] {
+  font-size: 0.875rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+}
+/* OneUI Signature: Soft Tinted Alt-Inputs turning white on focus */
+html[data-ui-template="oneui"] [data-ui="input"],
+html[data-ui-template="oneui"] textarea,
+html[data-ui-template="oneui"] select,
+html[data-ui-template="oneui"] [role="combobox"] {
+  border-radius: 0.25rem !important;
+  border: 1px solid var(--theme-border) !important;
+  background: var(--theme-muted) !important;
+}
+html[data-ui-template="oneui"] [data-ui="input"]:focus,
+html[data-ui-template="oneui"] textarea:focus {
+  background: var(--theme-card) !important;
+  border-color: #0665d0 !important;
+  box-shadow: 0 0 0 3px rgba(6, 101, 208, 0.14) !important;
+}
+html[data-ui-template="oneui"] [data-ui="button"] {
+  border-radius: 0.25rem !important;
+  font-weight: 600 !important;
+  font-size: 0.8125rem !important;
+}
+html[data-ui-template="oneui"] [data-ui="tabs-list"],
+html[data-ui-template="oneui"] [role="tablist"] {
+  background: var(--theme-muted) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 0.25rem !important;
+}
+html[data-ui-template="oneui"] [data-ui="tabs-trigger"][data-state="active"],
+html[data-ui-template="oneui"] [role="tab"][data-state="active"] {
+  background: #0665d0 !important;
+  color: #ffffff !important;
+  border-radius: 0.2rem !important;
+}
+/* OneUI Signature: Zebra-Striped Utility Tables with Strong Header Divider */
+html[data-ui-template="oneui"] main thead th {
+  background: var(--theme-muted) !important;
+  text-transform: uppercase !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  border-bottom: 2px solid var(--theme-border) !important;
+  padding: 0.65rem 0.85rem !important;
+}
+html[data-ui-template="oneui"] main tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--theme-muted) 65%, transparent) !important;
+}
+html[data-ui-template="oneui"] main tbody tr:hover {
+  background: rgba(6, 101, 208, 0.07) !important;
+}
+html[data-ui-template="oneui"] [data-ui="badge"] {
+  border-radius: 0.2rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  font-size: 10px !important;
+}
+
+/* ============================================================================
+   TEMPLATE 3: ISOMORPHIC (https://isomorphic-furyroad.vercel.app/)
+   Signature: Pure White Minimalist Canvas & Sidebar, Zero Shadows, Crisp 1px Hairlines,
+   Lexend Deca Typography, Monochrome #111111 CTAs, Airy Tall Inputs & Spacious Tables
+   ============================================================================ */
+html[data-ui-template="isomorphic"] {
+  --background: 0 0% 100%;
+  --foreground: 0 0% 7%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 7%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 7%;
+  --primary: 0 0% 7%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 0 0% 95%;
+  --secondary-foreground: 0 0% 7%;
+  --muted: 0 0% 97%;
+  --muted-foreground: 0 0% 42%;
+  --accent: 0 0% 94%;
+  --accent-foreground: 0 0% 7%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 0 0% 89%;
+  --input: 0 0% 83%;
+  --ring: 0 0% 7%;
+  --radius: 0.625rem;
+  --primary-rgb: 17, 17, 17;
+  --chart-1: 0 0% 10%;
+  --chart-2: 222 95% 60%;
+  --chart-3: 158 64% 40%;
+  --chart-4: 38 92% 50%;
+  --theme-bg: #ffffff;
+  --theme-text: #111111;
+  --theme-card: #ffffff;
+  --theme-card-foreground: #111111;
+  --theme-border: #e3e3e3;
+  --theme-muted: #f6f6f6;
+  --theme-muted-foreground: #666666;
+}
+html.dark[data-ui-template="isomorphic"] {
+  --background: 220 20% 4%;
+  --foreground: 0 0% 96%;
+  --card: 0 0% 7%;
+  --card-foreground: 0 0% 96%;
+  --popover: 0 0% 7%;
+  --popover-foreground: 0 0% 96%;
+  --primary: 0 0% 96%;
+  --primary-foreground: 0 0% 7%;
+  --secondary: 0 0% 13%;
+  --secondary-foreground: 0 0% 96%;
+  --muted: 0 0% 12%;
+  --muted-foreground: 0 0% 64%;
+  --accent: 0 0% 15%;
+  --accent-foreground: 0 0% 96%;
+  --border: 0 0% 17%;
+  --input: 0 0% 22%;
+  --ring: 0 0% 96%;
+  --theme-bg: #08090c;
+  --theme-text: #f5f5f5;
+  --theme-card: #111111;
+  --theme-card-foreground: #f5f5f5;
+  --theme-border: #262626;
+  --theme-muted: #1a1a1a;
+  --theme-muted-foreground: #a3a3a3;
+}
+
+html[data-ui-template="isomorphic"] body {
+  font-family: "Inter", sans-serif !important;
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template="isomorphic"] h1,
+html[data-ui-template="isomorphic"] h2,
+html[data-ui-template="isomorphic"] h3,
+html[data-ui-template="isomorphic"] [data-ui="card-title"] {
+  font-family: "Lexend Deca", "Inter", sans-serif !important;
+  letter-spacing: -0.025em !important;
+}
+html[data-ui-template="isomorphic"] .app-sidebar {
+  background: var(--theme-card) !important;
+  border-right: 1px solid var(--theme-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="isomorphic"] .app-sidebar-header {
+  height: 68px !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+}
+html[data-ui-template="isomorphic"] .app-sidebar-category {
+  color: var(--theme-muted-foreground) !important;
+  font-size: 10.5px !important;
+  letter-spacing: 0.1em !important;
+  font-weight: 600 !important;
+}
+html[data-ui-template="isomorphic"] .app-sidebar a,
+html[data-ui-template="isomorphic"] .app-sidebar nav button {
+  border-radius: 0.5rem !important;
+  color: var(--theme-muted-foreground) !important;
+}
+html[data-ui-template="isomorphic"] .app-sidebar a:hover,
+html[data-ui-template="isomorphic"] .app-sidebar nav button:hover {
+  background: var(--theme-muted) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template="isomorphic"] .app-sidebar [aria-current="page"],
+html[data-ui-template="isomorphic"] .app-sidebar .app-sidebar-item-active {
+  background: var(--theme-muted) !important;
+  color: var(--theme-text) !important;
+  font-weight: 600 !important;
+}
+html[data-ui-template="isomorphic"] .app-navbar {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  box-shadow: none !important;
+}
+html.dark[data-ui-template="isomorphic"] .app-navbar {
+  background: rgba(8, 9, 12, 0.94) !important;
+}
+/* Isomorphic Signature: Zero-Shadow Editorial Hairline Cards */
+html[data-ui-template="isomorphic"] [data-ui="card"],
+html[data-ui-template="isomorphic"] .card-container,
+html[data-ui-template="isomorphic"] .glass-card {
+  background: var(--theme-card) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+/* Isomorphic Signature: Tall Airy Crisp Outlined Inputs */
+html[data-ui-template="isomorphic"] [data-ui="input"],
+html[data-ui-template="isomorphic"] textarea,
+html[data-ui-template="isomorphic"] select,
+html[data-ui-template="isomorphic"] [role="combobox"] {
+  border-radius: 0.5rem !important;
+  border: 1px solid hsl(var(--input)) !important;
+  background: var(--theme-card) !important;
+  min-height: 40px;
+}
+html[data-ui-template="isomorphic"] [data-ui="input"]:focus,
+html[data-ui-template="isomorphic"] textarea:focus {
+  border-color: var(--theme-text) !important;
+  box-shadow: 0 0 0 1px var(--theme-text) !important;
+}
+html[data-ui-template="isomorphic"] [data-ui="button"] {
+  border-radius: 0.5rem !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+html[data-ui-template="isomorphic"] [data-ui="tabs-list"],
+html[data-ui-template="isomorphic"] [role="tablist"] {
+  background: var(--theme-muted) !important;
+  border-radius: 9999px !important;
+  padding: 4px !important;
+}
+html[data-ui-template="isomorphic"] [data-ui="tabs-trigger"],
+html[data-ui-template="isomorphic"] [role="tab"] {
+  border-radius: 9999px !important;
+}
+html[data-ui-template="isomorphic"] [data-ui="tabs-trigger"][data-state="active"],
+html[data-ui-template="isomorphic"] [role="tab"][data-state="active"] {
+  background: var(--theme-text) !important;
+  color: var(--theme-card) !important;
+  box-shadow: none !important;
+}
+/* Isomorphic Signature: Ultra-Clean Hairline Spacious Tables */
+html[data-ui-template="isomorphic"] main thead th {
+  background: var(--theme-muted) !important;
+  color: var(--theme-muted-foreground) !important;
+  font-size: 11px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  padding: 0.85rem 1rem !important;
+}
+html[data-ui-template="isomorphic"] main tbody td {
+  padding: 0.85rem 1rem !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+}
+html[data-ui-template="isomorphic"] [data-ui="badge"] {
+  border-radius: 9999px !important;
+}
+
+/* ============================================================================
+   TEMPLATE 4: MATERIALIZE CRM (https://demos.pixinvent.com/materialize-html-admin-template/)
+   Signature: Material M3 Indigo #666cff, Bottom-Accent Filled Inputs,
+   UPPERCASE Elevated Buttons, Pill-Right Gradient Active Nav, Ink Tabs, Paper Shadows
+   ============================================================================ */
+html[data-ui-template="materialize"] {
+  --background: 240 14% 97%;
+  --foreground: 244 12% 26%;
+  --card: 0 0% 100%;
+  --card-foreground: 244 12% 26%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 244 12% 26%;
+  --primary: 238 100% 70%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 238 100% 96%;
+  --secondary-foreground: 238 84% 62%;
+  --muted: 240 20% 95%;
+  --muted-foreground: 248 6% 44%;
+  --accent: 238 100% 95%;
+  --accent-foreground: 238 100% 62%;
+  --destructive: 356 100% 65%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 240 14% 91%;
+  --input: 240 10% 80%;
+  --ring: 238 100% 70%;
+  --radius: 0.625rem;
+  --primary-rgb: 102, 108, 255;
+  --chart-1: 238 100% 70%;
+  --chart-2: 194 94% 56%;
+  --chart-3: 96 76% 52%;
+  --chart-4: 39 98% 57%;
+  --theme-bg: #f7f7f9;
+  --theme-text: #3b3a4a;
+  --theme-card: #ffffff;
+  --theme-card-foreground: #3b3a4a;
+  --theme-border: #e5e5ea;
+  --theme-muted: #efeff5;
+  --theme-muted-foreground: #6d6b77;
+}
+html.dark[data-ui-template="materialize"] {
+  --background: 235 25% 21%;
+  --foreground: 240 33% 93%;
+  --card: 234 24% 25%;
+  --card-foreground: 240 33% 93%;
+  --popover: 234 24% 25%;
+  --popover-foreground: 240 33% 93%;
+  --primary: 238 100% 70%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 235 22% 30%;
+  --secondary-foreground: 240 33% 93%;
+  --muted: 235 22% 30%;
+  --muted-foreground: 236 20% 71%;
+  --accent: 235 22% 32%;
+  --accent-foreground: 238 100% 80%;
+  --border: 234 18% 34%;
+  --input: 234 18% 42%;
+  --ring: 238 100% 70%;
+  --theme-bg: #282a42;
+  --theme-text: #e6e6f2;
+  --theme-card: #30334e;
+  --theme-card-foreground: #e6e6f2;
+  --theme-border: #464964;
+  --theme-muted: #3b3e5c;
+  --theme-muted-foreground: #a6a8c3;
+}
+
+html[data-ui-template="materialize"] body {
+  font-family: "Inter", "Roboto", sans-serif !important;
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template="materialize"] .app-sidebar {
+  background: var(--theme-card) !important;
+  border-right: none !important;
+  box-shadow: 0 2px 12px 0 rgba(76, 78, 100, 0.14) !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="materialize"] .app-sidebar a,
+html[data-ui-template="materialize"] .app-sidebar nav button {
+  border-radius: 0 9999px 9999px 0 !important;
+  margin-right: 0.5rem !important;
+}
+html[data-ui-template="materialize"] .app-sidebar [aria-current="page"],
+html[data-ui-template="materialize"] .app-sidebar .app-sidebar-item-active {
+  background: linear-gradient(270deg, rgba(102, 108, 255, 0.78) 0%, #666cff 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(102, 108, 255, 0.38) !important;
+}
+/* Materialize Floating Navbar */
+html[data-ui-template="materialize"] .app-navbar {
+  background: var(--theme-card) !important;
+  border: none !important;
+  margin: 0.75rem 1.25rem 0 !important;
+  width: calc(100% - 2.5rem) !important;
+  border-radius: 0.625rem !important;
+  box-shadow: 0 2px 10px rgba(76, 78, 100, 0.12) !important;
+  backdrop-filter: none !important;
+}
+/* Materialize Elevated Paper Cards */
+html[data-ui-template="materialize"] [data-ui="card"],
+html[data-ui-template="materialize"] .card-container,
+html[data-ui-template="materialize"] .glass-card {
+  background: var(--theme-card) !important;
+  border: none !important;
+  border-radius: 0.625rem !important;
+  box-shadow: 0 2px 10px 0 rgba(76, 78, 100, 0.14) !important;
+  backdrop-filter: none !important;
+}
+/* Materialize Signature: Material Bottom-Bar Filled Inputs */
+html[data-ui-template="materialize"] [data-ui="input"],
+html[data-ui-template="materialize"] textarea,
+html[data-ui-template="materialize"] select,
+html[data-ui-template="materialize"] [role="combobox"] {
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: 2px solid hsl(var(--input)) !important;
+  border-radius: 0.375rem 0.375rem 0 0 !important;
+  background: color-mix(in srgb, var(--theme-muted) 75%, var(--theme-card)) !important;
+  box-shadow: none !important;
+}
+html[data-ui-template="materialize"] [data-ui="input"]:focus,
+html[data-ui-template="materialize"] textarea:focus {
+  border-bottom-color: #666cff !important;
+  box-shadow: 0 1px 0 0 #666cff !important;
+}
+/* Materialize Signature: Uppercase Raised Material Buttons */
+html[data-ui-template="materialize"] [data-ui="button"] {
+  border-radius: 0.5rem !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  box-shadow: 0 2px 6px rgba(76, 78, 100, 0.18) !important;
+}
+html[data-ui-template="materialize"] [data-ui="tabs-list"],
+html[data-ui-template="materialize"] [role="tablist"] {
+  background: transparent !important;
+  border-bottom: 2px solid var(--theme-border) !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+html[data-ui-template="materialize"] [data-ui="tabs-trigger"],
+html[data-ui-template="materialize"] [role="tab"] {
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  border-radius: 0 !important;
+}
+html[data-ui-template="materialize"] [data-ui="tabs-trigger"][data-state="active"],
+html[data-ui-template="materialize"] [role="tab"][data-state="active"] {
+  background: rgba(102, 108, 255, 0.08) !important;
+  color: #666cff !important;
+  border-bottom: 3px solid #666cff !important;
+  margin-bottom: -2px;
+  box-shadow: none !important;
+}
+html[data-ui-template="materialize"] main thead th {
+  background: var(--theme-muted) !important;
+  text-transform: uppercase !important;
+  font-size: 11px !important;
+  letter-spacing: 0.08em !important;
+  padding: 0.85rem 1rem !important;
+}
+html[data-ui-template="materialize"] main tbody tr:hover {
+  background: rgba(102, 108, 255, 0.06) !important;
+}
+
+/* ============================================================================
+   TEMPLATE 5: VELZON MASTER (https://themesbrand.com/velzon/html/master/index.html)
+   Signature: Deep Royal Navy #405189 Sidebar, Velzon Teal #0ab39c Focus & Accents,
+   #f3f3f9 Canvas, Sharp 4px Corporate Cards w/ Divided Headers, Dense Corporate Tables
+   ============================================================================ */
+html[data-ui-template="velzon"] {
+  --background: 240 30% 96%;
+  --foreground: 210 11% 15%;
+  --card: 0 0% 100%;
+  --card-foreground: 210 11% 15%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 210 11% 15%;
+  --primary: 226 36% 39%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 172 89% 37%;
+  --secondary-foreground: 0 0% 100%;
+  --muted: 210 29% 96%;
+  --muted-foreground: 230 8% 56%;
+  --accent: 172 60% 94%;
+  --accent-foreground: 172 89% 30%;
+  --destructive: 12 85% 61%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 200 10% 92%;
+  --input: 210 14% 83%;
+  --ring: 172 89% 37%;
+  --radius: 0.25rem;
+  --primary-rgb: 64, 81, 137;
+  --chart-1: 226 36% 39%;
+  --chart-2: 172 89% 37%;
+  --chart-3: 39 91% 63%;
+  --chart-4: 11 84% 61%;
+  --theme-bg: #f3f3f9;
+  --theme-text: #212529;
+  --theme-card: #ffffff;
+  --theme-card-foreground: #212529;
+  --theme-border: #e9ebec;
+  --theme-muted: #f3f6f9;
+  --theme-muted-foreground: #878a99;
+}
+html.dark[data-ui-template="velzon"] {
+  --background: 214 12% 11%;
+  --foreground: 210 14% 83%;
+  --card: 210 11% 15%;
+  --card-foreground: 210 14% 83%;
+  --popover: 210 11% 15%;
+  --popover-foreground: 210 14% 83%;
+  --primary: 226 36% 52%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 172 89% 37%;
+  --secondary-foreground: 0 0% 100%;
+  --muted: 207 10% 18%;
+  --muted-foreground: 230 8% 56%;
+  --accent: 207 10% 21%;
+  --accent-foreground: 0 0% 100%;
+  --border: 210 10% 21%;
+  --input: 210 10% 25%;
+  --ring: 172 89% 37%;
+  --theme-bg: #1a1d21;
+  --theme-text: #ced4da;
+  --theme-card: #212529;
+  --theme-card-foreground: #ced4da;
+  --theme-border: #2e3338;
+  --theme-muted: #292e32;
+  --theme-muted-foreground: #878a99;
+}
+
+html[data-ui-template="velzon"] body {
+  font-family: "Poppins", "Inter", sans-serif !important;
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template="velzon"] .app-sidebar {
+  background: #405189 !important;
+  color: #abb9e8 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 2px 4px rgba(15, 34, 58, 0.14) !important;
+  backdrop-filter: none !important;
+}
+html.dark[data-ui-template="velzon"] .app-sidebar {
+  background: #212529 !important;
+  border-right: 1px solid #2e3338 !important;
+}
+html[data-ui-template="velzon"] .app-sidebar-header {
+  height: 70px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+html[data-ui-template="velzon"] .app-sidebar-header span,
+html[data-ui-template="velzon"] .app-sidebar-header button {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+html[data-ui-template="velzon"] .app-sidebar-category {
+  color: #838fb9 !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+}
+html[data-ui-template="velzon"] .app-sidebar a,
+html[data-ui-template="velzon"] .app-sidebar nav button {
+  color: #abb9e8 !important;
+  border-radius: 4px !important;
+  font-size: 13px !important;
+}
+html[data-ui-template="velzon"] .app-sidebar a:hover,
+html[data-ui-template="velzon"] .app-sidebar nav button:hover {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+html[data-ui-template="velzon"] .app-sidebar [aria-current="page"],
+html[data-ui-template="velzon"] .app-sidebar .app-sidebar-item-active {
+  color: #ffffff !important;
+  background: rgba(10, 179, 156, 0.22) !important;
+  font-weight: 600 !important;
+}
+html[data-ui-template="velzon"] .app-sidebar [aria-current="page"] .sidebar-icon,
+html[data-ui-template="velzon"] .app-sidebar .app-sidebar-item-active .sidebar-icon {
+  color: #0ab39c !important;
+}
+html[data-ui-template="velzon"] .app-sidebar-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #abb9e8 !important;
+}
+html[data-ui-template="velzon"] .app-navbar {
+  background: var(--theme-card) !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  box-shadow: 0 1px 2px rgba(56, 65, 74, 0.08) !important;
+  backdrop-filter: none !important;
+}
+/* Velzon Signature: Sharp Corporate Cards with Divided Header + Subtle Teal/Navy Accent */
+html[data-ui-template="velzon"] [data-ui="card"],
+html[data-ui-template="velzon"] .card-container,
+html[data-ui-template="velzon"] .glass-card {
+  background: var(--theme-card) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-top: 2px solid #405189 !important;
+  border-radius: 0.25rem !important;
+  box-shadow: 0 1px 2px rgba(56, 65, 74, 0.12) !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="velzon"] [data-ui="card-header"] {
+  border-bottom: 1px solid var(--theme-border) !important;
+  padding-bottom: 0.85rem !important;
+  margin-bottom: 0.75rem;
+}
+html[data-ui-template="velzon"] [data-ui="input"],
+html[data-ui-template="velzon"] textarea,
+html[data-ui-template="velzon"] select,
+html[data-ui-template="velzon"] [role="combobox"] {
+  border-radius: 0.25rem !important;
+  border: 1px solid hsl(var(--input)) !important;
+  font-size: 0.8125rem !important;
+}
+html[data-ui-template="velzon"] [data-ui="input"]:focus,
+html[data-ui-template="velzon"] textarea:focus {
+  border-color: #0ab39c !important;
+  box-shadow: 0 0 0 2px rgba(10, 179, 156, 0.2) !important;
+}
+html[data-ui-template="velzon"] [data-ui="button"] {
+  border-radius: 0.25rem !important;
+  font-weight: 500 !important;
+  font-size: 0.8125rem !important;
+}
+html[data-ui-template="velzon"] [data-ui="tabs-list"],
+html[data-ui-template="velzon"] [role="tablist"] {
+  background: var(--theme-muted) !important;
+  border-radius: 0.25rem !important;
+}
+html[data-ui-template="velzon"] [data-ui="tabs-trigger"][data-state="active"],
+html[data-ui-template="velzon"] [role="tab"][data-state="active"] {
+  background: #0ab39c !important;
+  color: #ffffff !important;
+  border-radius: 0.2rem !important;
+}
+html[data-ui-template="velzon"] main thead th {
+  background: var(--theme-muted) !important;
+  color: #878a99 !important;
+  font-size: 11px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+}
+html[data-ui-template="velzon"] main tbody tr:hover {
+  background: rgba(10, 179, 156, 0.06) !important;
+}
+
+/* ============================================================================
+   TEMPLATE 6: VUEXY SAAS (https://demos.pixinvent.com/vuexy-html-admin-template/)
+   Signature: Detached Floating Navbar, #7367f0 Gradient Glowing Nav Pills,
+   #f8f7fa Lavender Canvas, Soft Ambient-Shadow SaaS Cards, Glow Focus Inputs
+   ============================================================================ */
+html[data-ui-template="vuexy"] {
+  --background: 255 20% 97%;
+  --foreground: 255 11% 28%;
+  --card: 0 0% 100%;
+  --card-foreground: 255 11% 28%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 255 11% 28%;
+  --primary: 245 82% 67%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 245 82% 96%;
+  --secondary-foreground: 245 82% 60%;
+  --muted: 252 24% 96%;
+  --muted-foreground: 250 6% 44%;
+  --accent: 245 82% 95%;
+  --accent-foreground: 245 82% 60%;
+  --destructive: 0 80% 63%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 240 14% 91%;
+  --input: 240 8% 82%;
+  --ring: 245 82% 67%;
+  --radius: 0.5rem;
+  --primary-rgb: 115, 103, 240;
+  --chart-1: 245 82% 67%;
+  --chart-2: 147 67% 47%;
+  --chart-3: 30 100% 63%;
+  --chart-4: 187 100% 45%;
+  --theme-bg: #f8f7fa;
+  --theme-text: #444050;
+  --theme-card: #ffffff;
+  --theme-card-foreground: #444050;
+  --theme-border: #e6e6eb;
+  --theme-muted: #f3f2f7;
+  --theme-muted-foreground: #6d6b77;
+}
+html.dark[data-ui-template="vuexy"] {
+  --background: 230 24% 19%;
+  --foreground: 232 45% 87%;
+  --card: 231 22% 24%;
+  --card-foreground: 232 45% 87%;
+  --popover: 231 22% 24%;
+  --popover-foreground: 232 45% 87%;
+  --primary: 245 82% 67%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 230 22% 28%;
+  --secondary-foreground: 232 45% 87%;
+  --muted: 230 22% 28%;
+  --muted-foreground: 232 18% 66%;
+  --accent: 230 22% 30%;
+  --accent-foreground: 245 82% 76%;
+  --border: 230 21% 34%;
+  --input: 230 21% 34%;
+  --ring: 245 82% 67%;
+  --theme-bg: #25293c;
+  --theme-text: #cfd3ec;
+  --theme-card: #2f3349;
+  --theme-card-foreground: #cfd3ec;
+  --theme-border: #434968;
+  --theme-muted: #383d58;
+  --theme-muted-foreground: #999db8;
+}
+
+html[data-ui-template="vuexy"] body {
+  font-family: "Public Sans", "Inter", sans-serif !important;
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template="vuexy"] .app-sidebar {
+  background: var(--theme-card) !important;
+  border-right: none !important;
+  box-shadow: 0 0.125rem 0.5rem 0 rgba(47, 43, 61, 0.14) !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="vuexy"] .app-sidebar [aria-current="page"],
+html[data-ui-template="vuexy"] .app-sidebar .app-sidebar-item-active {
+  background: linear-gradient(72.47deg, #7367f0 22.16%, rgba(115, 103, 240, 0.72) 76.47%) !important;
+  color: #ffffff !important;
+  border-radius: 0.375rem !important;
+  box-shadow: 0 2px 8px rgba(115, 103, 240, 0.48) !important;
+}
+/* Vuexy Signature: Detached Floating Top Navbar */
+html[data-ui-template="vuexy"] .app-navbar {
+  background: color-mix(in srgb, var(--theme-card) 94%, transparent) !important;
+  border: 1px solid var(--theme-border) !important;
+  margin: 0.75rem 1.5rem 0 !important;
+  width: calc(100% - 3rem) !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 4px 12px 0 rgba(47, 43, 61, 0.08) !important;
+  backdrop-filter: blur(10px) !important;
+}
+html[data-ui-template="vuexy"] [data-ui="card"],
+html[data-ui-template="vuexy"] .card-container,
+html[data-ui-template="vuexy"] .glass-card {
+  background: var(--theme-card) !important;
+  border: none !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 4px 24px 0 rgba(34, 41, 47, 0.08) !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="vuexy"] [data-ui="input"],
+html[data-ui-template="vuexy"] textarea,
+html[data-ui-template="vuexy"] select,
+html[data-ui-template="vuexy"] [role="combobox"] {
+  border-radius: 0.375rem !important;
+  border: 1px solid hsl(var(--input)) !important;
+}
+html[data-ui-template="vuexy"] [data-ui="input"]:focus,
+html[data-ui-template="vuexy"] textarea:focus {
+  border-color: #7367f0 !important;
+  box-shadow: 0 3px 10px 0 rgba(115, 103, 240, 0.2) !important;
+}
+html[data-ui-template="vuexy"] [data-ui="button"] {
+  border-radius: 0.375rem !important;
+  font-weight: 500 !important;
+}
+html[data-ui-template="vuexy"] [data-ui="button"].bg-primary:hover {
+  box-shadow: 0 8px 20px -6px rgba(115, 103, 240, 0.65) !important;
+}
+html[data-ui-template="vuexy"] [data-ui="tabs-list"],
+html[data-ui-template="vuexy"] [role="tablist"] {
+  background: var(--theme-muted) !important;
+  border-radius: 0.5rem !important;
+  padding: 4px !important;
+}
+html[data-ui-template="vuexy"] [data-ui="tabs-trigger"][data-state="active"],
+html[data-ui-template="vuexy"] [role="tab"][data-state="active"] {
+  background: linear-gradient(72.47deg, #7367f0 22.16%, #9e95f5 76.47%) !important;
+  color: #ffffff !important;
+  border-radius: 0.375rem !important;
+  box-shadow: 0 2px 6px rgba(115, 103, 240, 0.42) !important;
+}
+html[data-ui-template="vuexy"] main thead th {
+  background: var(--theme-muted) !important;
+  text-transform: uppercase !important;
+  font-size: 11.5px !important;
+  letter-spacing: 0.06em !important;
+  color: var(--theme-muted-foreground) !important;
+}
+html[data-ui-template="vuexy"] main tbody tr:hover {
+  background: rgba(115, 103, 240, 0.06) !important;
+}
+
+/* ============================================================================
+   TEMPLATE 7: METRONIC TAILWIND DEMO 1 (https://keenthemes.com/metronic/tailwind/react/demo1/)
+   Signature: #f9f9f9 Canvas, Crisp Bordered kt-cards w/ Divided Headers,
+   Metronic Solid Soft-Filled #f5f8fa Inputs, #1b84ff Electric Blue, Dashed Row Dividers
+   ============================================================================ */
+html[data-ui-template="metronic"] {
+  --background: 0 0% 98%;
+  --foreground: 224 77% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 224 77% 12%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 224 77% 12%;
+  --primary: 212 100% 55%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 214 100% 97%;
+  --secondary-foreground: 212 100% 50%;
+  --muted: 220 20% 97%;
+  --muted-foreground: 224 16% 54%;
+  --accent: 214 100% 96%;
+  --accent-foreground: 212 100% 50%;
+  --destructive: 344 93% 56%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 240 14% 94%;
+  --input: 223 23% 89%;
+  --ring: 212 100% 55%;
+  --radius: 0.75rem;
+  --primary-rgb: 27, 132, 255;
+  --chart-1: 212 100% 55%;
+  --chart-2: 141 79% 43%;
+  --chart-3: 47 100% 48%;
+  --chart-4: 344 93% 56%;
+  --theme-bg: #f9f9f9;
+  --theme-text: #071437;
+  --theme-card: #ffffff;
+  --theme-card-foreground: #071437;
+  --theme-border: #f1f1f4;
+  --theme-muted: #f5f8fa;
+  --theme-muted-foreground: #78829d;
+}
+html.dark[data-ui-template="metronic"] {
+  --background: 228 14% 7%;
+  --foreground: 0 0% 96%;
+  --card: 230 16% 8%;
+  --card-foreground: 0 0% 96%;
+  --popover: 230 16% 8%;
+  --popover-foreground: 0 0% 96%;
+  --primary: 212 100% 55%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 213 36% 14%;
+  --secondary-foreground: 212 100% 66%;
+  --muted: 231 11% 13%;
+  --muted-foreground: 234 11% 64%;
+  --accent: 213 36% 16%;
+  --accent-foreground: 212 100% 66%;
+  --border: 233 10% 17%;
+  --input: 231 11% 24%;
+  --ring: 212 100% 55%;
+  --theme-bg: #0f1014;
+  --theme-text: #f5f5f5;
+  --theme-card: #111217;
+  --theme-card-foreground: #f5f5f5;
+  --theme-border: #26272f;
+  --theme-muted: #1b1c22;
+  --theme-muted-foreground: #9a9cae;
+}
+
+html[data-ui-template="metronic"] body {
+  font-family: "Inter", sans-serif !important;
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template="metronic"] .app-sidebar {
+  background: var(--theme-card) !important;
+  border-right: 1px solid var(--theme-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="metronic"] .app-sidebar-header {
+  height: 64px !important;
+  border-bottom: 1px dashed var(--theme-border) !important;
+}
+html[data-ui-template="metronic"] .app-sidebar a,
+html[data-ui-template="metronic"] .app-sidebar nav button {
+  border-radius: 0.5rem !important;
+  color: var(--theme-muted-foreground) !important;
+  font-weight: 500 !important;
+}
+html[data-ui-template="metronic"] .app-sidebar [aria-current="page"],
+html[data-ui-template="metronic"] .app-sidebar .app-sidebar-item-active {
+  background: hsl(var(--secondary)) !important;
+  color: #1b84ff !important;
+  font-weight: 600 !important;
+}
+html[data-ui-template="metronic"] .app-navbar {
+  background: var(--theme-card) !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+/* Metronic Signature: kt-card with Crisp Border & Bottom-Divided Header */
+html[data-ui-template="metronic"] [data-ui="card"],
+html[data-ui-template="metronic"] .card-container,
+html[data-ui-template="metronic"] .glass-card {
+  background: var(--theme-card) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 3px 4px 0 rgba(0, 0, 0, 0.03) !important;
+  backdrop-filter: none !important;
+}
+html[data-ui-template="metronic"] [data-ui="card-header"] {
+  border-bottom: 1px solid var(--theme-border) !important;
+  padding-bottom: 0.85rem !important;
+  margin-bottom: 0.75rem;
+}
+/* Metronic Signature: Soft Solid-Fill Inputs (#f5f8fa) */
+html[data-ui-template="metronic"] [data-ui="input"],
+html[data-ui-template="metronic"] textarea,
+html[data-ui-template="metronic"] select,
+html[data-ui-template="metronic"] [role="combobox"] {
+  border-radius: 0.475rem !important;
+  border: 1px solid transparent !important;
+  background: var(--theme-muted) !important;
+  box-shadow: none !important;
+}
+html[data-ui-template="metronic"] [data-ui="input"]:focus,
+html[data-ui-template="metronic"] textarea:focus {
+  background: color-mix(in srgb, var(--theme-muted) 65%, var(--theme-card)) !important;
+  border-color: #1b84ff !important;
+}
+html[data-ui-template="metronic"] [data-ui="button"] {
+  border-radius: 0.475rem !important;
+  font-weight: 600 !important;
+}
+html[data-ui-template="metronic"] [data-ui="tabs-list"],
+html[data-ui-template="metronic"] [role="tablist"] {
+  background: var(--theme-muted) !important;
+  border-radius: 0.5rem !important;
+}
+html[data-ui-template="metronic"] [data-ui="tabs-trigger"][data-state="active"],
+html[data-ui-template="metronic"] [role="tab"][data-state="active"] {
+  background: var(--theme-card) !important;
+  color: #1b84ff !important;
+  border-radius: 0.375rem !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07) !important;
+}
+/* Metronic Signature: Dashed Row Dividers & Soft Header */
+html[data-ui-template="metronic"] main thead th {
+  background: var(--theme-muted) !important;
+  color: var(--theme-muted-foreground) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+}
+html[data-ui-template="metronic"] main tbody td {
+  border-bottom: 1px dashed var(--theme-border) !important;
+}
+html[data-ui-template="metronic"] [data-ui="badge"] {
+  border-radius: 0.375rem !important;
+  font-weight: 600 !important;
+}
+
+/* ============================================================================
+   LAYOUT EDITOR OVERRIDES (WORK WITH ANY TEMPLATE!)
+   ============================================================================ */
+
+/* 1. Detached Floating Sidebar Layout Mode */
+html[data-ui-layout="detached"] .app-sidebar {
+  margin: 0.75rem 0 0.75rem 0.75rem !important;
+  border-radius: 0.875rem !important;
+  height: calc(100% - 1.5rem) !important;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12) !important;
+}
+html[data-ui-layout="detached"] .app-navbar {
+  margin: 0.75rem 1.25rem 0 !important;
+  width: calc(100% - 2.5rem) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* 2. Content Width Modes */
+html[data-ui-width="boxed"] .app-main-inner {
+  max-width: 1380px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+html[data-ui-width="compact"] .app-main-inner {
+  max-width: 1140px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+/* 3. Font Size Scale */
+html[data-ui-font-size="sm"] {
+  font-size: 13.5px;
+}
+html[data-ui-font-size="md"] {
+  font-size: 15px;
+}
+html[data-ui-font-size="lg"] {
+  font-size: 16.5px;
+}
+
+/* 4. UI Density Overrides */
+html[data-ui-density="compact"] [data-ui="card-header"],
+html[data-ui-density="compact"] [data-ui="card-content"] {
+  padding: 0.85rem 1rem !important;
+}
+html[data-ui-density="compact"] main th,
+html[data-ui-density="compact"] main td {
+  padding-top: 0.45rem !important;
+  padding-bottom: 0.45rem !important;
+}
+html[data-ui-density="compact"] [data-ui="input"],
+html[data-ui-density="compact"] [data-ui="button"] {
+  min-height: 2rem !important;
+}
+
+html[data-ui-density="spacious"] [data-ui="card-header"],
+html[data-ui-density="spacious"] [data-ui="card-content"] {
+  padding: 1.5rem 1.75rem !important;
+}
+html[data-ui-density="spacious"] main th,
+html[data-ui-density="spacious"] main td {
+  padding-top: 0.95rem !important;
+  padding-bottom: 0.95rem !important;
+}
+
+/* 5. Radius Scale Overrides */
+html[data-ui-radius="sharp"] [data-ui="card"],
+html[data-ui-radius="sharp"] .card-container,
+html[data-ui-radius="sharp"] [data-ui="input"],
+html[data-ui-radius="sharp"] [data-ui="button"],
+html[data-ui-radius="sharp"] [data-ui="badge"] {
+  border-radius: 2px !important;
+}
+html[data-ui-radius="classic"] [data-ui="card"],
+html[data-ui-radius="classic"] .card-container,
+html[data-ui-radius="classic"] [data-ui="input"],
+html[data-ui-radius="classic"] [data-ui="button"] {
+  border-radius: 6px !important;
+}
+html[data-ui-radius="rounded"] [data-ui="card"],
+html[data-ui-radius="rounded"] .card-container {
+  border-radius: 14px !important;
+}
+html[data-ui-radius="rounded"] [data-ui="input"],
+html[data-ui-radius="rounded"] [data-ui="button"] {
+  border-radius: 10px !important;
+}
+html[data-ui-radius="pill"] [data-ui="card"],
+html[data-ui-radius="pill"] .card-container {
+  border-radius: 22px !important;
+}
+html[data-ui-radius="pill"] [data-ui="input"],
+html[data-ui-radius="pill"] [data-ui="button"],
+html[data-ui-radius="pill"] [data-ui="badge"] {
+  border-radius: 9999px !important;
+}
+
+/* 6. Sidebar Tone Manual Overrides */
+html[data-ui-sidebar-tone="dark"] .app-sidebar {
+  background: #181c28 !important;
+  color: #cbd5e1 !important;
+  border-right: 1px solid #262c3d !important;
+}
+html[data-ui-sidebar-tone="dark"] .app-sidebar a,
+html[data-ui-sidebar-tone="dark"] .app-sidebar nav button {
+  color: #cbd5e1 !important;
+}
+html[data-ui-sidebar-tone="dark"] .app-sidebar-header span,
+html[data-ui-sidebar-tone="dark"] .app-sidebar-header button {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+html[data-ui-sidebar-tone="light"] .app-sidebar {
+  background: #ffffff !important;
+  color: #334155 !important;
+  border-right: 1px solid #e2e8f0 !important;
+}
+html[data-ui-sidebar-tone="light"] .app-sidebar a,
+html[data-ui-sidebar-tone="light"] .app-sidebar nav button {
+  color: #334155 !important;
+}
+html[data-ui-sidebar-tone="brand"] .app-sidebar {
+  background: hsl(var(--primary)) !important;
+  color: rgba(255, 255, 255, 0.88) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+html[data-ui-sidebar-tone="brand"] .app-sidebar a,
+html[data-ui-sidebar-tone="brand"] .app-sidebar nav button,
+html[data-ui-sidebar-tone="brand"] .app-sidebar-category,
+html[data-ui-sidebar-tone="brand"] .app-sidebar-header span {
+  color: rgba(255, 255, 255, 0.92) !important;
+  -webkit-text-fill-color: rgba(255, 255, 255, 0.92) !important;
+}
+
+/* 7. Card Surface Style Overrides */
+html[data-ui-card-style="bordered"] [data-ui="card"],
+html[data-ui-card-style="bordered"] .card-container {
+  border: 1px solid var(--theme-border) !important;
+  box-shadow: none !important;
+}
+html[data-ui-card-style="elevated"] [data-ui="card"],
+html[data-ui-card-style="elevated"] .card-container {
+  border: none !important;
+  box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.12) !important;
+}
+html[data-ui-card-style="flat"] [data-ui="card"],
+html[data-ui-card-style="flat"] .card-container {
+  border: none !important;
+  box-shadow: none !important;
+  background: var(--theme-muted) !important;
+}
+html[data-ui-card-style="glass"] [data-ui="card"],
+html[data-ui-card-style="glass"] .card-container {
+  background: color-mix(in srgb, var(--theme-card) 72%, transparent) !important;
+  backdrop-filter: blur(18px) saturate(160%) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 80%, rgba(255, 255, 255, 0.5)) !important;
+  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.08) !important;
+}
+
+
+/* ============================================================================
+   DEEP GLOBAL OVERRIDES FOR REAL APP TABLES, LIST ITEMS, CHARTS, HORIZONTAL NAV & TICKER
+   Ensures Tailwind utility classes (bg-slate-50, border-slate-200, rounded-xl, Recharts SVGs)
+   genuinely transform across EVERY page (/customers, /tickets, /admin/users, /invoices, etc.)
+   ============================================================================ */
+
+/* Template-specific hex chart palettes */
+html[data-ui-template="skote"] {
+  --chart-hex-1: #556ee6;
+  --chart-hex-2: #34c38f;
+  --chart-hex-3: #f1b44c;
+  --chart-hex-4: #50a5f1;
+}
+html[data-ui-template="oneui"] {
+  --chart-hex-1: #0665d0;
+  --chart-hex-2: #6c757d;
+  --chart-hex-3: #10b981;
+  --chart-hex-4: #e04f1a;
+}
+html[data-ui-template="isomorphic"] {
+  --chart-hex-1: #111111;
+  --chart-hex-2: #3872fa;
+  --chart-hex-3: #10b981;
+  --chart-hex-4: #f59e0b;
+}
+html.dark[data-ui-template="isomorphic"] {
+  --chart-hex-1: #f5f5f5;
+}
+html[data-ui-template="materialize"] {
+  --chart-hex-1: #666cff;
+  --chart-hex-2: #26c6f9;
+  --chart-hex-3: #72e128;
+  --chart-hex-4: #fdb528;
+}
+html[data-ui-template="velzon"] {
+  --chart-hex-1: #405189;
+  --chart-hex-2: #0ab39c;
+  --chart-hex-3: #f7b84b;
+  --chart-hex-4: #f06548;
+}
+html[data-ui-template="vuexy"] {
+  --chart-hex-1: #7367f0;
+  --chart-hex-2: #28c76f;
+  --chart-hex-3: #ff9f43;
+  --chart-hex-4: #00cfe8;
+}
+html[data-ui-template="metronic"] {
+  --chart-hex-1: #1b84ff;
+  --chart-hex-2: #17c653;
+  --chart-hex-3: #f6c000;
+  --chart-hex-4: #f8285a;
+}
+
+/* Recharts SVG live chart recoloring per template */
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-bar:nth-of-type(1) .recharts-bar-rectangle path,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-pie-sector:nth-of-type(1) path {
+  fill: var(--chart-hex-1) !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-bar:nth-of-type(2) .recharts-bar-rectangle path,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-pie-sector:nth-of-type(2) path {
+  fill: var(--chart-hex-2) !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-bar:nth-of-type(3) .recharts-bar-rectangle path,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-pie-sector:nth-of-type(3) path {
+  fill: var(--chart-hex-3) !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-bar:nth-of-type(4) .recharts-bar-rectangle path,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-pie-sector:nth-of-type(4) path {
+  fill: var(--chart-hex-4) !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-line:nth-of-type(1) .recharts-line-curve,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-area:nth-of-type(1) .recharts-area-curve {
+  stroke: var(--chart-hex-1) !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-line:nth-of-type(2) .recharts-line-curve,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-area:nth-of-type(2) .recharts-area-curve {
+  stroke: var(--chart-hex-2) !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-line:nth-of-type(3) .recharts-line-curve,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .recharts-area:nth-of-type(3) .recharts-area-curve {
+  stroke: var(--chart-hex-3) !important;
+}
+
+/* Deep Table & List-Row Overrides (overrides raw Tailwind bg-slate-50 / border-slate-200) */
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) main table {
+  background-color: var(--theme-card) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) main thead,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) main thead tr {
+  background-color: var(--theme-muted) !important;
+  border-color: var(--theme-border) !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) main tbody tr {
+  border-color: var(--theme-border) !important;
+  transition: background-color 140ms ease !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) main tbody td {
+  border-color: var(--theme-border) !important;
+}
+
+/* Skote Tables & List Panels */
+html[data-ui-template="skote"] main thead th {
+  background-color: #eff2f7 !important;
+  color: #495057 !important;
+  font-weight: 600 !important;
+  font-size: 13px !important;
+  text-transform: none !important;
+}
+html.dark[data-ui-template="skote"] main thead th {
+  background-color: #32394e !important;
+  color: #e9ecef !important;
+}
+html[data-ui-template="skote"] main tbody tr:hover {
+  background-color: rgba(85, 110, 230, 0.06) !important;
+}
+
+/* OneUI Tables: Signature Heavy Header + Striped Rows + Compact Structured Cells */
+html[data-ui-template="oneui"] main thead th {
+  background-color: #e9edf3 !important;
+  color: #334155 !important;
+  border-bottom: 2px solid #cfd6e1 !important;
+  text-transform: uppercase !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+}
+html.dark[data-ui-template="oneui"] main thead th {
+  background-color: #283244 !important;
+  color: #cbd5e1 !important;
+  border-bottom: 2px solid #3b475e !important;
+}
+html[data-ui-template="oneui"] main tbody tr:nth-child(even) {
+  background-color: #f6f8fb !important;
+}
+html.dark[data-ui-template="oneui"] main tbody tr:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.025) !important;
+}
+html[data-ui-template="oneui"] main tbody tr:hover {
+  background-color: rgba(6, 101, 208, 0.08) !important;
+}
+
+/* Isomorphic Tables: Pure Hairline Minimalism + Airy Generous Padding */
+html[data-ui-template="isomorphic"] main thead th {
+  background-color: #f7f7f7 !important;
+  color: #555555 !important;
+  font-family: "Lexend Deca", "Inter", sans-serif !important;
+  font-size: 11px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.07em !important;
+  border-bottom: 1px solid #e3e3e3 !important;
+  padding: 0.9rem 1.1rem !important;
+}
+html.dark[data-ui-template="isomorphic"] main thead th {
+  background-color: #161616 !important;
+  color: #a3a3a3 !important;
+  border-bottom-color: #262626 !important;
+}
+html[data-ui-template="isomorphic"] main tbody td {
+  padding: 0.9rem 1.1rem !important;
+}
+html[data-ui-template="isomorphic"] main tbody tr:hover {
+  background-color: #fafafa !important;
+}
+html.dark[data-ui-template="isomorphic"] main tbody tr:hover {
+  background-color: #181818 !important;
+}
+
+/* Materialize Tables: Material DataGrid Elevated Rows */
+html[data-ui-template="materialize"] main thead th {
+  background-color: #f3f3f7 !important;
+  color: #4c4e64 !important;
+  text-transform: uppercase !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  padding: 0.95rem 1rem !important;
+}
+html.dark[data-ui-template="materialize"] main thead th {
+  background-color: #3a3e5b !important;
+  color: #e6e6f2 !important;
+}
+html[data-ui-template="materialize"] main tbody td {
+  padding: 0.85rem 1rem !important;
+}
+html[data-ui-template="materialize"] main tbody tr:hover {
+  background-color: rgba(102, 108, 255, 0.07) !important;
+}
+
+/* Velzon Tables: Corporate Grid Micro-Header + Teal Hover */
+html[data-ui-template="velzon"] main thead th {
+  background-color: #f3f6f9 !important;
+  color: #878a99 !important;
+  text-transform: uppercase !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em !important;
+  border-bottom: 1px solid #e9ebec !important;
+}
+html.dark[data-ui-template="velzon"] main thead th {
+  background-color: #282d32 !important;
+  color: #9ba3b0 !important;
+  border-bottom-color: #32383e !important;
+}
+html[data-ui-template="velzon"] main tbody td {
+  padding: 0.65rem 0.9rem !important;
+  font-size: 13px !important;
+}
+html[data-ui-template="velzon"] main tbody tr:hover {
+  background-color: rgba(10, 179, 156, 0.07) !important;
+}
+
+/* Vuexy Tables: Soft Lavender SaaS Data Table */
+html[data-ui-template="vuexy"] main thead th {
+  background-color: #f3f2f7 !important;
+  color: #5e5873 !important;
+  text-transform: uppercase !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.07em !important;
+}
+html.dark[data-ui-template="vuexy"] main thead th {
+  background-color: #383d58 !important;
+  color: #cfd3ec !important;
+}
+html[data-ui-template="vuexy"] main tbody tr:hover {
+  background-color: rgba(115, 103, 240, 0.07) !important;
+}
+
+/* Metronic Tailwind Tables: Dashed Row Dividers + Crisp Muted Header */
+html[data-ui-template="metronic"] main thead th {
+  background-color: #fcfcfc !important;
+  color: #78829d !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid #f1f1f4 !important;
+}
+html.dark[data-ui-template="metronic"] main thead th {
+  background-color: #16171d !important;
+  color: #9a9cae !important;
+  border-bottom-color: #26272f !important;
+}
+html[data-ui-template="metronic"] main tbody td {
+  border-bottom: 1px dashed #e9ebf0 !important;
+}
+html.dark[data-ui-template="metronic"] main tbody td {
+  border-bottom: 1px dashed #26272f !important;
+}
+html[data-ui-template="metronic"] main tbody tr:hover {
+  background-color: rgba(27, 132, 255, 0.04) !important;
+}
+
+/* ============================================================================
+   HORIZONTAL NAVIGATION BAR PER-THEME STYLING
+   ============================================================================ */
+html[data-ui-template="skote"] .app-horizontal-nav {
+  background: #ffffff !important;
+  color: #495057 !important;
+  border-bottom: 1px solid #eff2f7 !important;
+  box-shadow: 0 0.75rem 1.5rem rgba(18, 38, 63, 0.04) !important;
+}
+html.dark[data-ui-template="skote"] .app-horizontal-nav {
+  background: #2a3042 !important;
+  color: #a6b0cf !important;
+  border-bottom-color: #32394e !important;
+}
+html[data-ui-template="oneui"] .app-horizontal-nav {
+  background: #1f2937 !important;
+  color: #cbd5e1 !important;
+  border-bottom: 2px solid #0665d0 !important;
+}
+html[data-ui-template="isomorphic"] .app-horizontal-nav {
+  background: var(--theme-card) !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+}
+html[data-ui-template="materialize"] .app-horizontal-nav {
+  background: var(--theme-card) !important;
+  margin: 0.5rem 1.25rem 0 !important;
+  width: calc(100% - 2.5rem) !important;
+  border-radius: 0.625rem !important;
+  border: none !important;
+  box-shadow: 0 2px 10px rgba(76, 78, 100, 0.1) !important;
+}
+html[data-ui-template="velzon"] .app-horizontal-nav {
+  background: #405189 !important;
+  color: #abb9e8 !important;
+  border-bottom: 2px solid #0ab39c !important;
+}
+html[data-ui-template="vuexy"] .app-horizontal-nav {
+  background: var(--theme-card) !important;
+  margin: 0.5rem 1.5rem 0 !important;
+  width: calc(100% - 3rem) !important;
+  border-radius: 0.5rem !important;
+  border: 1px solid var(--theme-border) !important;
+  box-shadow: 0 4px 12px rgba(47, 43, 61, 0.08) !important;
+}
+html[data-ui-template="metronic"] .app-horizontal-nav {
+  background: var(--theme-card) !important;
+  border-bottom: 1px solid var(--theme-border) !important;
+}
+
+/* ============================================================================
+   FOOTER LICENSE TICKER — THEME-AWARE STYLING (PRESERVES NORMAL / WARNING / DANGER!)
+   ============================================================================ */
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) footer[data-ui="license-ticker"] {
+  font-family: inherit !important;
+}
+/* Normal severity (4-5 days): adopts each template's signature bar tone */
+html[data-ui-template="skote"] footer[data-ui="license-ticker"][data-severity="normal"] {
+  background: #2a3042 !important;
+  color: #e9ecef !important;
+  border-top: 2px solid #556ee6 !important;
+}
+html[data-ui-template="oneui"] footer[data-ui="license-ticker"][data-severity="normal"] {
+  background: #1f2937 !important;
+  color: #e2e8f0 !important;
+  border-top: 2px solid #0665d0 !important;
+}
+html[data-ui-template="isomorphic"] footer[data-ui="license-ticker"][data-severity="normal"] {
+  background: #111111 !important;
+  color: #f5f5f5 !important;
+  border-top: 1px solid #262626 !important;
+}
+html[data-ui-template="materialize"] footer[data-ui="license-ticker"][data-severity="normal"] {
+  background: #666cff !important;
+  color: #ffffff !important;
+  border-top: none !important;
+  box-shadow: 0 -2px 10px rgba(102, 108, 255, 0.25) !important;
+}
+html[data-ui-template="velzon"] footer[data-ui="license-ticker"][data-severity="normal"] {
+  background: #405189 !important;
+  color: #ffffff !important;
+  border-top: 2px solid #0ab39c !important;
+}
+html[data-ui-template="vuexy"] footer[data-ui="license-ticker"][data-severity="normal"] {
+  background: linear-gradient(90deg, #7367f0 0%, #5e50ee 100%) !important;
+  color: #ffffff !important;
+  border-top: none !important;
+}
+html[data-ui-template="metronic"] footer[data-ui="license-ticker"][data-severity="normal"] {
+  background: #071437 !important;
+  color: #f1f5f9 !important;
+  border-top: 2px solid #1b84ff !important;
+}
+
+/* Warning severity (2-3 days): stays unmistakably Warning while harmonized per template */
+html[data-ui-template="skote"] footer[data-ui="license-ticker"][data-severity="warning"],
+html[data-ui-template="velzon"] footer[data-ui="license-ticker"][data-severity="warning"] {
+  background: #f1b44c !important;
+  color: #1f2937 !important;
+  border-top: 2px solid #d99b26 !important;
+}
+html[data-ui-template="isomorphic"] footer[data-ui="license-ticker"][data-severity="warning"] {
+  background: #fef3c7 !important;
+  color: #78350f !important;
+  border-top: 1px solid #f59e0b !important;
+}
+html[data-ui-template="materialize"] footer[data-ui="license-ticker"][data-severity="warning"],
+html[data-ui-template="vuexy"] footer[data-ui="license-ticker"][data-severity="warning"] {
+  background: #ff9f43 !important;
+  color: #1e1b2e !important;
+  border-top: none !important;
+}
+html[data-ui-template="metronic"] footer[data-ui="license-ticker"][data-severity="warning"] {
+  background: #f6c000 !important;
+  color: #071437 !important;
+  border-top: 2px solid #d9a800 !important;
+}
+
+/* Danger severity (<=1 day / expired): high-contrast template-matched crimson */
+html[data-ui-template="metronic"] footer[data-ui="license-ticker"][data-severity="danger"] {
+  background: #f8285a !important;
+  color: #ffffff !important;
+  border-top: 2px solid #d81a48 !important;
+}
+html[data-ui-template="velzon"] footer[data-ui="license-ticker"][data-severity="danger"] {
+  background: #f06548 !important;
+  color: #ffffff !important;
+  border-top: 2px solid #d44d31 !important;
+}
+html[data-ui-template="vuexy"] footer[data-ui="license-ticker"][data-severity="danger"],
+html[data-ui-template="materialize"] footer[data-ui="license-ticker"][data-severity="danger"] {
+  background: #ea5455 !important;
+  color: #ffffff !important;
+  border-top: none !important;
+}
+
+
+/* ============================================================================
+   BRAND-LEVEL STRUCTURAL ARCHITECTURE ACROSS ALL PAGES & CUSTOMER PROFILE
+   1) Strip Simul's hardcoded slate gradients (`bg-gradient-to-br from-slate-50...`)
+      so every theme truly owns card, toolbar, and tab surfaces!
+   2) Transform PageHeader into 8 distinct brand header styles on EVERY page
+   3) Restructure Customer Profile (/customers/[id]) into 8 genuinely distinct
+      brand layouts (2-col split sticky profile vs dark cover banner vs unified
+      Metronic header vs editorial hairline) + rearranged cards & brand buttons!
+   4) Visually restyle & subtly reorder Dashboard/Module KPI cards per brand
+   ============================================================================ */
+
+/* Strip hardcoded Simul slate gradients on cards, action bars, and tab lists */
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) [data-ui="card"],
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .card-container,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-profile-actions,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-profile-tabs {
+  background-image: none !important;
+}
+
+/* ============================================================================
+   PAGE HEADER — 8 DISTINCT BRAND ARCHITECTURES (APPLIES TO EVERY PAGE!)
+   ============================================================================ */
+html[data-ui-template="skote"] .app-page-header {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--theme-border);
+}
+html[data-ui-template="skote"] .app-page-header h1 {
+  font-size: 1.15rem !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  font-weight: 600 !important;
+}
+
+html[data-ui-template="oneui"] .app-page-header {
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
+  border-left: 4px solid #0665d0;
+  border-radius: 4px;
+  padding: 1rem 1.25rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+html[data-ui-template="oneui"] .app-page-header h1 {
+  font-size: 1.25rem !important;
+  font-weight: 700 !important;
+}
+
+html[data-ui-template="isomorphic"] .app-page-header {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--theme-border);
+}
+html[data-ui-template="isomorphic"] .app-page-header h1 {
+  font-size: 1.65rem !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em !important;
+}
+
+html[data-ui-template="materialize"] .app-page-header {
+  background: var(--theme-card);
+  border-radius: 0.625rem;
+  padding: 1rem 1.5rem;
+  box-shadow: 0 2px 10px 0 rgba(76, 78, 100, 0.12);
+}
+html[data-ui-template="materialize"] .app-page-header h1 {
+  font-size: 1.35rem !important;
+  color: #666cff !important;
+}
+
+html[data-ui-template="velzon"] .app-page-header {
+  background: var(--theme-card);
+  border-top: 1px solid var(--theme-border);
+  border-bottom: 1px solid var(--theme-border);
+  border-radius: 4px;
+  padding: 0.85rem 1.25rem;
+  box-shadow: 0 1px 2px rgba(56, 65, 74, 0.1);
+}
+html[data-ui-template="velzon"] .app-page-header h1 {
+  font-size: 1.05rem !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  font-weight: 700 !important;
+}
+
+html[data-ui-template="vuexy"] .app-page-header {
+  background: linear-gradient(135deg, rgba(115, 103, 240, 0.08) 0%, rgba(115, 103, 240, 0.02) 100%);
+  border: 1px solid rgba(115, 103, 240, 0.18);
+  border-radius: 0.5rem;
+  padding: 1rem 1.35rem;
+}
+html[data-ui-template="vuexy"] .app-page-header h1 {
+  font-size: 1.35rem !important;
+  font-weight: 600 !important;
+}
+
+html[data-ui-template="metronic"] .app-page-header {
+  padding-bottom: 0.85rem;
+  border-bottom: 1px dashed var(--theme-border);
+}
+html[data-ui-template="metronic"] .app-page-header h1 {
+  font-size: 1.35rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+}
+
+/* ============================================================================
+   CUSTOMER PROFILE (/customers/[id]) — 8 COMPLETE BRAND LAYOUTS & CARD REORDERING
+   ============================================================================ */
+
+/* Strip Simul rainbow gradients on profile action buttons across non-default brands */
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-profile-actions {
+  background: var(--theme-card) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: var(--radius) !important;
+  padding: 0.75rem !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .app-profile-actions button {
+  background-image: none !important;
+  box-shadow: none !important;
+  transition: all 150ms ease !important;
+}
+
+/* ---- SKOTE PROFILE: Left Sticky Cobalt-Header Identity Rail + Right Tabs & Reordered Cards ---- */
+@media (min-width: 1200px) {
+  html[data-ui-template="skote"] .app-profile-shell {
+    display: grid !important;
+    grid-template-columns: 340px minmax(0, 1fr) !important;
+    gap: 1.5rem !important;
+    align-items: start !important;
+  }
+  html[data-ui-template="skote"] .app-profile-shell > * {
+    margin-top: 0 !important;
+  }
+  html[data-ui-template="skote"] .app-profile-rail {
+    position: sticky;
+    top: 1rem;
+  }
+  html[data-ui-template="skote"] .app-profile-hero .flex-col.sm\:flex-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+  html[data-ui-template="skote"] .app-profile-actions {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 0.5rem !important;
+  }
+  html[data-ui-template="skote"] .app-profile-actions button {
+    width: 100% !important;
+    justify-content: flex-start !important;
+  }
+  html[data-ui-template="skote"] .app-profile-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+html[data-ui-template="skote"] .app-profile-hero [data-ui="card-header"] {
+  background: rgba(85, 110, 230, 0.16) !important;
+  border-bottom: 1px solid rgba(85, 110, 230, 0.2) !important;
+}
+html[data-ui-template="skote"] .app-profile-hero [data-ui="card-title"] {
+  color: #556ee6 !important;
+}
+html[data-ui-template="skote"] .app-profile-actions button {
+  background-color: #eff2f7 !important;
+  color: #495057 !important;
+  border: 1px solid #e2e6ef !important;
+}
+html.dark[data-ui-template="skote"] .app-profile-actions button {
+  background-color: #32394e !important;
+  color: #e9ecef !important;
+  border-color: #3d455e !important;
+}
+html[data-ui-template="skote"] .app-profile-actions button:first-child,
+html[data-ui-template="skote"] .app-profile-actions button:nth-child(2) {
+  background-color: #556ee6 !important;
+  color: #ffffff !important;
+  border-color: #556ee6 !important;
+}
+html[data-ui-template="skote"] .app-profile-actions button:hover {
+  background-color: #556ee6 !important;
+  color: #ffffff !important;
+  border-color: #556ee6 !important;
+}
+/* Skote Overview Section & Card Reordering (Billing & Subscription First!) */
+html[data-ui-template="skote"] [data-profile-section="row-1"] { order: 1; }
+html[data-ui-template="skote"] [data-profile-section="network"] { order: 2; }
+html[data-ui-template="skote"] [data-profile-section="row-2"] { order: 3; }
+html[data-ui-template="skote"] [data-profile-section="credentials"] { order: 4; }
+html[data-ui-template="skote"] [data-profile-section="location"] { order: 5; }
+html[data-ui-template="skote"] [data-profile-section="billing-controls"] { order: 6; }
+html[data-ui-template="skote"] [data-profile-section="row-1"] > :nth-child(3) { order: -1; }
+
+/* ---- ONEUI PROFILE: Dark Slate Hero Cover + Infrastructure-First Structured Blocks ---- */
+html[data-ui-template="oneui"] .app-profile-hero {
+  background: linear-gradient(135deg, #1f2937 0%, #111827 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-bottom: 3px solid #0665d0 !important;
+}
+html[data-ui-template="oneui"] .app-profile-hero [data-ui="card-header"] {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+html[data-ui-template="oneui"] .app-profile-hero [data-ui="card-title"],
+html[data-ui-template="oneui"] .app-profile-hero h2 {
+  color: #ffffff !important;
+}
+html[data-ui-template="oneui"] .app-profile-hero .text-muted-foreground,
+html[data-ui-template="oneui"] .app-profile-hero button {
+  color: #cbd5e1 !important;
+}
+html[data-ui-template="oneui"] .app-profile-actions button {
+  background-color: var(--theme-muted) !important;
+  color: var(--theme-text) !important;
+  border: 1px solid var(--theme-border) !important;
+  font-size: 12px !important;
+}
+html[data-ui-template="oneui"] .app-profile-actions button:first-child {
+  background-color: #0665d0 !important;
+  color: #ffffff !important;
+  border-color: #0665d0 !important;
+}
+html[data-ui-template="oneui"] .app-profile-actions button:hover {
+  border-color: #0665d0 !important;
+  color: #0665d0 !important;
+}
+html[data-ui-template="oneui"] .app-profile-actions button:first-child:hover {
+  color: #ffffff !important;
+  background-color: #0553ad !important;
+}
+/* OneUI Overview Section Reordering (Network Infrastructure & Connection First!) */
+html[data-ui-template="oneui"] [data-profile-section="network"] { order: 1; }
+html[data-ui-template="oneui"] [data-profile-section="row-2"] { order: 2; }
+html[data-ui-template="oneui"] [data-profile-section="credentials"] { order: 3; }
+html[data-ui-template="oneui"] [data-profile-section="row-1"] { order: 4; }
+html[data-ui-template="oneui"] [data-profile-section="location"] { order: 5; }
+html[data-ui-template="oneui"] [data-profile-section="billing-controls"] { order: 6; }
+
+/* ---- ISOMORPHIC PROFILE: Pure White Minimalist Monochrome Editorial + Pill Actions ---- */
+html[data-ui-template="isomorphic"] .app-profile-hero {
+  border: 1px solid var(--theme-border) !important;
+  box-shadow: none !important;
+  border-radius: 0.75rem !important;
+}
+html[data-ui-template="isomorphic"] .app-profile-actions {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+html[data-ui-template="isomorphic"] .app-profile-actions button {
+  background-color: var(--theme-card) !important;
+  color: var(--theme-text) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 9999px !important;
+  padding-left: 1rem !important;
+  padding-right: 1rem !important;
+}
+html[data-ui-template="isomorphic"] .app-profile-actions button:first-child,
+html[data-ui-template="isomorphic"] .app-profile-actions button:nth-child(2) {
+  background-color: var(--theme-text) !important;
+  color: var(--theme-card) !important;
+  border-color: var(--theme-text) !important;
+}
+html[data-ui-template="isomorphic"] .app-profile-actions button:hover {
+  border-color: var(--theme-text) !important;
+}
+/* Isomorphic Overview Reordering */
+html[data-ui-template="isomorphic"] [data-profile-section="billing-controls"] { order: 1; }
+html[data-ui-template="isomorphic"] [data-profile-section="row-1"] { order: 2; }
+html[data-ui-template="isomorphic"] [data-profile-section="row-2"] { order: 3; }
+html[data-ui-template="isomorphic"] [data-profile-section="location"] { order: 4; }
+html[data-ui-template="isomorphic"] [data-profile-section="network"] { order: 5; }
+html[data-ui-template="isomorphic"] [data-profile-section="credentials"] { order: 6; }
+html[data-ui-template="isomorphic"] [data-profile-section="row-1"] > :nth-child(2) { order: 3; }
+html[data-ui-template="isomorphic"] [data-profile-section="row-1"] > :nth-child(3) { order: 1; }
+
+/* ---- MATERIALIZE PROFILE: Left Sticky Elevated CRM User View + Material Ink Tabs ---- */
+@media (min-width: 1200px) {
+  html[data-ui-template="materialize"] .app-profile-shell {
+    display: grid !important;
+    grid-template-columns: 360px minmax(0, 1fr) !important;
+    gap: 1.5rem !important;
+    align-items: start !important;
+  }
+  html[data-ui-template="materialize"] .app-profile-shell > * {
+    margin-top: 0 !important;
+  }
+  html[data-ui-template="materialize"] .app-profile-rail {
+    position: sticky;
+    top: 1rem;
+  }
+  html[data-ui-template="materialize"] .app-profile-hero .flex-col.sm\:flex-row {
+    flex-direction: column !important;
+    align-items: center !important;
+    text-align: center !important;
+  }
+  html[data-ui-template="materialize"] .app-profile-hero .flex.items-center.gap-2,
+  html[data-ui-template="materialize"] .app-profile-hero .flex.flex-col.sm\:flex-row.gap-2 {
+    justify-content: center !important;
+    flex-wrap: wrap !important;
+  }
+  html[data-ui-template="materialize"] .app-profile-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+  }
+  html[data-ui-template="materialize"] .app-profile-actions button {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  html[data-ui-template="materialize"] .app-profile-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+html[data-ui-template="materialize"] .app-profile-actions button {
+  background-color: rgba(102, 108, 255, 0.1) !important;
+  color: #666cff !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+html[data-ui-template="materialize"] .app-profile-actions button:first-child,
+html[data-ui-template="materialize"] .app-profile-actions button:nth-child(2) {
+  background-color: #666cff !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 10px rgba(102, 108, 255, 0.35) !important;
+}
+html[data-ui-template="materialize"] [data-profile-section="row-1"] { order: 1; }
+html[data-ui-template="materialize"] [data-profile-section="billing-controls"] { order: 2; }
+html[data-ui-template="materialize"] [data-profile-section="row-2"] { order: 3; }
+html[data-ui-template="materialize"] [data-profile-section="location"] { order: 4; }
+html[data-ui-template="materialize"] [data-profile-section="network"] { order: 5; }
+html[data-ui-template="materialize"] [data-profile-section="credentials"] { order: 6; }
+html[data-ui-template="materialize"] [data-profile-section="row-1"] > :nth-child(2) { order: -1; }
+
+/* ---- VELZON PROFILE: Deep Royal Navy Cover Banner + Overlapping Corporate Ribbon ---- */
+html[data-ui-template="velzon"] .app-profile-hero {
+  background: linear-gradient(135deg, #405189 0%, #2b3863 65%, #0ab39c 145%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-top: none !important;
+}
+html[data-ui-template="velzon"] .app-profile-hero [data-ui="card-header"] {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+html[data-ui-template="velzon"] .app-profile-hero [data-ui="card-title"],
+html[data-ui-template="velzon"] .app-profile-hero h2 {
+  color: #ffffff !important;
+}
+html[data-ui-template="velzon"] .app-profile-hero .text-muted-foreground,
+html[data-ui-template="velzon"] .app-profile-hero button {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+html[data-ui-template="velzon"] .app-profile-actions button {
+  background-color: #f3f6f9 !important;
+  color: #405189 !important;
+  border: 1px solid #e2e6ef !important;
+}
+html.dark[data-ui-template="velzon"] .app-profile-actions button {
+  background-color: #292e32 !important;
+  color: #ced4da !important;
+  border-color: #363c42 !important;
+}
+html[data-ui-template="velzon"] .app-profile-actions button:first-child {
+  background-color: #405189 !important;
+  color: #ffffff !important;
+  border-color: #405189 !important;
+}
+html[data-ui-template="velzon"] .app-profile-actions button:nth-child(2) {
+  background-color: #0ab39c !important;
+  color: #ffffff !important;
+  border-color: #0ab39c !important;
+}
+/* Velzon Alternate Card Top Accent: Navy / Teal Rhythm */
+html[data-ui-template="velzon"] .app-profile-grid-3 > :nth-child(even),
+html[data-ui-template="velzon"] .app-profile-grid-2 > :nth-child(even),
+html[data-ui-template="velzon"] main .grid > [data-ui="card"]:nth-child(even) {
+  border-top-color: #0ab39c !important;
+}
+html[data-ui-template="velzon"] [data-profile-section="billing-controls"] { order: 1; }
+html[data-ui-template="velzon"] [data-profile-section="row-1"] { order: 2; }
+html[data-ui-template="velzon"] [data-profile-section="network"] { order: 3; }
+html[data-ui-template="velzon"] [data-profile-section="row-2"] { order: 4; }
+html[data-ui-template="velzon"] [data-profile-section="credentials"] { order: 5; }
+html[data-ui-template="velzon"] [data-profile-section="location"] { order: 6; }
+html[data-ui-template="velzon"] [data-profile-section="row-1"] > :nth-child(3) { order: -1; }
+
+/* ---- VUEXY PROFILE: Sticky Left Plush SaaS Column + Right Glowing Purple Pill Tabs ---- */
+@media (min-width: 1200px) {
+  html[data-ui-template="vuexy"] .app-profile-shell {
+    display: grid !important;
+    grid-template-columns: 340px minmax(0, 1fr) !important;
+    gap: 1.5rem !important;
+    align-items: start !important;
+  }
+  html[data-ui-template="vuexy"] .app-profile-shell > * {
+    margin-top: 0 !important;
+  }
+  html[data-ui-template="vuexy"] .app-profile-rail {
+    position: sticky;
+    top: 1rem;
+  }
+  html[data-ui-template="vuexy"] .app-profile-hero .flex-col.sm\:flex-row {
+    flex-direction: column !important;
+    align-items: center !important;
+    text-align: center !important;
+  }
+  html[data-ui-template="vuexy"] .app-profile-hero .flex.items-center.gap-2 {
+    justify-content: center !important;
+    flex-wrap: wrap !important;
+  }
+  html[data-ui-template="vuexy"] .app-profile-actions {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 0.45rem !important;
+  }
+  html[data-ui-template="vuexy"] .app-profile-actions button {
+    width: 100% !important;
+    justify-content: flex-start !important;
+  }
+  html[data-ui-template="vuexy"] .app-profile-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+html[data-ui-template="vuexy"] .app-profile-hero {
+  border-top: 4px solid #7367f0 !important;
+}
+html[data-ui-template="vuexy"] .app-profile-actions button {
+  background-color: rgba(115, 103, 240, 0.1) !important;
+  color: #7367f0 !important;
+  border: none !important;
+}
+html[data-ui-template="vuexy"] .app-profile-actions button:first-child {
+  background: linear-gradient(72.47deg, #7367f0 22.16%, #9e95f5 76.47%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(115, 103, 240, 0.42) !important;
+}
+html[data-ui-template="vuexy"] .app-profile-actions button:hover {
+  background-color: #7367f0 !important;
+  color: #ffffff !important;
+}
+html[data-ui-template="vuexy"] [data-profile-section="row-1"] { order: 1; }
+html[data-ui-template="vuexy"] [data-profile-section="network"] { order: 2; }
+html[data-ui-template="vuexy"] [data-profile-section="row-2"] { order: 3; }
+html[data-ui-template="vuexy"] [data-profile-section="location"] { order: 4; }
+html[data-ui-template="vuexy"] [data-profile-section="credentials"] { order: 5; }
+html[data-ui-template="vuexy"] [data-profile-section="billing-controls"] { order: 6; }
+
+/* ---- METRONIC TAILWIND DEMO 1 PROFILE: Unified Account Card + Dashed Key-Value Rows ---- */
+html[data-ui-template="metronic"] .app-profile-actions button {
+  background-color: var(--theme-muted) !important;
+  color: var(--theme-text) !important;
+  border: 1px solid var(--theme-border) !important;
+  font-size: 12.5px !important;
+}
+html[data-ui-template="metronic"] .app-profile-actions button:first-child,
+html[data-ui-template="metronic"] .app-profile-actions button:nth-child(2) {
+  background-color: #1b84ff !important;
+  color: #ffffff !important;
+  border-color: #1b84ff !important;
+}
+html[data-ui-template="metronic"] .app-profile-actions button:hover {
+  background-color: #eff6ff !important;
+  color: #1b84ff !important;
+  border-color: #bfdbfe !important;
+}
+html[data-ui-template="metronic"] .app-profile-actions button:first-child:hover,
+html[data-ui-template="metronic"] .app-profile-actions button:nth-child(2):hover {
+  background-color: #006ae6 !important;
+  color: #ffffff !important;
+}
+/* Metronic Signature: Dashed Dividers on Key-Value Info Rows Inside Cards */
+html[data-ui-template="metronic"] .app-profile-overview [data-ui="card-content"] .flex.justify-between {
+  border-bottom: 1px dashed var(--theme-border) !important;
+  border-radius: 0 !important;
+  padding-left: 0.25rem !important;
+  padding-right: 0.25rem !important;
+}
+html[data-ui-template="metronic"] .app-profile-overview [data-ui="card-content"] .flex.justify-between:last-child {
+  border-bottom: none !important;
+}
+html[data-ui-template="metronic"] [data-profile-section="row-1"] { order: 1; }
+html[data-ui-template="metronic"] [data-profile-section="network"] { order: 2; }
+html[data-ui-template="metronic"] [data-profile-section="row-2"] { order: 3; }
+html[data-ui-template="metronic"] [data-profile-section="credentials"] { order: 4; }
+html[data-ui-template="metronic"] [data-profile-section="location"] { order: 5; }
+html[data-ui-template="metronic"] [data-profile-section="billing-controls"] { order: 6; }
+
+/* ============================================================================
+   GLOBAL CROSS-PAGE KPI & MULTI-CARD VISUAL SIGNATURE (ALL DASHBOARDS & MODULES)
+   ============================================================================ */
+/* OneUI left-accented stat cards on all pages */
+html[data-ui-template="oneui"] main .grid > [data-ui="card"] {
+  border-left: 3px solid #0665d0 !important;
+}
+html[data-ui-template="oneui"] main .grid > [data-ui="card"]:nth-child(2n) {
+  border-left-color: #10b981 !important;
+}
+html[data-ui-template="oneui"] main .grid > [data-ui="card"]:nth-child(3n) {
+  border-left-color: #f59e0b !important;
+}
+
+/* Materialize smooth hover lift on all cards */
+html[data-ui-template="materialize"] main [data-ui="card"]:hover,
+html[data-ui-template="materialize"] main .card-container:hover {
+  box-shadow: 0 6px 18px 0 rgba(76, 78, 100, 0.18) !important;
+  transform: translateY(-1px);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+/* Global KPI 4-column card order variations per brand (makes every dashboard feel uniquely laid out!) */
+html[data-ui-template="skote"] main .grid.lg\:grid-cols-4 > :nth-child(1),
+html[data-ui-template="skote"] main .grid.md\:grid-cols-4 > :nth-child(1) { order: 2; }
+html[data-ui-template="skote"] main .grid.lg\:grid-cols-4 > :nth-child(2),
+html[data-ui-template="skote"] main .grid.md\:grid-cols-4 > :nth-child(2) { order: 1; }
+
+html[data-ui-template="oneui"] main .grid.lg\:grid-cols-4 > :nth-child(4),
+html[data-ui-template="oneui"] main .grid.md\:grid-cols-4 > :nth-child(4) { order: -1; }
+
+html[data-ui-template="velzon"] main .grid.lg\:grid-cols-4 > :nth-child(3),
+html[data-ui-template="velzon"] main .grid.md\:grid-cols-4 > :nth-child(3) { order: -1; }
+
+html[data-ui-template="vuexy"] main .grid.lg\:grid-cols-4 > :nth-child(2),
+html[data-ui-template="vuexy"] main .grid.md\:grid-cols-4 > :nth-child(2) { order: 4; }
+html[data-ui-template="vuexy"] main .grid.lg\:grid-cols-4 > :nth-child(4),
+html[data-ui-template="vuexy"] main .grid.md\:grid-cols-4 > :nth-child(4) { order: 2; }
+
+
+/* ============================================================================
+   SIMUL OSS BSS EXPLICIT CARD CLASS & UNIVERSAL TAILWIND CARD PARITY
+   Ensures:
+   1. Simul OSS BSS has unified glassmorphic emerald card, header & horizontal nav styling
+   2. Raw Tailwind card surfaces (bg-white / bg-card + border + rounded-*) across ALL pages
+      inherit the active template's card radius, border, background, and shadow consistently!
+   ============================================================================ */
+
+/* Authentic Simul OSS BSS explicit styling (works seamlessly with Layout Editor overrides too) */
+html[data-ui-template="simul-oss-bss"] [data-ui="card"],
+html[data-ui-template="simul-oss-bss"] .card-container {
+  background-color: var(--theme-card);
+  color: var(--theme-card-foreground);
+  border-color: var(--theme-border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
+}
+html.dark[data-ui-template="simul-oss-bss"] [data-ui="card"],
+html.dark[data-ui-template="simul-oss-bss"] .card-container {
+  box-shadow: 0 6px 24px -2px rgba(0, 0, 0, 0.35);
+}
+html[data-ui-template="simul-oss-bss"] .app-horizontal-nav {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+}
+html.dark[data-ui-template="simul-oss-bss"] .app-horizontal-nav {
+  background: rgba(15, 23, 42, 0.88);
+  border-bottom: 1px solid rgba(51, 65, 85, 0.7);
+}
+html[data-ui-template="simul-oss-bss"] .app-page-header h1 {
+  letter-spacing: -0.02em;
+}
+
+/* Universal card surface parity for raw Tailwind cards across all non-default templates */
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) main .bg-card.border,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) main .bg-white.border.rounded-xl,
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) main .bg-white.border.rounded-lg {
+  background-color: var(--theme-card) !important;
+  border-color: var(--theme-border) !important;
+  border-radius: var(--radius) !important;
+  color: var(--theme-card-foreground) !important;
+}
+
+html[data-ui-template="skote"] main .bg-card.border,
+html[data-ui-template="skote"] main .bg-white.border.rounded-xl,
+html[data-ui-template="skote"] main .bg-white.border.rounded-lg {
+  border: none !important;
+  box-shadow: 0 0.75rem 1.5rem rgba(18, 38, 63, 0.05) !important;
+}
+html[data-ui-template="oneui"] main .bg-card.border,
+html[data-ui-template="oneui"] main .bg-white.border.rounded-xl,
+html[data-ui-template="oneui"] main .bg-white.border.rounded-lg {
+  border-radius: 0.25rem !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+html[data-ui-template="isomorphic"] main .bg-card.border,
+html[data-ui-template="isomorphic"] main .bg-white.border.rounded-xl,
+html[data-ui-template="isomorphic"] main .bg-white.border.rounded-lg {
+  box-shadow: none !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 0.75rem !important;
+}
+html[data-ui-template="materialize"] main .bg-card.border,
+html[data-ui-template="materialize"] main .bg-white.border.rounded-xl,
+html[data-ui-template="materialize"] main .bg-white.border.rounded-lg {
+  border: none !important;
+  border-radius: 0.625rem !important;
+  box-shadow: 0 2px 10px 0 rgba(76, 78, 100, 0.14) !important;
+}
+html[data-ui-template="velzon"] main .bg-card.border,
+html[data-ui-template="velzon"] main .bg-white.border.rounded-xl,
+html[data-ui-template="velzon"] main .bg-white.border.rounded-lg {
+  border-radius: 0.25rem !important;
+  border-top: 2px solid #405189 !important;
+  box-shadow: 0 1px 2px rgba(56, 65, 74, 0.12) !important;
+}
+html[data-ui-template="vuexy"] main .bg-card.border,
+html[data-ui-template="vuexy"] main .bg-white.border.rounded-xl,
+html[data-ui-template="vuexy"] main .bg-white.border.rounded-lg {
+  border: none !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 4px 24px 0 rgba(34, 41, 47, 0.08) !important;
+}
+html[data-ui-template="metronic"] main .bg-card.border,
+html[data-ui-template="metronic"] main .bg-white.border.rounded-xl,
+html[data-ui-template="metronic"] main .bg-white.border.rounded-lg {
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 3px 4px 0 rgba(0, 0, 0, 0.03) !important;
+}
+
+
+/* ============================================================================
+   KASHTRIX OSS BSS — AUTHENTIC SIMUL OSS BSS EMERALD GLASSMORPHIC THEME
+   + .kashtrix-sidebar & data-ui-style BRIDGE
+   ============================================================================ */
+
+/* Hide Simul CardContainer radial corner glows on Kashtrix default & non-Simul templates */
+.card-container-glow {
+  display: none;
+}
+
+/* Full Authentic Simul OSS BSS (matches c:\kisan-isp light & dark mode + card gradients + icons + UI) */
+html[data-ui-template="simul-oss-bss"],
+html[data-ui-style="simul-oss-bss"] {
+  --background: 0 0% 100%;
+  --foreground: 222.2 84% 4.9%;
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 84% 4.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 84% 4.9%;
+  --primary: 142.1 76.2% 36.3%;
+  --primary-foreground: 355.7 100% 97.3%;
+  --secondary: 210 40% 96.1%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 210 40% 98%;
+  --border: 214.3 31.8% 91.4%;
+  --border-strong: 214.3 31.8% 82%;
+  --input: 214.3 31.8% 91.4%;
+  --ring: 142.1 76.2% 36.3%;
+  --radius: 0.75rem;
+  --primary-rgb: 16, 185, 129;
+  --font-heading: "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 222.2 84% 4.9%;
+  --sidebar-primary: 142.1 76.2% 36.3%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 152 76% 94%;
+  --sidebar-accent-foreground: 158 64% 24%;
+  --sidebar-border: 214.3 31.8% 91.4%;
+  --sidebar-ring: 142.1 76.2% 36.3%;
+  --chart-1: 217 91% 50%;
+  --chart-2: 142 71% 35%;
+  --chart-3: 0 84% 50%;
+  --chart-4: 250 91% 50%;
+  --chart-hex-1: #10b981;
+  --chart-hex-2: #3b82f6;
+  --chart-hex-3: #f59e0b;
+  --chart-hex-4: #8b5cf6;
+  --theme-bg: #f9fafb;
+  --theme-text: #111827;
+  --theme-card: #ffffff;
+  --theme-card-foreground: #111827;
+  --theme-border: #e2e8f0;
+  --theme-muted: #f1f5f9;
+  --theme-muted-foreground: #64748b;
+}
+
+html.dark[data-ui-template="simul-oss-bss"],
+html.dark[data-ui-style="simul-oss-bss"] {
+  --background: 222.2 84% 4.9%;
+  --foreground: 210 40% 98%;
+  --card: 222.2 47% 11.2%;
+  --card-foreground: 210 40% 98%;
+  --popover: 222.2 47% 11.2%;
+  --popover-foreground: 210 40% 98%;
+  --primary: 142.1 70.6% 45.3%;
+  --primary-foreground: 144.9 80.4% 10%;
+  --secondary: 217.2 32.6% 17.5%;
+  --secondary-foreground: 210 40% 98%;
+  --muted: 217.2 32.6% 17.5%;
+  --muted-foreground: 215 20.2% 65.1%;
+  --accent: 217.2 32.6% 17.5%;
+  --accent-foreground: 210 40% 98%;
+  --destructive: 0 62.8% 30.6%;
+  --destructive-foreground: 210 40% 98%;
+  --border: 217.2 32.6% 17.5%;
+  --border-strong: 215 25% 27%;
+  --input: 217.2 32.6% 17.5%;
+  --ring: 142.4 71.8% 29.2%;
+  --sidebar-background: 222.2 47% 11.2%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-primary: 142.1 70.6% 45.3%;
+  --sidebar-primary-foreground: 144.9 80.4% 10%;
+  --sidebar-accent: 217.2 32.6% 17.5%;
+  --sidebar-accent-foreground: 142.1 70.6% 55%;
+  --sidebar-border: 217.2 32.6% 17.5%;
+  --sidebar-ring: 142.4 71.8% 29.2%;
+  --theme-bg: #0b1120;
+  --theme-text: #f9fafb;
+  --theme-card: #0f172a;
+  --theme-card-foreground: #f9fafb;
+  --theme-border: #1e293b;
+  --theme-muted: #1e293b;
+  --theme-muted-foreground: #94a3b8;
+}
+
+/* Canvas & Dual Emerald Ambient Glow */
+html[data-ui-template="simul-oss-bss"] body,
+html[data-ui-style="simul-oss-bss"] body,
+html[data-ui-template="simul-oss-bss"] #main-content,
+html[data-ui-style="simul-oss-bss"] #main-content,
+html[data-ui-template="simul-oss-bss"] .app-page-frame,
+html[data-ui-style="simul-oss-bss"] .app-page-frame {
+  font-family: "Inter", system-ui, sans-serif !important;
+  background-color: var(--theme-bg) !important;
+  background-image:
+    radial-gradient(circle at 5% 5%, rgba(16, 185, 129, 0.1), transparent 25%),
+    radial-gradient(circle at 95% 95%, rgba(16, 185, 129, 0.1), transparent 25%) !important;
+  color: var(--theme-text) !important;
+}
+html[data-ui-template="simul-oss-bss"] .page-background,
+html[data-ui-style="simul-oss-bss"] .page-background {
+  background-color: var(--theme-bg) !important;
+  background-image:
+    radial-gradient(circle at 5% 5%, rgba(16, 185, 129, 0.1), transparent 25%),
+    radial-gradient(circle at 95% 95%, rgba(16, 185, 129, 0.1), transparent 25%) !important;
+}
+
+/* Show CardContainer radial corner glows ONLY on Simul OSS BSS */
+html[data-ui-template="simul-oss-bss"] .card-container-glow,
+html[data-ui-style="simul-oss-bss"] .card-container-glow {
+  display: block !important;
+}
+
+/* Simul Cards: preserve bg-gradient-* cards, give CardContainer / standard cards authentic Simul slate/white surface + subtle corner sheen */
+html[data-ui-template="simul-oss-bss"] .card-container,
+html[data-ui-style="simul-oss-bss"] .card-container {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.06) !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] .card-container,
+html.dark[data-ui-style="simul-oss-bss"] .card-container {
+  background-color: #0f172a !important;
+  color: #f9fafb !important;
+  border: 1px solid #1e293b !important;
+  box-shadow: 0 8px 28px -4px rgba(0, 0, 0, 0.38) !important;
+}
+html[data-ui-template="simul-oss-bss"] [data-ui="card"]:not(.card-container):not([class*="bg-gradient"]):not([class*="from-"]),
+html[data-ui-style="simul-oss-bss"] [data-ui="card"]:not(.card-container):not([class*="bg-gradient"]):not([class*="from-"]) {
+  background-color: #ffffff !important;
+  background-image: radial-gradient(circle at 0% 0%, rgba(59, 130, 246, 0.06), transparent 42%), radial-gradient(circle at 100% 100%, rgba(16, 185, 129, 0.06), transparent 42%) !important;
+  color: #111827 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05) !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] [data-ui="card"]:not(.card-container):not([class*="bg-gradient"]):not([class*="from-"]),
+html.dark[data-ui-style="simul-oss-bss"] [data-ui="card"]:not(.card-container):not([class*="bg-gradient"]):not([class*="from-"]) {
+  background-color: #0f172a !important;
+  background-image: linear-gradient(145deg, rgba(30, 41, 59, 0.55) 0%, rgba(15, 23, 42, 0.96) 100%), radial-gradient(circle at 0% 0%, rgba(16, 185, 129, 0.12), transparent 45%), radial-gradient(circle at 100% 100%, rgba(59, 130, 246, 0.1), transparent 45%) !important;
+  color: #f9fafb !important;
+  border: 1px solid #1e293b !important;
+  box-shadow: 0 8px 28px -4px rgba(0, 0, 0, 0.35) !important;
+}
+html[data-ui-template="simul-oss-bss"] .glass-card,
+html[data-ui-style="simul-oss-bss"] .glass-card {
+  background: rgba(255, 255, 255, 0.75) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  border: 1px solid rgba(226, 232, 240, 0.7) !important;
+  box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.08) !important;
+  border-radius: 0.75rem !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] .glass-card,
+html.dark[data-ui-style="simul-oss-bss"] .glass-card {
+  background: rgba(17, 25, 40, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.28) !important;
+}
+html[data-ui-template="simul-oss-bss"] .gradient-text,
+html[data-ui-style="simul-oss-bss"] .gradient-text {
+  background-image: linear-gradient(to right, #22c55e, #3b82f6, #22c55e) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+}
+
+/* Authentic Simul Glassmorphic Sidebar & Navbar */
+html[data-ui-template="simul-oss-bss"] .kashtrix-sidebar,
+html[data-ui-style="simul-oss-bss"] .kashtrix-sidebar {
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border-right: 1px solid rgba(226, 232, 240, 0.8) !important;
+  box-shadow: 4px 0 30px rgba(0, 0, 0, 0.05) !important;
+  color: #111827 !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] .kashtrix-sidebar,
+html.dark[data-ui-style="simul-oss-bss"] .kashtrix-sidebar {
+  background: rgba(17, 25, 40, 0.94) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+  box-shadow: 4px 0 30px rgba(0, 0, 0, 0.25) !important;
+  color: #f9fafb !important;
+}
+html[data-ui-template="simul-oss-bss"] .kashtrix-sidebar [aria-current="page"],
+html[data-ui-style="simul-oss-bss"] .kashtrix-sidebar [aria-current="page"] {
+  background: rgba(16, 185, 129, 0.12) !important;
+  color: #059669 !important;
+  border-left: none !important;
+  box-shadow: none !important;
+  border-radius: 0.5rem !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] .kashtrix-sidebar [aria-current="page"],
+html.dark[data-ui-style="simul-oss-bss"] .kashtrix-sidebar [aria-current="page"] {
+  background: rgba(34, 197, 94, 0.14) !important;
+  color: #4ade80 !important;
+}
+html[data-ui-template="simul-oss-bss"] .kashtrix-sidebar [aria-current="page"]::before,
+html[data-ui-style="simul-oss-bss"] .kashtrix-sidebar [aria-current="page"]::before {
+  display: none !important;
+}
+html[data-ui-template="simul-oss-bss"] .kashtrix-sidebar nav > div + div,
+html[data-ui-style="simul-oss-bss"] .kashtrix-sidebar nav > div + div {
+  border-top: none !important;
+  padding-top: 0 !important;
+}
+
+/* Authentic Simul Colored Gradient Sidebar Icons with Drop Shadows */
+html[data-ui-template="simul-oss-bss"] .kashtrix-sidebar .sidebar-icon,
+html[data-ui-style="simul-oss-bss"] .kashtrix-sidebar .sidebar-icon {
+  width: 1.25rem !important;
+  height: 1.25rem !important;
+  border-radius: 0.375rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 0.25s ease !important;
+}
+html[data-ui-template="simul-oss-bss"] .kashtrix-sidebar .sidebar-icon svg,
+html[data-ui-style="simul-oss-bss"] .kashtrix-sidebar .sidebar-icon svg {
+  width: 0.875rem !important;
+  height: 0.875rem !important;
+  color: #ffffff !important;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.15)) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-dashboard,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-dashboard {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-ai,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-ai {
+  background: linear-gradient(135deg, #ec4899 0%, #be185d 100%) !important;
+  box-shadow: 0 2px 6px rgba(236, 72, 153, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-management,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-management {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%) !important;
+  box-shadow: 0 2px 6px rgba(139, 92, 246, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-services,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-services {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-finance,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-finance {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-support,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-support {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-analytics,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-analytics {
+  background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%) !important;
+  box-shadow: 0 2px 6px rgba(6, 182, 212, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-infrastructure,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-infrastructure {
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
+  box-shadow: 0 2px 6px rgba(99, 102, 241, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-resources,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-resources {
+  background: linear-gradient(135deg, #ec4899 0%, #db2777 100%) !important;
+  box-shadow: 0 2px 6px rgba(236, 72, 153, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-marketing,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-marketing {
+  background: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%) !important;
+  box-shadow: 0 2px 6px rgba(20, 184, 166, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-voip,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-voip {
+  background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%) !important;
+  box-shadow: 0 2px 6px rgba(244, 63, 94, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-communication,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-communication {
+  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%) !important;
+  box-shadow: 0 2px 6px rgba(139, 92, 246, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-operations,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-operations {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-registration,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-registration {
+  background: linear-gradient(135deg, #84cc16 0%, #65a30d 100%) !important;
+  box-shadow: 0 2px 6px rgba(132, 204, 22, 0.4) !important;
+}
+html[data-ui-template="simul-oss-bss"] .sidebar-icon-system,
+html[data-ui-style="simul-oss-bss"] .sidebar-icon-system {
+  background: linear-gradient(135deg, #64748b 0%, #475569 100%) !important;
+  box-shadow: 0 2px 6px rgba(100, 116, 139, 0.4) !important;
+}
+
+html[data-ui-template="simul-oss-bss"] .glass-navbar,
+html[data-ui-style="simul-oss-bss"] .glass-navbar {
+  background: linear-gradient(to right, rgba(255, 255, 255, 0.88), rgba(240, 253, 244, 0.85)) !important;
+  backdrop-filter: blur(16px) !important;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.75) !important;
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05) !important;
+  color: #111827 !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] .glass-navbar,
+html.dark[data-ui-style="simul-oss-bss"] .glass-navbar {
+  background: linear-gradient(to right, rgba(11, 17, 32, 0.92), rgba(15, 23, 42, 0.92)) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3) !important;
+  color: #f9fafb !important;
+}
+
+/* Simul UI Elements: Buttons, Inputs, Tabs, Tables */
+html[data-ui-template="simul-oss-bss"] [data-ui="input"],
+html[data-ui-style="simul-oss-bss"] [data-ui="input"],
+html[data-ui-template="simul-oss-bss"] #main-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-ui-style="simul-oss-bss"] #main-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-ui-template="simul-oss-bss"] #main-content textarea,
+html[data-ui-style="simul-oss-bss"] #main-content textarea,
+html[data-ui-template="simul-oss-bss"] #main-content select,
+html[data-ui-style="simul-oss-bss"] #main-content select {
+  border-radius: 0.5rem !important;
+  border-color: var(--theme-border) !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] #main-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark[data-ui-style="simul-oss-bss"] #main-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark[data-ui-template="simul-oss-bss"] #main-content textarea,
+html.dark[data-ui-style="simul-oss-bss"] #main-content textarea,
+html.dark[data-ui-template="simul-oss-bss"] #main-content select,
+html.dark[data-ui-style="simul-oss-bss"] #main-content select {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f9fafb !important;
+}
+html[data-ui-template="simul-oss-bss"] [data-ui="button"],
+html[data-ui-style="simul-oss-bss"] [data-ui="button"] {
+  border-radius: 0.5rem !important;
+}
+html[data-ui-template="simul-oss-bss"] [role="tablist"],
+html[data-ui-style="simul-oss-bss"] [role="tablist"] {
+  background: var(--theme-muted) !important;
+  border-radius: 0.625rem !important;
+  padding: 0.25rem !important;
+}
+html[data-ui-template="simul-oss-bss"] [role="tab"][data-state="active"],
+html[data-ui-style="simul-oss-bss"] [role="tab"][data-state="active"] {
+  background: var(--theme-card) !important;
+  color: var(--theme-text) !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] #main-content thead,
+html.dark[data-ui-style="simul-oss-bss"] #main-content thead {
+  background: rgba(30, 41, 59, 0.72) !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] #main-content tbody tr,
+html.dark[data-ui-style="simul-oss-bss"] #main-content tbody tr {
+  background: #0f172a !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] #main-content tbody tr:nth-child(even),
+html.dark[data-ui-style="simul-oss-bss"] #main-content tbody tr:nth-child(even) {
+  background: rgba(30, 41, 59, 0.35) !important;
+}
+html.dark[data-ui-template="simul-oss-bss"] #main-content tbody tr:hover,
+html.dark[data-ui-style="simul-oss-bss"] #main-content tbody tr:hover {
+  background: rgba(16, 185, 129, 0.08) !important;
+}
+
+/* Bridge .kashtrix-sidebar to all data-ui-template rules so Kashtrix sidebar transforms identically! */
+html[data-ui-template="skote"] .kashtrix-sidebar {
+  background: #2a3042 !important;
+  color: #a6b0cf !important;
+  border-right: none !important;
+}
+html[data-ui-template="oneui"] .kashtrix-sidebar {
+  background: #1f2937 !important;
+  color: #cbd5e1 !important;
+  border-right: 1px solid #2b3749 !important;
+}
+html[data-ui-template="isomorphic"] .kashtrix-sidebar {
+  background: var(--theme-card) !important;
+  border-right: 1px solid var(--theme-border) !important;
+  box-shadow: none !important;
+}
+html[data-ui-template="materialize"] .kashtrix-sidebar {
+  background: var(--theme-card) !important;
+  border-right: none !important;
+  box-shadow: 0 2px 12px rgba(76, 78, 100, 0.14) !important;
+}
+html[data-ui-template="velzon"] .kashtrix-sidebar {
+  background: #405189 !important;
+  color: #abb9e8 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+html[data-ui-template="vuexy"] .kashtrix-sidebar {
+  background: var(--theme-card) !important;
+  border-right: none !important;
+  box-shadow: 0 0.125rem 0.5rem rgba(47, 43, 61, 0.14) !important;
+}
+html[data-ui-template="metronic"] .kashtrix-sidebar {
+  background: var(--theme-card) !important;
+  border-right: 1px solid var(--theme-border) !important;
+  box-shadow: none !important;
+}
+html[data-ui-template]:not([data-ui-template="simul-oss-bss"]) .kashtrix-sidebar .sidebar-icon {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+html[data-ui-layout="detached"] .kashtrix-sidebar {
+  margin: 0.75rem 0 0.75rem 0.75rem !important;
+  border-radius: 0.875rem !important;
+  height: calc(100% - 1.5rem) !important;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12) !important;
+}
+html[data-ui-sidebar-tone="dark"] .kashtrix-sidebar {
+  background: #181c28 !important;
+  color: #cbd5e1 !important;
+}
+html[data-ui-sidebar-tone="light"] .kashtrix-sidebar {
+  background: #ffffff !important;
+  color: #334155 !important;
+}
+html[data-ui-sidebar-tone="brand"] .kashtrix-sidebar {
+  background: hsl(var(--primary)) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+}

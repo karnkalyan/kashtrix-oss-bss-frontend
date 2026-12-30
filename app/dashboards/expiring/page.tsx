@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { apiRequest } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -37,11 +38,13 @@ const PRESET_LABELS: Record<PresetKey, string> = {
 
 function ExpiringDashboardContent() {
   const searchParams = useSearchParams()
-  const { user, hasPermission } = useAuth()
+  const { user, isPlatformSuperAdmin, hasPermission } = useAuth()
   const roleLower = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").trim().toLowerCase()
-  const isSuperAdmin = ["super_admin", "super admin", "superadmin"].includes(roleLower)
-  const isAdmin = isSuperAdmin || ["administrator", "admin", "isp_admin", "isp admin"].includes(roleLower)
-  const canExportData = isAdmin || (hasPermission("export_data") && !hasPermission("customer_disable_excel_export_report"))
+  const isSuperAdmin = isPlatformSuperAdmin || ["super_admin", "super admin", "superadmin"].includes(roleLower)
+  const { isPageItemPermitted } = usePlatformCustomization()
+  const showExpiringKpis = isPageItemPermitted("dashboard_widgets", "expiring_kpis")
+  const showExpiringTable = isPageItemPermitted("dashboard_widgets", "expiring_table")
+  const canExportData = isPlatformSuperAdmin || (hasPermission("export_data") && !hasPermission("customer_disable_excel_export_report"))
   const [exporting, setExporting] = useState(false)
 
   const initialPreset = (searchParams.get("preset") as PresetKey) || "today"
@@ -228,6 +231,7 @@ function ExpiringDashboardContent() {
       </div>
 
       {/* Clickable Summary KPI Cards */}
+      {showExpiringKpis && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <button
           type="button"
@@ -294,6 +298,7 @@ function ExpiringDashboardContent() {
           </Card>
         </button>
       </div>
+      )}
 
       {/* Filters Card */}
       <Card>
@@ -416,6 +421,7 @@ function ExpiringDashboardContent() {
       </Card>
 
       {/* Subscribers Table */}
+      {showExpiringTable && (
       <Card>
         <CardHeader className="flex flex-row items-center justify-between py-3">
           <CardTitle className="text-base">
@@ -550,6 +556,7 @@ function ExpiringDashboardContent() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   )
 }

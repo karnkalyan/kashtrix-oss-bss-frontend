@@ -28,6 +28,7 @@ import { ISPService } from "@/types/service.types";
 import { ServicesAPI } from "@/lib/api/service";
 import { ServiceCard } from "./service-card";
 import { toast } from "react-hot-toast";
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext";
 import { ServiceConfigureDialog } from "./service-configure-dialog";
 import { ServiceTestDialog } from "./service-test-dialog";
 import { ServiceCredentialsDialog } from "./service-credentials-dialog";
@@ -50,6 +51,7 @@ function GroupedServiceCard({
     onStatusChange
 }: GroupedServiceCardProps) {
     const router = useRouter();
+    const { getServiceLabel } = usePlatformCustomization();
     const [activeService, setActiveService] = useState<ISPService | null>(null);
     const [showConfigure, setShowConfigure] = useState(false);
     const [showCredentials, setShowCredentials] = useState(false);
@@ -174,7 +176,7 @@ function GroupedServiceCard({
                                 <div className="mb-4">
                                     <div className="flex justify-between items-start mb-4">
                                         <div>
-                                            <h4 className="text-base font-bold text-foreground">{service.service.name}</h4>
+                                            <h4 className="text-base font-bold text-foreground">{getServiceLabel(service.service.code, service.service.name)}</h4>
                                             <div className="text-xs text-muted-foreground font-mono mt-0.5">{service.service.code}</div>
                                         </div>
                                         <Badge variant="outline" className={`text-xs px-2 py-0.5 ${getStatusColor(service)}`}>

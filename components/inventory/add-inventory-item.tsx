@@ -36,6 +36,8 @@ export function AddInventoryItem() {
   const [useCustomName, setUseCustomName] = useState(false)
   const [selectedCatalogMeta, setSelectedCatalogMeta] = useState<any>(null)
   const [loadingBranches, setLoadingBranches] = useState(true)
+  const [allowLocalCreation, setAllowLocalCreation] = useState<boolean>(false)
+  const [loadingPolicy, setLoadingPolicy] = useState<boolean>(true)
   
   const [formData, setFormData] = useState({
     type: "ONT",
@@ -78,24 +80,43 @@ export function AddInventoryItem() {
       }
     }
     fetchBranches()
+    apiRequest<any>("/settings").then((cfg) => {
+      setAllowLocalCreation(String(cfg?.allowLocalInventoryItemCreation || "false").toLowerCase() === "true")
+    }).catch(() => setAllowLocalCreation(false)).finally(() => setLoadingPolicy(false))
     apiRequest("/vendors").then(data => {
       setVendors(Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])
     }).catch(() => setVendors([]))
 
-    apiRequest("/inventory?page=1&limit=200").then(data => {
-      const list = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : []
-      // Deduplicate by normalized item name, preferring accounting-synced items
-      const byName = new Map<string, any>()
-      for (const item of list) {
-        const cleanName = String(item?.name || "").trim()
-        if (!cleanName) continue
-        const key = cleanName.toLowerCase()
-        const existing = byName.get(key)
-        if (!existing || (!existing.accountingItemId && item.accountingItemId) || (!existing.itemGroup && item.itemGroup)) {
-          byName.set(key, item)
-        }
+    apiRequest<any>("/inventory/stock-flow/context").then(ctx => {
+      const catList = Array.isArray(ctx?.catalogItems) ? ctx.catalogItems : []
+      if (catList.length > 0) {
+        setCatalogItems(catList.map((c: any) => ({
+          id: c.inventoryItemId,
+          name: c.name,
+          type: c.type,
+          itemGroup: c.itemGroup,
+          itemCode: c.itemCode,
+          unit: c.unit,
+          unitSymbol: c.unitSymbol,
+          salesRate: c.salesRate,
+          purchaseRate: c.purchaseRate,
+        })))
+        return
       }
-      setCatalogItems(Array.from(byName.values()).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""))))
+      return apiRequest("/inventory?page=1&limit=200").then(data => {
+        const list = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : []
+        const byName = new Map<string, any>()
+        for (const item of list) {
+          const cleanName = String(item?.name || "").trim()
+          if (!cleanName) continue
+          const key = cleanName.toLowerCase()
+          const existing = byName.get(key)
+          if (!existing || (!existing.accountingItemId && item.accountingItemId) || (!existing.itemGroup && item.itemGroup)) {
+            byName.set(key, item)
+          }
+        }
+        setCatalogItems(Array.from(byName.values()).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""))))
+      })
     }).catch(() => setCatalogItems([]))
   }, [])
 
@@ -211,6 +232,18 @@ export function AddInventoryItem() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      {!loadingPolicy && !allowLocalCreation && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 space-y-2">
+          <div className="font-semibold">Local Inventory Item Creation Is Disabled</div>
+          <p className="text-xs">
+            Items can only be pulled from the connected Accounting Service. Local item creation is disabled in System Settings — please go to the Inventory List and click <strong>Sync Accounting Items</strong>.
+          </p>
+          <Button type="button" size="sm" variant="outline" onClick={() => router.push("/inventory")}>
+            Go to Inventory List
+          </Button>
+        </div>
+      )}
+      <fieldset disabled={!allowLocalCreation || isSubmitting} className={!allowLocalCreation ? "opacity-60 pointer-events-none" : ""}>
       <CardContainer title="Device Details" className="bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-0 shadow-md">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           
@@ -439,12 +472,13 @@ export function AddInventoryItem() {
 
       <div className="flex justify-end gap-4">
         <Button variant="outline" type="button" onClick={() => router.back()}>Cancel</Button>
-        <Button type="submit" disabled={isSubmitting}>
+        <Button type="submit" disabled={isSubmitting || !allowLocalCreation}>
           {isSubmitting ? (
              <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</>
           ) : "Add Inventory Item"}
         </Button>
       </div>
+      </fieldset>
     </form>
   )
 }

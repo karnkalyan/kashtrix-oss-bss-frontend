@@ -36,7 +36,7 @@ import {
   Shield as ShieldIcon, Cpu as CpuIcon, MapPin as MapPinIcon,
   Cloud, Database as DatabaseIcon, DownloadCloud,
   UploadCloud, Bell, BellRing, Activity as ActivityIcon,
-  Power, PowerOff, Cog, ServerCog, NetworkNodes,
+  Power, PowerOff, Cog, ServerCog,
   HardHat, Cable, Radio, Satellite, Bluetooth,
   Monitor, Smartphone, Router as RouterIcon, Cctv,
   Plug, Battery, BatteryCharging, Sun, Moon,
@@ -45,24 +45,24 @@ import {
   WifiOff, Signal, SignalHigh, SignalMedium, SignalLow,
   Navigation, Compass, Map, Route, Landmark,
   Home, Building2, Factory, Warehouse, Store,
-  Bank, Hotel, School, Hospital, Church,
+  Hotel, School, Hospital, Church,
   Castle, Tent, TreePine, Mountain, Waves,
   Ship, Plane, Train, Bus, Car,
   Bike, Truck, Forklift, Tractor, Ambulance,
-  FireExtinguisher, FirstAid, ShieldAlert, ShieldCheck as ShieldCheckIcon,
+  FireExtinguisher, ShieldAlert, ShieldCheck as ShieldCheckIcon,
   ShieldOff, ShieldQuestion, ShieldX, ShieldPlus,
   ShieldMinus, KeyRound, KeySquare, LockKeyhole,
   LockOpen, Unlock, Fingerprint, Scan,
   QrCode, Barcode, SmartphoneNfc, Nfc,
   BluetoothConnected, BluetoothSearching, Wifi as WifiSignal,
   RadioTower, SatelliteDish, Antenna, TowerControl,
-  Broadcast, Telescope, Radar, Satellite as SatelliteDishIcon,
+  Telescope, Radar, Satellite as SatelliteDishIcon,
   Earth, Globe2, Map as MapIcon, Navigation2,
   Compass as CompassIcon, MapPin as MapPinIcon2,
   Pin, PinOff, Flag, Navigation as NavigationIcon,
   Route as RouteIcon, Locate, LocateFixed, LocateOff,
   NavigationOff, MapPinned, MapPinOff, MapPinCheck,
-  MapPinX, MapPinPlus, MapPinMinus, MapPinEdit,
+  MapPinX, MapPinPlus, MapPinMinus,
   Play, Pause, StopCircle, ScanFace, CableCar,
   Terminal as TerminalIcon, Shell, Command, GitBranch,
   GitCommit, GitPullRequest, GitMerge, GitFork,
@@ -73,7 +73,7 @@ import {
   BarChart3, Gauge, Thermometer as ThermometerIcon,
   BatteryFull, BatteryLow, BatteryMedium,
   BatteryWarning, Router as RouterIcon2,
-  Ethernet, Cable as CableIcon, HardDrive as HardDriveIcon,
+  Cable as CableIcon, HardDrive as HardDriveIcon,
   MemoryStick as MemoryStickIcon, Cpu as CpuIcon2,
   Database as DatabaseIcon2, Server as ServerIcon,
   Globe as GlobeIcon2, MapPin as MapPinIcon3,
@@ -88,7 +88,7 @@ import {
   AlertTriangle, Info, ExternalLink, Copy as CopyIcon,
   Download as DownloadIcon2, Upload as UploadIcon2,
   Settings as SettingsIcon, Code, FileCode, FileText,
-  Json, Cpu as CpuIcon4, MemoryStick as MemoryStickIcon2,
+  Cpu as CpuIcon4, MemoryStick as MemoryStickIcon2,
   HardDrive as HardDriveIcon3, Database as DatabaseIcon3,
   Shield as ShieldIcon2, Key as KeyIcon2, Lock as LockIcon,
   Terminal as TerminalIcon2, Command as CommandIcon,
@@ -96,9 +96,9 @@ import {
   ChevronUp as ChevronUpIcon, ChevronDown as ChevronDownIcon,
   MoreHorizontal, Loader2, Circle, CircleCheck,
   CircleX, CircleAlert, CircleHelp, CircleDashed,
-  Square, SquareCheck, SquareX, SquareAlert,
+  Square, SquareCheck, SquareX,
   Triangle, TriangleAlert, OctagonAlert, Hexagon,
-  Pentagon, Octagon, Nonagon, Decagon,
+  Pentagon, Octagon,
   Ellipsis, Menu, Grid, List, Layout,
   Columns, Rows, Sidebar, SidebarClose,
   SidebarOpen, PanelLeft, PanelRight, PanelTop as PanelTopIcon2,
@@ -132,11 +132,11 @@ import {
   Battery as BatteryIcon, BatteryCharging as BatteryChargingIcon,
   BatteryFull as BatteryFullIcon, BatteryLow as BatteryLowIcon,
   BatteryMedium as BatteryMediumIcon, BatteryWarning as BatteryWarningIcon,
-  BatteryEmpty, Cloud as CloudIcon, CloudOff,
+  Cloud as CloudIcon, CloudOff,
   CloudDrizzle, CloudFog, CloudHail, CloudLightning as CloudLightningIcon,
   CloudMoon as CloudMoonIcon, CloudRain as CloudRainIcon,
   CloudSnow as CloudSnowIcon, CloudSun as CloudSunIcon,
-  Cloudy, Haze, Hurricane, Moon as MoonIcon,
+  Cloudy, Haze, Moon as MoonIcon,
   MoonStar, Snowflake, Sun as SunIcon, SunDim,
   SunMedium, SunSnow, Tornado, Umbrella,
   Wind as WindIcon, Waves as WavesIcon, Droplet,
@@ -153,7 +153,7 @@ import {
   Train as TrainIcon, Bus as BusIcon, Car as CarIcon,
   Bike as BikeIcon, Truck as TruckIcon, Forklift as ForkliftIcon,
   Tractor as TractorIcon, Ambulance as AmbulanceIcon,
-  FireExtinguisher as FireExtinguisherIcon, FirstAid as FirstAidIcon,
+  FireExtinguisher as FireExtinguisherIcon,
   Shield as ShieldIcon3, ShieldAlert as ShieldAlertIcon,
   ShieldCheck as ShieldCheckIcon2, ShieldOff as ShieldOffIcon,
   ShieldQuestion as ShieldQuestionIcon, ShieldX as ShieldXIcon,
@@ -167,7 +167,7 @@ import {
   BluetoothConnected as BluetoothConnectedIcon, BluetoothSearching as BluetoothSearchingIcon,
   Wifi as WifiIcon4, RadioTower as RadioTowerIcon,
   SatelliteDish as SatelliteDishIcon2, Antenna as AntennaIcon,
-  TowerControl as TowerControlIcon, Broadcast as BroadcastIcon,
+  TowerControl as TowerControlIcon,
   Telescope as TelescopeIcon, Radar as RadarIcon,
   Satellite as SatelliteIcon2, Earth as EarthIcon,
   Globe2 as Globe2Icon, Map as MapIcon3,
@@ -179,7 +179,7 @@ import {
   MapPinned as MapPinnedIcon, MapPinOff as MapPinOffIcon,
   MapPinCheck as MapPinCheckIcon, MapPinX as MapPinXIcon,
   MapPinPlus as MapPinPlusIcon, MapPinMinus as MapPinMinusIcon,
-  MapPinEdit as MapPinEditIcon, Play as PlayIcon,
+  Play as PlayIcon,
   Pause as PauseIcon, StopCircle as StopCircleIcon,
   ScanFace as ScanFaceIcon, CableCar as CableCarIcon,
   Terminal as TerminalIcon3, Shell as ShellIcon,
@@ -194,7 +194,7 @@ import {
   Gauge as GaugeIcon, Thermometer as ThermometerIcon3,
   BatteryFull as BatteryFullIcon2, BatteryLow as BatteryLowIcon2,
   BatteryMedium as BatteryMediumIcon2, BatteryWarning as BatteryWarningIcon2,
-  Router as RouterIcon3, Ethernet as EthernetIcon,
+  Router as RouterIcon3,
   Cable as CableIcon2, HardDrive as HardDriveIcon4,
   MemoryStick as MemoryStickIcon3, Cpu as CpuIcon5,
   Database as DatabaseIcon4, Server as ServerIcon2,
@@ -213,7 +213,7 @@ import {
   Copy as CopyIcon2, Download as DownloadIcon4,
   Upload as UploadIcon4, Settings as SettingsIcon2,
   Code as CodeIcon, FileCode as FileCodeIcon2,
-  FileText as FileTextIcon2, Json as JsonIcon,
+  FileText as FileTextIcon2,
   Cpu as CpuIcon7, MemoryStick as MemoryStickIcon4,
   HardDrive as HardDriveIcon6, Database as DatabaseIcon5,
   Shield as ShieldIcon4, Key as KeyIcon4, Lock as LockIcon3,
@@ -225,11 +225,10 @@ import {
   CircleX as CircleXIcon, CircleAlert as CircleAlertIcon,
   CircleHelp as CircleHelpIcon, CircleDashed as CircleDashedIcon,
   Square as SquareIcon, SquareCheck as SquareCheckIcon,
-  SquareX as SquareXIcon, SquareAlert as SquareAlertIcon,
+  SquareX as SquareXIcon,
   Triangle as TriangleIcon, TriangleAlert as TriangleAlertIcon,
   OctagonAlert as OctagonAlertIcon, Hexagon as HexagonIcon,
   Pentagon as PentagonIcon, Octagon as OctagonIcon,
-  Nonagon as NonagonIcon, Decagon as DecagonIcon,
   Ellipsis as EllipsisIcon, Menu as MenuIcon,
   Grid as GridIcon, List as ListIcon, Layout as LayoutIcon,
   Columns as ColumnsIcon, Rows as RowsIcon, Sidebar as SidebarIcon,
@@ -285,13 +284,13 @@ import {
   Battery as BatteryIcon2, BatteryCharging as BatteryChargingIcon2,
   BatteryFull as BatteryFullIcon3, BatteryLow as BatteryLowIcon3,
   BatteryMedium as BatteryMediumIcon3, BatteryWarning as BatteryWarningIcon3,
-  BatteryEmpty as BatteryEmptyIcon, Cloud as CloudIcon2,
+  Cloud as CloudIcon2,
   CloudOff as CloudOffIcon, CloudDrizzle as CloudDrizzleIcon,
   CloudFog as CloudFogIcon, CloudHail as CloudHailIcon,
   CloudLightning as CloudLightningIcon2, CloudMoon as CloudMoonIcon2,
   CloudRain as CloudRainIcon2, CloudSnow as CloudSnowIcon2,
   CloudSun as CloudSunIcon2, Cloudy as CloudyIcon,
-  Haze as HazeIcon, Hurricane as HurricaneIcon,
+  Haze as HazeIcon,
   Moon as MoonIcon2, MoonStar as MoonStarIcon,
   Snowflake as SnowflakeIcon, Sun as SunIcon2,
   SunDim as SunDimIcon, SunMedium as SunMediumIcon,
@@ -313,7 +312,7 @@ import {
   Car as CarIcon2, Bike as BikeIcon2,
   Truck as TruckIcon2, Forklift as ForkliftIcon2,
   Tractor as TractorIcon2, Ambulance as AmbulanceIcon2,
-  FireExtinguisher as FireExtinguisherIcon2, FirstAid as FirstAidIcon2,
+  FireExtinguisher as FireExtinguisherIcon2,
   Shield as ShieldIcon5, ShieldAlert as ShieldAlertIcon2,
   ShieldCheck as ShieldCheckIcon3, ShieldOff as ShieldOffIcon2,
   ShieldQuestion as ShieldQuestionIcon2, ShieldX as ShieldXIcon2,
@@ -328,7 +327,7 @@ import {
   BluetoothSearching as BluetoothSearchingIcon2, Wifi as WifiIcon7,
   RadioTower as RadioTowerIcon2, SatelliteDish as SatelliteDishIcon3,
   Antenna as AntennaIcon2, TowerControl as TowerControlIcon2,
-  Broadcast as BroadcastIcon2, Telescope as TelescopeIcon2,
+  Telescope as TelescopeIcon2,
   Radar as RadarIcon2, Satellite as SatelliteIcon4,
   Earth as EarthIcon2, Globe2 as Globe2Icon2,
   Map as MapIcon5, Navigation2 as Navigation2Icon2,
@@ -340,7 +339,7 @@ import {
   NavigationOff as NavigationOffIcon2, MapPinned as MapPinnedIcon2,
   MapPinOff as MapPinOffIcon2, MapPinCheck as MapPinCheckIcon2,
   MapPinX as MapPinXIcon2, MapPinPlus as MapPinPlusIcon2,
-  MapPinMinus as MapPinMinusIcon2, MapPinEdit as MapPinEditIcon2,
+  MapPinMinus as MapPinMinusIcon2,
   Play as PlayIcon2, Pause as PauseIcon2,
   StopCircle as StopCircleIcon2, ScanFace as ScanFaceIcon2,
   CableCar as CableCarIcon2, Terminal as TerminalIcon5,
@@ -356,7 +355,7 @@ import {
   Thermometer as ThermometerIcon5, BatteryFull as BatteryFullIcon4,
   BatteryLow as BatteryLowIcon4, BatteryMedium as BatteryMediumIcon4,
   BatteryWarning as BatteryWarningIcon4, Router as RouterIcon4,
-  Ethernet as EthernetIcon2, Cable as CableIcon3,
+  Cable as CableIcon3,
   HardDrive as HardDriveIcon7, MemoryStick as MemoryStickIcon5,
   Cpu as CpuIcon8, Database as DatabaseIcon6,
   Server as ServerIcon3, Globe as GlobeIcon6,
@@ -369,6 +368,10 @@ import { toast } from "react-hot-toast"
 import { apiRequest } from "@/lib/api"
 import { motion } from "framer-motion"
 import { useConfirmToast } from "@/hooks/use-confirm-toast"
+import { OLTTerminal } from "@/components/fiber/olt-terminal"
+import { OLTManagementSummary, OLTModernAnalytics, OLTModernOverview, OLTSelectedDeviceBanner } from "@/components/fiber/olt-management-modern"
+import { SplitterDetailsModern } from "@/components/fiber/splitter-details-modern"
+import { useAuth } from "@/contexts/AuthContext"
 
 interface ServiceBoard {
   id: string
@@ -443,7 +446,7 @@ interface ONT {
     lastSync: string
   }
 }
-type Transport = "ssh" | "telnet" | "snmp";
+type Transport = "ssh" | "telnet";
 
 interface OLT {
   id: string
@@ -531,9 +534,9 @@ interface Splitter {
   id: string
   name: string
   splitterId: string
-  splitRatio: "1:2" | "1:4" | "1:8" | "1:16" | "1:32" | "1:64 | "
+  splitRatio: string
   ratio: number
-  splitterType: "PLC" | "FBT"
+  splitterType: "PLC" | "FBT" | "COUPLER"
   portCount: number
   usedPorts: number
   availablePorts: number
@@ -579,8 +582,7 @@ const VENDOR_OPTIONS = [
 
 const TRANSPORT_OPTIONS: { value: Transport; label: string }[] = [
   { value: "ssh", label: "SSH" },
-  { value: "telnet", label: "Telnet" },
-  { value: "snmp", label: "SNMP" }
+  { value: "telnet", label: "Telnet" }
 ];
 
 // Board type options
@@ -604,26 +606,12 @@ const MODEL_OPTIONS: Record<string, string[]> = {
 
 // Splitter types
 const SPLITTER_TYPES = [
-  { value: "1:2", label: "1:2 (Balanced)" },
-  { value: "1:4", label: "1:4 (Balanced)" },
-  { value: "1:8", label: "1:8 (Balanced)" },
-  { value: "1:16", label: "1:16 (Balanced)" },
-  { value: "1:32", label: "1:32 (Balanced)" },
-  { value: "1:64", label: "1:64 (Balanced)" },
-  { value: "50:50", label: "50:50 Coupler (Balanced 50/50)" },
-  { value: "45:55", label: "45:55 Coupler (Asymmetric 45/55)" },
-  { value: "40:60", label: "40:60 Coupler (Asymmetric 40/60)" },
-  { value: "35:65", label: "35:65 Coupler (Asymmetric 35/65)" },
-  { value: "30:70", label: "30:70 Coupler (Asymmetric 30/70)" },
-  { value: "25:75", label: "25:75 Coupler (Asymmetric 25/75)" },
-  { value: "20:80", label: "20:80 Coupler (Asymmetric 20/80)" },
-  { value: "15:85", label: "15:85 Coupler (Asymmetric 15/85)" },
-  { value: "10:90", label: "10:90 Coupler (Asymmetric 10/90)" },
-  { value: "5:95", label: "5:95 Coupler (Asymmetric 5/95)" },
-  { value: "1:99", label: "1:99 Coupler (Asymmetric 1/99)" },
-  { value: "2:98", label: "2:98 Coupler (Asymmetric 2/98)" },
-  { value: "3:97", label: "3:97 Coupler (Asymmetric 3/97)" },
-  { value: "55:45", label: "55:45 Coupler (Asymmetric 55/45)" },
+  { value: "1:2", label: "1:2" },
+  { value: "1:4", label: "1:4" },
+  { value: "1:8", label: "1:8" },
+  { value: "1:16", label: "1:16" },
+  { value: "1:32", label: "1:32" },
+  { value: "1:64", label: "1:64" },
   { value: "2:2", label: "2:2" },
   { value: "2:4", label: "2:4" },
   { value: "2:8", label: "2:8" },
@@ -645,8 +633,13 @@ const SPLITTER_TYPES = [
 const SPLITTER_TECH_TYPES = [
   { value: "PLC", label: "PLC (Planar Lightwave Circuit)" },
   { value: "FBT", label: "FBT (Fused Biconical Taper)" },
-  { value: "Coupler", label: "Coupler (Fiber Optic Coupler / Asymmetric T-Tap)" }
+  { value: "COUPLER", label: "Optical Coupler (Asymmetric)" }
 ]
+
+const COUPLER_TYPES = [
+  "1:99", "2:98", "5:95", "10:90", "15:85", "20:80", "25:75",
+  "30:70", "35:65", "40:60", "45:55", "50:50",
+].map((value) => ({ value, label: value }))
 
 // Fiber core colors
 const FIBER_CORE_COLORS = [
@@ -658,6 +651,9 @@ const FIBER_CORE_COLORS = [
 type UpdateType = "basic" | "ssh" | "telnet" | "snmp" | "web" | "api" | "location" | "service-boards" | "advanced" | "status"
 
 export function OLTDetailed() {
+  const { user } = useAuth()
+  const roleName = typeof user?.role === "string" ? user.role : user?.role?.name
+  const isAdministrator = ["administrator", "admin", "isp_admin", "super admin", "super_admin"].includes(String(roleName || "").toLowerCase())
   // State management
   const [olts, setOlts] = useState<OLT[]>([])
   const [showTerminal, setShowTerminal] = useState(false)
@@ -677,13 +673,9 @@ export function OLTDetailed() {
   const [oltFilter, setOltFilter] = useState<string>("all")
 
 
-  // SSH & SNMP Testing states
+  // SSH Testing states
   const [testingSSH, setTestingSSH] = useState<Record<string, boolean>>({})
   const [sshTestResults, setSshTestResults] = useState<Record<string, any>>({})
-  const [testingSNMP, setTestingSNMP] = useState<Record<string, boolean>>({})
-  const [snmpTestResults, setSnmpTestResults] = useState<Record<string, any>>({})
-  const [syncingSNMP, setSyncingSNMP] = useState<Record<string, boolean>>({})
-  const [showSNMPInfoDialog, setShowSNMPInfoDialog] = useState(false)
 
   // Dialog states
   const [showAddDialog, setShowAddDialog] = useState(false)
@@ -691,16 +683,40 @@ export function OLTDetailed() {
   const [showSSHDialog, setShowSSHDialog] = useState(false)
   const [showUpdateDialog, setShowUpdateDialog] = useState(false)
   const [showTerminalDialog, setShowTerminalDialog] = useState(false)
+  const [xtermModalOlt, setXtermModalOlt] = useState<OLT | null>(null)
   const [showONTDetails, setShowONTDetails] = useState(false)
   const [showSSHTestDialog, setShowSSHTestDialog] = useState(false)
   const [showAddSplitterDialog, setShowAddSplitterDialog] = useState(false)
   const [showSplitterDetails, setShowSplitterDetails] = useState(false)
   const [updateType, setUpdateType] = useState<UpdateType>("basic")
+  const [oltOwnerType, setOltOwnerType] = useState<"none" | "branch" | "reseller">("none")
+  const [oltOwnerId, setOltOwnerId] = useState("")
+  const [oltBranches, setOltBranches] = useState<Array<{ id: number; name: string; code: string }>>([])
+  const [oltResellers, setOltResellers] = useState<Array<{ id: number; name: string; code: string }>>([])
+
+  useEffect(() => {
+    if (!isAdministrator) return
+    const loadOwners = async () => {
+      try {
+        const [branchResponse, resellerResponse] = await Promise.all([
+          apiRequest<any>("/branches", { suppressToast: true }),
+          apiRequest<{ success: boolean; data: Array<{ id: number; name: string; code: string }> }>("/resellers?limit=100", { suppressToast: true })
+        ])
+        setOltBranches(Array.isArray(branchResponse) ? branchResponse : branchResponse?.data || [])
+        setOltResellers(resellerResponse?.data || [])
+      } catch {
+        setOltBranches([])
+        setOltResellers([])
+      }
+    }
+    void loadOwners()
+  }, [isAdministrator])
 
   // Search and filter
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [vendorFilter, setVendorFilter] = useState<string>("all")
+  const [splitterStatusFilter, setSplitterStatusFilter] = useState<string>("all")
 
   // Terminal
   const [terminalOutput, setTerminalOutput] = useState<string>("")
@@ -742,10 +758,10 @@ export function OLTDetailed() {
   const [splitterSearchQuery, setSplitterSearchQuery] = useState("")
   const [splitterPage, setSplitterPage] = useState(1)
 
-  // OLT Pagination - Default 25 per page
+  // OLT Pagination - Default 10 per page
   const [oltPagination, setOltPagination] = useState<PaginationInfo>({
     page: 1,
-    limit: 25,
+    limit: 10,
     total: 0,
     totalPages: 1,
     hasNextPage: false,
@@ -761,7 +777,7 @@ export function OLTDetailed() {
     serialNumber: "",
     firmwareVersion: "",
     status: "online" as "online" | "offline" | "maintenance",
-    transport: "ssh" as "ssh" | "telnet" | "snmp"
+    transport: "ssh" as "ssh" | "telnet"
   })
 
   const [sshForm, setSshForm] = useState({
@@ -826,9 +842,9 @@ export function OLTDetailed() {
   const [splitterForm, setSplitterForm] = useState({
     name: "",
     splitterId: "",
-    splitRatio: "1:8" as "1:2" | "1:4" | "1:8" | "1:16" | "1:32" | "1:64" | "2:2" | "2:4" | "2:8" | "2:16" | "2:32" | "2:64" | "4:4" | "4:8" | "4:16" | "4:32" | "4:64" | "8:8" | "8:16" | "8:32" | "8:64",
+    splitRatio: "1:8" as string,
     ratio: 8,
-    splitterType: "PLC" as "PLC" | "FBT",
+    splitterType: "PLC" as "PLC" | "FBT" | "COUPLER",
     portCount: 8,
     usedPorts: 0,
     availablePorts: 8,
@@ -870,7 +886,7 @@ export function OLTDetailed() {
   const [isDarkMode, setIsDarkMode] = useState(true)
 
   // Use confirm toast hook
-  const { confirm, ConfirmDialog } = useConfirmToast()
+  const { confirm } = useConfirmToast()
 
   // Master splitters and available ports
   const [masterSplitters, setMasterSplitters] = useState<Array<{
@@ -934,12 +950,12 @@ export function OLTDetailed() {
   }, [])
 
   // Fetch OLTs with pagination
-  const fetchOLTs = async (page = 1, pageLimit = oltPagination.limit || 25) => {
+  const fetchOLTs = async (page = 1) => {
     try {
       setLoading(true)
       const params = new URLSearchParams({
         page: page.toString(),
-        limit: String(pageLimit)
+        limit: "10"
       })
 
       if (searchQuery) params.append('search', searchQuery)
@@ -954,21 +970,13 @@ export function OLTDetailed() {
 
       if (response.success) {
         setOlts(response.data || [])
-        const pg = response.pagination || {
+        setOltPagination(response.pagination || {
           page: 1,
-          limit: pageLimit,
+          limit: 10,
           total: 0,
-          totalPages: 1
-        }
-        const curPage = Number(pg.page || page || 1)
-        const totPages = Math.max(1, Number(pg.totalPages || Math.ceil((pg.total || 0) / (pg.limit || pageLimit)) || 1))
-        setOltPagination({
-          page: curPage,
-          limit: Number(pg.limit || pageLimit),
-          total: Number(pg.total || 0),
-          totalPages: totPages,
-          hasNextPage: pg.hasNextPage ?? (curPage < totPages),
-          hasPreviousPage: pg.hasPreviousPage ?? (curPage > 1)
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: false
         })
 
         if (response.data?.length > 0 && !selectedOLT) {
@@ -1027,28 +1035,6 @@ export function OLTDetailed() {
     }
 
     return null;
-  };
-
-  const getNextSlaveIdentity = (master: Splitter) => {
-    const sequencedSlaves = allSplitters
-      .filter(splitter => splitter.masterSplitterId === master.splitterId)
-      .map(splitter => {
-        const idMatch = splitter.splitterId?.match(/^(.*-)(\d+)$/);
-        if (!idMatch) return null;
-        return { splitter, prefix: idMatch[1], sequence: Number(idMatch[2]), width: idMatch[2].length };
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null && Number.isFinite(item.sequence))
-      .sort((a, b) => b.sequence - a.sequence);
-
-    const latest = sequencedSlaves[0];
-    if (!latest) return { name: "", splitterId: "" };
-
-    const nextSuffix = String(latest.sequence + 1).padStart(latest.width, "0");
-    const nameMatch = latest.splitter.name?.match(/^(.*-)(\d+)$/);
-    return {
-      splitterId: `${latest.prefix}${nextSuffix}`,
-      name: nameMatch ? `${nameMatch[1]}${nextSuffix}` : `${latest.prefix}${nextSuffix}`
-    };
   };
 
   // Helper function to get the full connection path for a splitter
@@ -1259,40 +1245,21 @@ export function OLTDetailed() {
     status: 'active' as 'active' | 'inactive',
     gemIndex: 0,
   });
-  const defaultProfileForm = {
+  const [profileForm, setProfileForm] = useState({
     profileId: '',
     name: '',
     description: '',
-    type: 'line' as 'dba' | 'line' | 'service',
+    type: 'line' as 'line' | 'service',
     upstreamBandwidth: '',
     downstreamBandwidth: '',
-    dbaType: 'type4',
-    fixedBandwidth: '',
-    assuredBandwidth: '',
-    dbaProfileId: '',
-    createDbaIfMissing: true,
-    tcontId: '1',
-    gemId: '1',
-    ethPorts: 'adaptive',
-    potsPorts: 'adaptive',
-    wifiPorts: 'adaptive',
-    catvPorts: 'adaptive',
-    portVlanEth: '1',
-    portVlanTranslation: '',
-    portVlanUser: '',
-    autoSave: false,
-    pushToOlt: true,
     services: [] as string[],
     vlans: [] as string[],
     assignedOnts: [] as string[]
-  };
-  const [profileForm, setProfileForm] = useState(defaultProfileForm);
+  });
 
   // VLAN and Profile data states
   const [vlans, setVlans] = useState<any[]>([]);
   const [profiles, setProfiles] = useState<any[]>([]);
-  const [syncingVlans, setSyncingVlans] = useState(false);
-  const [syncingProfiles, setSyncingProfiles] = useState(false);
   const [loadFiles, setLoadFiles] = useState<any[]>([]);
   const [loadFileForm, setLoadFileForm] = useState({ tftpHost: '', filename: '' });
   const [loadingFileId, setLoadingFileId] = useState<string | null>(null);
@@ -1377,40 +1344,17 @@ export function OLTDetailed() {
   const createVLAN = async (vlanData: any) => {
     try {
       if (!selectedOLT) return;
-      const response = await apiRequest<{ success: boolean; data: any; message?: string }>(
+      const response = await apiRequest<{ success: boolean; data: any }>(
         `/olt/${selectedOLT.id}/vlans`,
         {
           method: 'POST',
           body: JSON.stringify(vlanData)
         }
       );
-      if (response.success && response.message) {
-        toast.success(response.message);
-      }
       return response.success ? response.data : null;
     } catch (error: any) {
       console.error("Failed to create VLAN:", error);
       throw error;
-    }
-  };
-
-  const syncVLANsFromOLT = async () => {
-    try {
-      if (!selectedOLT) return;
-      setSyncingVlans(true);
-      const response = await apiRequest<{ success: boolean; syncedCount?: number; createdCount?: number; updatedCount?: number; data?: any[] }>(
-        `/olt/${selectedOLT.id}/vlans/sync`,
-        { method: 'POST' }
-      );
-      if (response.success) {
-        setVlans(response.data || []);
-        toast.success(`Synced ${response.syncedCount ?? 0} VLANs from OLT (${response.createdCount ?? 0} added, ${response.updatedCount ?? 0} updated)`);
-      }
-    } catch (error: any) {
-      console.error("Failed to sync VLANs from OLT:", error);
-      toast.error(error?.message || "Failed to sync VLANs from OLT");
-    } finally {
-      setSyncingVlans(false);
     }
   };
 
@@ -1453,40 +1397,17 @@ export function OLTDetailed() {
   const createProfile = async (profileData: any) => {
     try {
       if (!selectedOLT) return;
-      const response = await apiRequest<{ success: boolean; data: any; message?: string }>(
+      const response = await apiRequest<{ success: boolean; data: any }>(
         `/olt/${selectedOLT.id}/profiles`,
         {
           method: 'POST',
           body: JSON.stringify(profileData)
         }
       );
-      if (response.success && response.message) {
-        toast.success(response.message);
-      }
       return response.success ? response.data : null;
     } catch (error: any) {
       console.error("Failed to create profile:", error);
       throw error;
-    }
-  };
-
-  const syncProfilesFromOLT = async () => {
-    try {
-      if (!selectedOLT) return;
-      setSyncingProfiles(true);
-      const response = await apiRequest<{ success: boolean; syncedCount?: number; createdCount?: number; updatedCount?: number; data?: any[] }>(
-        `/olt/${selectedOLT.id}/profiles/sync`,
-        { method: 'POST' }
-      );
-      if (response.success) {
-        setProfiles(response.data || []);
-        toast.success(`Synced ${response.syncedCount ?? 0} profiles from OLT (${response.createdCount ?? 0} added, ${response.updatedCount ?? 0} updated)`);
-      }
-    } catch (error: any) {
-      console.error("Failed to sync profiles from OLT:", error);
-      toast.error(error?.message || "Failed to sync profiles from OLT");
-    } finally {
-      setSyncingProfiles(false);
     }
   };
 
@@ -1552,7 +1473,6 @@ export function OLTDetailed() {
   useEffect(() => {
     if (selectedProfile?.id) {
       setProfileForm({
-        ...defaultProfileForm,
         profileId: selectedProfile.profileId || '',
         name: selectedProfile.name || '',
         description: selectedProfile.description || '',
@@ -1564,10 +1484,10 @@ export function OLTDetailed() {
         assignedOnts: selectedProfile.assignedOnts || []
       });
     } else if (selectedProfile?.type) {
+      // New profile with type set
       setProfileForm({
-        ...defaultProfileForm,
-        type: selectedProfile.type,
-        ...(selectedProfile.type === 'dba' ? { upstreamBandwidth: '1024000' } : {})
+        ...profileForm,
+        type: selectedProfile.type
       });
     }
   }, [selectedProfile]);
@@ -1636,14 +1556,62 @@ export function OLTDetailed() {
     }
   }
 
-  // Automatically fetch ONTs whenever selectedOLT changes or is opened
+  // Selecting the first OLT happens asynchronously after the component mounts.
+  // Load its saved ONTs immediately instead of waiting for a manual refresh.
   useEffect(() => {
-    if (selectedOLT?.id) {
-      fetchONTs(selectedOLT.id, 1, ontSearch || "", ontStatusFilter || "all");
+    if (!selectedOLT?.id) {
+      setOnts([])
+      return
     }
-  }, [selectedOLT?.id]);
+    void fetchONTs(String(selectedOLT.id), 1, "", "all")
+  }, [selectedOLT?.id])
+
+  const refreshONTList = async (oltId: string, notify = true) => {
+    setRefreshing(true)
+    let liveSyncError: any = null
+    try {
+      try {
+        const targetOlt = olts.find(o => String(o.id) === String(oltId)) || selectedOLT
+        const useSnmp = Boolean(targetOlt?.snmpConfig?.enabled || String(targetOlt?.defaultTransport || "").toLowerCase() === "snmp")
+        await apiRequest(useSnmp ? `/olt/${oltId}/onts/sync-snmp` : `/olt/${oltId}/onts/sync-basic`, { method: "POST" })
+      } catch (error) {
+        liveSyncError = error
+        console.error("Live ONT refresh failed; loading saved data:", error)
+      }
+      await fetchONTs(oltId, 1, ontSearch, ontStatusFilter)
+      await Promise.all([fetchOLTs(oltPagination.page), fetchOltStats()])
+      if (notify) {
+        if (liveSyncError) toast.error(liveSyncError?.message || "Loaded saved ONTs, but live OLT synchronization failed")
+        else toast.success("ONT inventory updated from the OLT")
+      }
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   // Sync ONTs from OLT via SSH
+  const syncONTsViaSnmp = async (oltId: string) => {
+    try {
+      setSyncing(prev => ({ ...prev, [oltId]: true }))
+      const response = await apiRequest<{ success: boolean; message?: string; data?: any }>(
+        `/olt/${oltId}/onts/sync-snmp`,
+        { method: "POST" }
+      )
+      if (response?.success) {
+        toast.success(response.message || "SNMP ONT sync completed")
+        await fetchONTs(oltId, ontPagination.page, ontSearch, ontStatusFilter)
+        await Promise.all([fetchOLTs(oltPagination.page), fetchOltStats()])
+      } else {
+        toast.error((response as any)?.error || response?.message || "SNMP sync failed")
+      }
+    } catch (error: any) {
+      console.error("Failed to sync ONTs via SNMP:", error)
+      toast.error(error?.message || "Failed to sync ONTs via SNMP")
+    } finally {
+      setSyncing(prev => ({ ...prev, [oltId]: false }))
+    }
+  }
+
   const syncONTs = async (oltId: string) => {
     try {
       // Use syncing state for this operation
@@ -1704,8 +1672,6 @@ export function OLTDetailed() {
 
       if (response.success) {
         toast.success("connection successful")
-        setOlts(prev => prev.map(item => item.id === olt.id ? { ...item, status: "online" } : item))
-        setSelectedOLT(prev => (prev && prev.id === olt.id ? { ...prev, status: "online" } : prev))
         setShowSSHTestDialog(true)
       } else {
         toast.error(response.error || "connection failed")
@@ -1718,113 +1684,10 @@ export function OLTDetailed() {
     }
   }
 
-  // Test SNMP connection & fetch system/interface details
-  const testSNMPConnection = async (olt: OLT) => {
-    try {
-      setTestingSNMP(prev => ({ ...prev, [olt.id]: true }))
-      const response = await apiRequest<{
-        success: boolean
-        protocol?: string
-        data?: any
-        error?: string
-      }>(`/olt/${olt.id}/test-snmp`, { method: "POST" })
-
-      if (response.success && response.data) {
-        setSnmpTestResults(prev => ({ ...prev, [olt.id]: response.data }))
-        setOlts(prev =>
-          prev.map(item =>
-            item.id === olt.id
-              ? {
-                  ...item,
-                  status: "online",
-                  firmwareVersion: response.data.sysDescr ? String(response.data.sysDescr).slice(0, 190) : item.firmwareVersion,
-                }
-              : item
-          )
-        )
-        setSelectedOLT(prev =>
-          prev && prev.id === olt.id
-            ? {
-                ...prev,
-                status: "online",
-                firmwareVersion: response.data.sysDescr ? String(response.data.sysDescr).slice(0, 190) : prev.firmwareVersion,
-              }
-            : prev
-        )
-        toast.success("SNMP details fetched successfully")
-        setShowSNMPInfoDialog(true)
-      } else {
-        toast.error(response.error || "SNMP connection failed")
-      }
-    } catch (error: any) {
-      console.error("Failed to test SNMP:", error)
-      toast.error(error?.message || "Failed to fetch SNMP details")
-    } finally {
-      setTestingSNMP(prev => ({ ...prev, [olt.id]: false }))
-    }
-  }
-
-  // Sync ONTs via SNMP
-  const syncONTsViaSNMP = async (oltId: string) => {
-    try {
-      setSyncingSNMP(prev => ({ ...prev, [oltId]: true }))
-      const response = await apiRequest<{
-        success: boolean
-        message?: string
-        discoveredCount?: number
-        syncedCount?: number
-        error?: string
-      }>(`/olt/${oltId}/onts/sync-snmp`, { method: "POST" })
-
-      if (response.success) {
-        toast.success(response.message || `Synced ${response.syncedCount ?? response.discoveredCount ?? 0} ONT(s) via SNMP`)
-        await fetchONTs(oltId, ontPagination.page, ontSearch, ontStatusFilter)
-        await fetchOLTs(oltPagination.page)
-      } else {
-        toast.error(response.error || "Failed to sync ONTs via SNMP")
-      }
-    } catch (error: any) {
-      console.error("Failed to sync ONTs via SNMP:", error)
-      toast.error(error?.message || "Failed to sync ONTs via SNMP")
-    } finally {
-      setSyncingSNMP(prev => ({ ...prev, [oltId]: false }))
-    }
-  }
-
-  // Connect to OLT terminal via SSH using executeBatchCommands
-  const connectToTerminal = async (olt: OLT) => {
-    try {
-      setTerminalConnected(true)
-      setTerminalOutput("Connecting to OLT terminal...\n")
-
-      // Use executeBatchCommands for terminal session
-      const initialCommands = [
-        "screen-length 0 temporary",
-        "display version",
-        "display board"
-      ]
-
-      const response = await apiRequest<{
-        success: boolean;
-        output: string;
-      }>(
-        `/olt/${olt.id}/execute-batch`,
-        {
-          method: "POST",
-          body: JSON.stringify({ commands: initialCommands })
-        }
-      )
-
-      if (response.success) {
-        setTerminalOutput(response.output)
-        setShowTerminalDialog(true)
-        toast.success("Terminal connected successfully")
-      }
-    } catch (error: any) {
-      console.error("Failed to connect to terminal:", error)
-      toast.error(error.message || "Failed to connect to terminal")
-      setTerminalConnected(false)
-    }
+  // Connect to OLT terminal via WebSockets and xterm
+  const connectToTerminal = (olt: OLT) => {
+    setSelectedOLT(olt)
+    setXtermModalOlt(olt)
   }
 
   // Send terminal command via SSH using executeBatchCommands
@@ -1872,7 +1735,7 @@ export function OLTDetailed() {
       await fetchOLTs(oltPagination.page)
       await fetchOltStats()
       if (selectedOLT) {
-        await fetchONTs(selectedOLT.id, ontPagination.page, ontSearch, ontStatusFilter)
+        await refreshONTList(String(selectedOLT.id), false)
       }
       await fetchSplitters(splitterPagination.page)
       toast.success("Data refreshed")
@@ -2110,7 +1973,8 @@ export function OLTDetailed() {
 
       // Calculate total ports based on split ratio format
       // For formats like "1:8", "2:8", "4:8", etc.
-      const totalPorts = outputCount;
+      // Coupler ratios describe the percentage split, not the physical port count.
+      const totalPorts = splitterForm.splitterType === "COUPLER" ? 2 : outputCount;
 
       setSplitterForm({
         ...splitterForm,
@@ -2424,6 +2288,115 @@ export function OLTDetailed() {
         status: board.status
       })) || []
     )
+  }
+
+  const openSplitterEditor = async (splitter: Splitter) => {
+    setShowSplitterDetails(false)
+    setSelectedSplitter(splitter)
+    const ratioValue = parseInt(splitter.splitRatio.split(':')[1]) || 8
+    let parentSplitterId = ""
+    if (splitter.masterSplitterId) {
+      const parent = allSplitters.find(item => item.splitterId === splitter.masterSplitterId)
+      if (parent) parentSplitterId = parent.id
+    }
+
+    setSplitterForm({
+      name: splitter.name,
+      splitterId: splitter.splitterId,
+      splitRatio: splitter.splitRatio as any,
+                    splitterType: splitter.splitterType as "PLC" | "FBT" | "COUPLER",
+      portCount: splitter.portCount,
+      usedPorts: splitter.usedPorts,
+      availablePorts: splitter.availablePorts,
+      location: {
+        site: splitter.location.site || "",
+        latitude: splitter.location.latitude ?? 0,
+        longitude: splitter.location.longitude ?? 0,
+        description: splitter.location.description || ""
+      },
+      upstreamFiber: {
+        coreColor: splitter.upstreamFiber.coreColor,
+        connectedTo: splitter.upstreamFiber.connectedTo,
+        connectionId: splitter.upstreamFiber.connectionId || "",
+        port: splitter.upstreamFiber.port || ""
+      },
+      isMaster: splitter.isMaster,
+      masterSplitterId: parentSplitterId,
+      connectedServiceBoard: splitter.connectedServiceBoard,
+      status: splitter.status,
+      notes: splitter.notes || "",
+      ratio: ratioValue
+    })
+
+    await fetchAllSplittersForHierarchy()
+    if (splitter.isMaster && splitter.connectedServiceBoard?.oltId) {
+      await fetchAvailablePorts(splitter.connectedServiceBoard.oltId)
+    } else {
+      setAvailablePorts([])
+    }
+    setShowAddSplitterDialog(true)
+  }
+
+  const openNewSplitterDialog = async () => {
+    setSelectedSplitter(null)
+    setSplitterForm({
+      name: "",
+      splitterId: "",
+      splitRatio: "1:8",
+      ratio: 8,
+      splitterType: "PLC",
+      portCount: 8,
+      usedPorts: 0,
+      availablePorts: 8,
+      isMaster: false,
+      masterSplitterId: "",
+      location: { site: "", latitude: 0, longitude: 0, description: "" },
+      upstreamFiber: { coreColor: "Blue", connectedTo: "service-board", connectionId: "", port: "" },
+      connectedServiceBoard: undefined,
+      status: "active",
+      notes: ""
+    })
+    setAvailablePorts([])
+    await fetchAllSplittersForHierarchy()
+    setShowAddSplitterDialog(true)
+  }
+
+  const openSplitterMap = (splitter: Splitter) => {
+    if (!splitter.location.latitude || !splitter.location.longitude) {
+      toast.error("No location coordinates available for this splitter")
+      return
+    }
+    setMapLocation({
+      latitude: splitter.location.latitude,
+      longitude: splitter.location.longitude,
+      name: splitter.name,
+      site: splitter.location.site || "Splitter Location"
+    })
+    setShowMapDialog(true)
+  }
+
+  const copySplitterDetails = async (splitter: Splitter) => {
+    const connectionPath = getConnectionPath(splitter, allSplitters)
+    const coordinates = splitter.location.latitude && splitter.location.longitude
+      ? `Coordinates: ${splitter.location.latitude.toFixed(6)}, ${splitter.location.longitude.toFixed(6)}`
+      : ""
+    const text = [
+      `Splitter Details - ${splitter.name} (${splitter.splitterId})`,
+      "",
+      `Type: ${splitter.splitterType}`,
+      `Ratio: ${splitter.splitRatio}`,
+      `Status: ${splitter.status}`,
+      `Role: ${splitter.isMaster ? "Master" : "Slave"}`,
+      `Ports: ${splitter.usedPorts}/${splitter.portCount} (${splitter.availablePorts} available)`,
+      "",
+      `Connection Path: ${connectionPath.join(" → ")}`,
+      `Location: ${splitter.location.site || "Not specified"}`,
+      coordinates,
+      `Updated: ${formatDate(splitter.updatedAt)}`
+    ].filter(Boolean).join("\n")
+
+    await navigator.clipboard.writeText(text)
+    toast.success("Splitter details copied to clipboard")
   }
 
   const handleOLTSelection = (value: string) => {
@@ -3056,11 +3029,19 @@ export function OLTDetailed() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="olt-management-ui space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Activity className="size-5" />
+            </span>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">OLT Management</h1>
+              <p className="text-xs text-muted-foreground">Complete OLT details, optical inventory, splitters, ports, and live operations</p>
+            </div>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -3072,23 +3053,32 @@ export function OLTDetailed() {
             <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
-          <Button
-            size="sm"
-            onClick={() => setShowAddDialog(true)}
-            className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Add OLT
-          </Button>
+          {(activeTab === "splitters" || isAdministrator) && (
+            <Button
+              size="sm"
+              onClick={() => activeTab === "splitters" ? openNewSplitterDialog() : setShowAddDialog(true)}
+              className="bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              {activeTab === "splitters" ? "Add Splitter" : "Add OLT"}
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Stats Overview */}
+      <OLTManagementSummary olts={olts} stats={oltStats} />
+      {activeTab !== "overview" && <OLTSelectedDeviceBanner
+        olt={selectedOLT}
+        onDetails={() => setActiveTab("details")}
+        onTerminal={() => selectedOLT && connectToTerminal(selectedOLT)}
+      />}
+
+      {/* Legacy stat cards retained for compatibility with existing state. */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="grid gap-4 md:grid-cols-2 lg:grid-cols-4"
+        className="hidden"
       >
         <OLTStatCard
           title="Total OLTs"
@@ -3126,17 +3116,28 @@ export function OLTDetailed() {
 
       {/* Main Content */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-5">
+        <TabsList className="olt-primary-tabs grid h-12 w-full grid-cols-3 rounded-xl border border-border bg-card px-2 shadow-sm md:grid-cols-6">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="olts">OLT List</TabsTrigger>
           <TabsTrigger value="onts">ONT List</TabsTrigger>
           <TabsTrigger value="splitters">Splitters</TabsTrigger>
           <TabsTrigger value="details">OLT Details</TabsTrigger>
+          <TabsTrigger value="analytics">Analytics</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="space-y-6">
+        <TabsContent value="overview" className="olt-tab-panel olt-overview-panel space-y-6">
+          <OLTModernOverview
+            olts={olts}
+            stats={oltStats}
+            selectedOlt={selectedOLT}
+            onSelect={(olt) => setSelectedOLT(olt as OLT)}
+            onOpenDetails={(olt) => { setSelectedOLT(olt as OLT); setActiveTab("details") }}
+            onOpenOnts={(olt) => { setSelectedOLT(olt as OLT); fetchONTs(String(olt.id), 1, "", "all"); setActiveTab("onts") }}
+            onOpenSplitters={(olt) => { setSelectedOLT(olt as OLT); setActiveTab("splitters") }}
+            onTerminal={(olt) => connectToTerminal(olt as OLT)}
+          />
           {/* OLT Status Dashboard */}
-          <Card className={`${isDarkMode ? "bg-gradient-to-br from-[#0f172a] to-[#1e293b]" : "bg-gradient-to-br from-white to-gray-50"} border-0 rounded-2xl shadow-xl overflow-hidden relative`}>
+          <Card className={`hidden ${isDarkMode ? "bg-gradient-to-br from-[#0f172a] to-[#1e293b]" : "bg-gradient-to-br from-white to-gray-50"} border-0 rounded-2xl shadow-xl overflow-hidden relative`}>
             {/* Animated background gradient */}
             <div className="absolute inset-0 bg-gradient-to-r from-blue-500/5 via-purple-500/5 to-cyan-500/5" />
 
@@ -3212,14 +3213,14 @@ export function OLTDetailed() {
                   <p className="text-gray-400 mb-6 max-w-md mx-auto">
                     Start by adding your first Optical Line Terminal to monitor network performance and manage ONTs
                   </p>
-                  <Button
+                  {isAdministrator && <Button
                     size="lg"
                     onClick={() => setShowAddDialog(true)}
                     className="bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5"
                   >
                     <Plus className="h-5 w-5 mr-2" />
                     Add First OLT
-                  </Button>
+                  </Button>}
                 </div>
               ) : (
                 <div className="space-y-6">
@@ -3563,14 +3564,14 @@ export function OLTDetailed() {
                     />
                   </div>
 
-                  <Button
+                  {isAdministrator && <Button
                     variant="outline"
                     onClick={handleClearFilters}
                     className="flex items-center gap-2"
                   >
                     <X className="h-4 w-4" />
                     Clear
-                  </Button>
+                  </Button>}
                 </div>
               </div>
 
@@ -3765,20 +3766,11 @@ export function OLTDetailed() {
                         Showing {(oltPagination.page - 1) * oltPagination.limit + 1} to {Math.min(oltPagination.page * oltPagination.limit, oltPagination.total)} of {oltPagination.total} OLTs
                       </div>
                       <div className="flex items-center gap-2">
-                        <select
-                          value={oltPagination.limit}
-                          onChange={(e) => fetchOLTs(1, Number(e.target.value))}
-                          className="h-8 rounded-md border bg-background px-2 text-xs"
-                        >
-                          {[10, 25, 50, 100, 200].map((n) => (
-                            <option key={n} value={n}>{n} / page</option>
-                          ))}
-                        </select>
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => handlePageChange(oltPagination.page - 1)}
-                          disabled={oltPagination.page <= 1}
+                          disabled={!oltPagination.hasPreviousPage}
                         >
                           <ChevronLeft className="h-4 w-4" />
                         </Button>
@@ -3789,7 +3781,7 @@ export function OLTDetailed() {
                           variant="outline"
                           size="sm"
                           onClick={() => handlePageChange(oltPagination.page + 1)}
-                          disabled={oltPagination.page >= oltPagination.totalPages}
+                          disabled={!oltPagination.hasNextPage}
                         >
                           <ChevronRight className="h-4 w-4" />
                         </Button>
@@ -3837,7 +3829,6 @@ export function OLTDetailed() {
                       const olt = olts.find(o => String(o.id) === String(value))
                       if (olt) {
                         setSelectedOLT(olt)
-                        fetchONTs(olt.id, 1, ontSearch, ontStatusFilter)
                       }
                     }}
                     placeholder="Select OLT"
@@ -3845,32 +3836,34 @@ export function OLTDetailed() {
                   />
                   {selectedOLT && (
                     <div className="flex items-center gap-2">
-                      {/* Refresh List - From Database */}
+                      {/* Refresh from the device, persist it, then reload the list. */}
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={async () => {
-                          try {
-                            setRefreshing(true);
-                            await fetchONTs(selectedOLT.id, 1, ontSearch, ontStatusFilter);
-                            toast.success("ONT list refreshed");
-                          } catch (error) {
-                            console.error("Failed to fetch ONTs:", error);
-                            toast.error("Failed to refresh ONT list");
-                          } finally {
-                            setRefreshing(false);
-                          }
-                        }}
+                        onClick={() => refreshONTList(String(selectedOLT.id))}
                         disabled={refreshing}
-                        title="Refresh from database"
+                        title="Synchronize ONTs from the OLT and reload the list"
                       >
                         <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
                         Refresh List
                       </Button>
 
+                      {/* Sync via SNMP (Fast Default when SNMP is enabled) */}
+                      <Button
+                        variant={selectedOLT?.snmpConfig?.enabled ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => syncONTsViaSnmp(selectedOLT.id)}
+                        disabled={syncing[selectedOLT.id]}
+                        title="Fast non-blocking optical & status sync over SNMP"
+                        className={selectedOLT?.snmpConfig?.enabled ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10"}
+                      >
+                        <Activity className={`h-4 w-4 mr-1.5 ${syncing[selectedOLT.id] ? 'animate-spin' : ''}`} />
+                        {syncing[selectedOLT.id] ? 'SNMP Syncing...' : selectedOLT?.snmpConfig?.enabled ? 'Sync via SNMP (Default)' : 'Sync via SNMP'}
+                      </Button>
+
                       {/* Sync with OLT All - Uses syncing state */}
                       <Button
-                        variant="default"
+                        variant={selectedOLT?.snmpConfig?.enabled ? "outline" : "default"}
                         size="sm"
                         onClick={() => syncONTs(selectedOLT.id)}
                         disabled={syncing[selectedOLT.id]}
@@ -3961,22 +3954,6 @@ export function OLTDetailed() {
                           <Database className="h-4 w-4 mr-2" />
                         )}
                         Sync All Details
-                      </Button>
-
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => syncONTsViaSNMP(selectedOLT.id)}
-                        disabled={syncingSNMP[selectedOLT.id]}
-                        title="Discover and sync ONTs & optical levels via SNMP"
-                        className="bg-purple-500/10 text-purple-600 hover:bg-purple-500/20 hover:text-purple-700 border-purple-500/20"
-                      >
-                        {syncingSNMP[selectedOLT.id] ? (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        ) : (
-                          <Network className="h-4 w-4 mr-2" />
-                        )}
-                        Sync via SNMP
                       </Button>
                     </div>
                   )}
@@ -4113,22 +4090,6 @@ export function OLTDetailed() {
                           <Database className="h-4 w-4 mr-2" />
                         )}
                         Sync All Details
-                      </Button>
-
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => syncONTsViaSNMP(selectedOLT.id)}
-                        disabled={syncingSNMP[selectedOLT.id]}
-                        title="Discover and sync ONTs & optical levels via SNMP"
-                        className="bg-purple-500/10 text-purple-600 hover:bg-purple-500/20 hover:text-purple-700 border-purple-500/20"
-                      >
-                        {syncingSNMP[selectedOLT.id] ? (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        ) : (
-                          <Network className="h-4 w-4 mr-2" />
-                        )}
-                        Sync via SNMP
                       </Button>
                     </div>
                   ) : (
@@ -4378,43 +4339,43 @@ export function OLTDetailed() {
                 </div>
               </div>
 
-              {/* Stats Summary */}
-              {(() => {
-                // Keep summary cards in sync with the selected OLT. Slave splitters
-                // are included when their hierarchy ultimately connects to that OLT.
-                const statsSplitters = oltFilter && oltFilter !== "all"
-                  ? allSplitters.filter(splitter =>
-                      String(findRootOltForSplitter(splitter, allSplitters)) === String(oltFilter)
-                    )
-                  : allSplitters;
-
-                return (
-              <div className="grid grid-cols-4 gap-3 mb-4">
-                <div className="p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
-                  <p className="text-sm text-gray-500">Total Splitters</p>
-                  <p className="text-xl font-bold">{statsSplitters.length}</p>
+              {/* Stats Summary — Modern Bordered KPI Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+                <div className="rounded-xl border border-l-4 border-l-indigo-500 bg-card p-3.5 shadow-sm flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Total Splitters</p>
+                    <p className="text-2xl font-extrabold mt-0.5">{allSplitters.length}</p>
+                  </div>
+                  <div className="rounded-lg bg-indigo-500/10 p-2 text-indigo-600"><GitBranch className="h-5 w-5" /></div>
                 </div>
-                <div className="p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
-                  <p className="text-sm text-gray-500">Master Splitters</p>
-                  <p className="text-xl font-bold text-purple-600">
-                    {statsSplitters.filter(s => s.isMaster).length}
-                  </p>
+                <div className="rounded-xl border border-l-4 border-l-purple-500 bg-card p-3.5 shadow-sm flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Master (MDB)</p>
+                    <p className="text-2xl font-extrabold text-purple-600 dark:text-purple-400 mt-0.5">
+                      {allSplitters.filter(s => s.isMaster).length}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-purple-500/10 p-2 text-purple-600"><Split className="h-5 w-5" /></div>
                 </div>
-                <div className="p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
-                  <p className="text-sm text-gray-500">Slave Splitters</p>
-                  <p className="text-xl font-bold text-blue-600">
-                    {statsSplitters.filter(s => !s.isMaster).length}
-                  </p>
+                <div className="rounded-xl border border-l-4 border-l-cyan-500 bg-card p-3.5 shadow-sm flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Slave (FDB)</p>
+                    <p className="text-2xl font-extrabold text-cyan-600 dark:text-cyan-400 mt-0.5">
+                      {allSplitters.filter(s => !s.isMaster).length}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-cyan-500/10 p-2 text-cyan-600"><Layers className="h-5 w-5" /></div>
                 </div>
-                <div className="p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
-                  <p className="text-sm text-gray-500">Connected to OLT</p>
-                  <p className="text-xl font-bold text-green-600">
-                    {statsSplitters.filter(s => findRootOltForSplitter(s, allSplitters)).length}
-                  </p>
+                <div className="rounded-xl border border-l-4 border-l-emerald-500 bg-card p-3.5 shadow-sm flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Linked to OLT</p>
+                    <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      {allSplitters.filter(s => findRootOltForSplitter(s, allSplitters)).length}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-500/10 p-2 text-emerald-600"><Server className="h-5 w-5" /></div>
                 </div>
               </div>
-                );
-              })()}
 
               {(() => {
                 const filteredAllSplitters = allSplitters.filter(splitter => {
@@ -4692,7 +4653,7 @@ export function OLTDetailed() {
                                         name: splitter.name,
                                         splitterId: splitter.splitterId,
                                         splitRatio: splitter.splitRatio as any,
-                                        splitterType: splitter.splitterType as "PLC" | "FBT",
+                                          splitterType: splitter.splitterType as "PLC" | "FBT" | "COUPLER",
                                         portCount: splitter.portCount,
                                         usedPorts: splitter.usedPorts,
                                         availablePorts: splitter.availablePorts,
@@ -4740,10 +4701,9 @@ export function OLTDetailed() {
                                       onClick={async () => {
                                         setSelectedSplitter(null);
                                         await fetchAllSplittersForHierarchy();
-                                        const nextSlave = getNextSlaveIdentity(splitter);
                                         setSplitterForm({
-                                          name: nextSlave.name,
-                                          splitterId: nextSlave.splitterId,
+                                          name: "",
+                                          splitterId: "",
                                           splitRatio: "1:8",
                                           ratio: 8,
                                           splitterType: "PLC",
@@ -4815,14 +4775,11 @@ export function OLTDetailed() {
 
                                       if (isConfirmed) {
                                         try {
-                                          await apiRequest(`/splitters/${splitter.id || splitter.splitterId}`, {
+                                          await apiRequest(`/splitters/${splitter.id}`, {
                                             method: 'DELETE'
                                           })
                                           toast.success("Splitter deleted successfully")
-                                          setAllSplitters(prev => prev.filter(s => String(s.id) !== String(splitter.id) && s.splitterId !== splitter.splitterId))
-                                          setSplitters(prev => prev.filter(s => String(s.id) !== String(splitter.id) && s.splitterId !== splitter.splitterId))
                                           await fetchSplitters(splitterPagination.page, "", oltFilter)
-                                          await fetchAllSplittersForHierarchy()
                                         } catch (error: any) {
                                           toast.error(error.message || "Failed to delete splitter")
                                         }
@@ -4919,14 +4876,6 @@ export function OLTDetailed() {
                                    </TableCell>
                                   <TableCell>
                                     <div className="text-sm">{slave.location?.site || '—'}</div>
-                                    {(slave.location?.latitude || slave.location?.longitude) && (
-                                      <div className="flex items-center gap-1 text-xs text-gray-500">
-                                        <MapPin className="h-3 w-3" />
-                                        <span>
-                                          {slave.location?.latitude?.toFixed(4)}, {slave.location?.longitude?.toFixed(4)}
-                                        </span>
-                                      </div>
-                                    )}
                                   </TableCell>
                                   <TableCell>
                                     <Badge variant={slave.status === 'active' ? 'default' : 'secondary'}
@@ -4967,7 +4916,7 @@ export function OLTDetailed() {
                                             name: slave.name,
                                             splitterId: slave.splitterId,
                                             splitRatio: slave.splitRatio as any,
-                                            splitterType: slave.splitterType as "PLC" | "FBT",
+                                            splitterType: slave.splitterType as "PLC" | "FBT" | "COUPLER",
                                             portCount: slave.portCount,
                                             usedPorts: slave.usedPorts,
                                             availablePorts: slave.availablePorts,
@@ -5036,14 +4985,11 @@ export function OLTDetailed() {
 
                                           if (isConfirmed) {
                                             try {
-                                              await apiRequest(`/splitters/${slave.id || slave.splitterId}`, {
+                                              await apiRequest(`/splitters/${slave.id}`, {
                                                 method: 'DELETE'
                                               })
                                               toast.success("Splitter deleted successfully")
-                                              setAllSplitters(prev => prev.filter(s => String(s.id) !== String(slave.id) && s.splitterId !== slave.splitterId))
-                                              setSplitters(prev => prev.filter(s => String(s.id) !== String(slave.id) && s.splitterId !== slave.splitterId))
                                               await fetchSplitters(splitterPagination.page, "", oltFilter)
-                                              await fetchAllSplittersForHierarchy()
                                             } catch (error: any) {
                                               toast.error(error.message || "Failed to delete splitter")
                                             }
@@ -5140,20 +5086,7 @@ export function OLTDetailed() {
                       onClick={() => openUpdateDialog("snmp", selectedOLT)}
                     >
                       <Network className="h-4 w-4 mr-2" />
-                      SNMP Config
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => testSNMPConnection(selectedOLT)}
-                      disabled={testingSNMP[selectedOLT.id]}
-                    >
-                      {testingSNMP[selectedOLT.id] ? (
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      ) : (
-                        <Activity className="h-4 w-4 mr-2" />
-                      )}
-                      Fetch SNMP Details
+                      SNMP
                     </Button>
                     <Button
                       variant="outline"
@@ -5263,8 +5196,9 @@ export function OLTDetailed() {
                   </div>
                 </CardHeader>
                 <CardContent className="p-6 relative z-10">
-                  <Tabs defaultValue="basic">
-                    <TabsList className="flex flex-wrap md:grid md:grid-cols-10 h-auto w-full gap-1 p-1 bg-muted">
+                  <Tabs defaultValue="overview">
+                    <TabsList className="flex flex-wrap md:grid md:grid-cols-11 h-auto w-full gap-1 p-1 bg-muted">
+                      <TabsTrigger value="overview">Overview</TabsTrigger>
                       <TabsTrigger value="basic">Basic</TabsTrigger>
                       <TabsTrigger value="networking">Networking</TabsTrigger>
                       <TabsTrigger value="management">Management</TabsTrigger>
@@ -5276,6 +5210,121 @@ export function OLTDetailed() {
                       <TabsTrigger value="profiles">Profiles</TabsTrigger>
                       <TabsTrigger value="load-files">ONT Files</TabsTrigger>
                     </TabsList>
+
+                    {/* Dedicated OLT Detailed Overview Tab */}
+                    <TabsContent value="overview" className="space-y-5 pt-6">
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="rounded-xl border border-l-4 border-l-indigo-500 bg-card p-4 shadow-sm">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">PON Port Utilization</div>
+                          <div className="mt-1 flex items-baseline justify-between">
+                            <span className="text-2xl font-extrabold">{selectedOLT.usedPorts || 0}/{selectedOLT.totalPorts || 0}</span>
+                            <span className="font-mono text-xs font-bold text-indigo-600">
+                              {selectedOLT.totalPorts ? `${Math.round(((selectedOLT.usedPorts || 0) / selectedOLT.totalPorts) * 100)}%` : "0%"}
+                            </span>
+                          </div>
+                          <div className="mt-2 h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                            <div
+                              className="h-full bg-indigo-600 rounded-full"
+                              style={{ width: `${selectedOLT.totalPorts ? Math.min(100, Math.round(((selectedOLT.usedPorts || 0) / selectedOLT.totalPorts) * 100)) : 0}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-l-4 border-l-emerald-500 bg-card p-4 shadow-sm">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Connected ONTs</div>
+                          <div className="mt-1 text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                            {onts.filter(o => String(o.status).toLowerCase() === "online").length}
+                            <span className="text-sm font-normal text-muted-foreground"> / {ontPagination.total || onts.length}</span>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground mt-1">
+                            {onts.filter(o => String(o.status).toLowerCase() !== "online").length} offline on current page
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-l-4 border-l-purple-500 bg-card p-4 shadow-sm">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Optical Splitters</div>
+                          <div className="mt-1 text-2xl font-extrabold text-purple-600 dark:text-purple-400">
+                            {splitters.length}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground mt-1">
+                            {splitters.filter(s => s.isMaster).length} Master (MDB) · {splitters.filter(s => !s.isMaster).length} Slave (FDB)
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-l-4 border-l-sky-500 bg-card p-4 shadow-sm">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Sync Transport</div>
+                          <div className="mt-1 flex items-center gap-2">
+                            <Badge className={selectedOLT.snmpConfig?.enabled ? "bg-emerald-600 text-white" : "bg-slate-600 text-white"}>
+                              {selectedOLT.snmpConfig?.enabled ? "SNMP (Default)" : "SSH / CLI"}
+                            </Badge>
+                            {selectedOLT.sshConfig?.enabled && <Badge variant="outline" className="text-[10px]">SSH</Badge>}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground mt-1.5">
+                            Last seen: {formatDate(selectedOLT.lastSeen)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-4 lg:grid-cols-2">
+                        <div className="rounded-xl border bg-card p-4 space-y-3">
+                          <div className="flex items-center justify-between border-b pb-2">
+                            <h4 className="text-sm font-bold flex items-center gap-2">
+                              <Server className="h-4 w-4 text-primary" /> Chassis &amp; Management Summary
+                            </h4>
+                            <Badge variant="outline" className="font-mono text-[11px]">{selectedOLT.ipAddress}</Badge>
+                          </div>
+                          <div className="grid grid-cols-2 gap-y-2 text-xs">
+                            <span className="text-muted-foreground">Vendor / Model</span>
+                            <span className="font-semibold text-right">{selectedOLT.vendor} {selectedOLT.model}</span>
+                            <span className="text-muted-foreground">Serial Number</span>
+                            <span className="font-mono text-right">{selectedOLT.serialNumber || "—"}</span>
+                            <span className="text-muted-foreground">Firmware</span>
+                            <span className="font-mono text-right">{selectedOLT.firmwareVersion || "—"}</span>
+                            <span className="text-muted-foreground">Region / Site</span>
+                            <span className="text-right">{selectedOLT.location?.site || selectedOLT.region || "—"}</span>
+                            <span className="text-muted-foreground">Service Boards</span>
+                            <span className="font-mono text-right">{selectedOLT.serviceBoards?.length || 0} boards installed</span>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border bg-card p-4 space-y-3">
+                          <div className="flex items-center justify-between border-b pb-2">
+                            <h4 className="text-sm font-bold flex items-center gap-2">
+                              <Activity className="h-4 w-4 text-emerald-500" /> Quick OLT Operations
+                            </h4>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Use SNMP sync for instant non-blocking ONT optical telemetry without opening interactive SSH sessions.
+                          </p>
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            <Button
+                              size="sm"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                              onClick={() => syncONTsViaSnmp(selectedOLT.id)}
+                              disabled={syncing[selectedOLT.id]}
+                            >
+                              <Activity className={`h-4 w-4 mr-1.5 ${syncing[selectedOLT.id] ? "animate-spin" : ""}`} />
+                              Sync ONTs via SNMP
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => testConnection(selectedOLT.id)}
+                              disabled={testingConnection[selectedOLT.id]}
+                            >
+                              <Wifi className="h-4 w-4 mr-1.5" /> Test Connection
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setShowSshTerminal(true)}
+                            >
+                              <Terminal className="h-4 w-4 mr-1.5" /> SSH Terminal
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </TabsContent>
 
                     <TabsContent value="basic" className="space-y-6 pt-6">
                       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -5413,34 +5462,6 @@ export function OLTDetailed() {
                                 {selectedOLT.management?.snmpVersion || 'v2c'}
                               </Badge>
                             </div>
-                          </div>
-                          <div className="flex flex-wrap gap-2 mt-4">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => testSNMPConnection(selectedOLT)}
-                              disabled={testingSNMP[selectedOLT.id]}
-                            >
-                              {testingSNMP[selectedOLT.id] ? (
-                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              ) : (
-                                <Activity className="h-4 w-4 mr-2" />
-                              )}
-                              Test &amp; Fetch SNMP Details
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => syncONTsViaSNMP(selectedOLT.id)}
-                              disabled={syncingSNMP[selectedOLT.id]}
-                            >
-                              {syncingSNMP[selectedOLT.id] ? (
-                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              ) : (
-                                <Network className="h-4 w-4 mr-2" />
-                              )}
-                              Sync ONTs via SNMP
-                            </Button>
                           </div>
                         </div>
 
@@ -5616,28 +5637,30 @@ export function OLTDetailed() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={async () => {
-                                try {
-                                  setRefreshing(true);
-                                  await fetchONTs(selectedOLT.id, 1, ontSearch, ontStatusFilter);
-                                  toast.success("ONT list refreshed");
-                                } catch (error) {
-                                  console.error("Failed to fetch ONTs:", error);
-                                  toast.error("Failed to refresh ONT list");
-                                } finally {
-                                  setRefreshing(false);
-                                }
-                              }}
+                              onClick={() => refreshONTList(String(selectedOLT.id))}
                               disabled={refreshing}
-                              title="Refresh from database"
+                              title="Synchronize ONTs from the OLT and reload the list"
                             >
                               <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
                               Refresh List
                             </Button>
 
+                            {/* Sync via SNMP (Fast Default when SNMP is enabled) */}
+                            <Button
+                              variant={selectedOLT?.snmpConfig?.enabled ? "default" : "outline"}
+                              size="sm"
+                              onClick={() => syncONTsViaSnmp(selectedOLT.id)}
+                              disabled={syncing[selectedOLT.id]}
+                              title="Fast non-blocking optical & status sync over SNMP"
+                              className={selectedOLT?.snmpConfig?.enabled ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10"}
+                            >
+                              <Activity className={`h-4 w-4 mr-1.5 ${syncing[selectedOLT.id] ? 'animate-spin' : ''}`} />
+                              {syncing[selectedOLT.id] ? 'SNMP Syncing...' : selectedOLT?.snmpConfig?.enabled ? 'Sync via SNMP (Default)' : 'Sync via SNMP'}
+                            </Button>
+
                             {/* Sync with OLT All - Uses syncing state */}
                             <Button
-                              variant="default"
+                              variant={selectedOLT?.snmpConfig?.enabled ? "outline" : "default"}
                               size="sm"
                               onClick={() => syncONTs(selectedOLT.id)}
                               disabled={syncing[selectedOLT.id]}
@@ -5728,22 +5751,6 @@ export function OLTDetailed() {
                                 <Database className="h-4 w-4 mr-2" />
                               )}
                               Sync All Details
-                            </Button>
-
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => syncONTsViaSNMP(selectedOLT.id)}
-                              disabled={syncingSNMP[selectedOLT.id]}
-                              title="Discover and sync ONTs & optical levels via SNMP"
-                              className="bg-purple-500/10 text-purple-600 hover:bg-purple-500/20 hover:text-purple-700 border-purple-500/20"
-                            >
-                              {syncingSNMP[selectedOLT.id] ? (
-                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              ) : (
-                                <Network className="h-4 w-4 mr-2" />
-                              )}
-                              Sync via SNMP
                             </Button>
                           </div>
                         </div>
@@ -6190,7 +6197,7 @@ export function OLTDetailed() {
                                                     name: splitter.name,
                                                     splitterId: splitter.splitterId,
                                                     splitRatio: splitter.splitRatio as any,
-                                                    splitterType: splitter.splitterType as "PLC" | "FBT",
+                                                    splitterType: splitter.splitterType as "PLC" | "FBT" | "COUPLER",
                                                     portCount: splitter.portCount,
                                                     usedPorts: splitter.usedPorts,
                                                     availablePorts: splitter.availablePorts,
@@ -6238,10 +6245,9 @@ export function OLTDetailed() {
                                                   onClick={async () => {
                                                     setSelectedSplitter(null);
                                                     await fetchAllSplittersForHierarchy();
-                                                    const nextSlave = getNextSlaveIdentity(splitter);
                                                     setSplitterForm({
-                                                      name: nextSlave.name,
-                                                      splitterId: nextSlave.splitterId,
+                                                      name: "",
+                                                      splitterId: "",
                                                       splitRatio: "1:8",
                                                       ratio: 8,
                                                       splitterType: "PLC",
@@ -6314,14 +6320,11 @@ export function OLTDetailed() {
 
                                                   if (isConfirmed) {
                                                     try {
-                                                      await apiRequest(`/splitters/${splitter.id || splitter.splitterId}`, {
+                                                      await apiRequest(`/splitters/${splitter.id}`, {
                                                         method: 'DELETE'
                                                       })
                                                       toast.success("Splitter deleted successfully")
-                                                      setAllSplitters(prev => prev.filter(s => String(s.id) !== String(splitter.id) && s.splitterId !== splitter.splitterId))
-                                                      setSplitters(prev => prev.filter(s => String(s.id) !== String(splitter.id) && s.splitterId !== splitter.splitterId))
                                                       await fetchSplitters(splitterPagination.page, "", oltFilter)
-                                                      await fetchAllSplittersForHierarchy()
                                                     } catch (error: any) {
                                                       toast.error(error.message || "Failed to delete splitter")
                                                     }
@@ -6418,14 +6421,6 @@ export function OLTDetailed() {
                                               </TableCell>
                                               <TableCell>
                                                 <div className="text-sm">{slave.location?.site || '—'}</div>
-                                                {(slave.location?.latitude || slave.location?.longitude) && (
-                                                  <div className="flex items-center gap-1 text-xs text-gray-500">
-                                                    <MapPin className="h-3 w-3" />
-                                                    <span>
-                                                      {slave.location?.latitude?.toFixed(4)}, {slave.location?.longitude?.toFixed(4)}
-                                                    </span>
-                                                  </div>
-                                                )}
                                               </TableCell>
                                               <TableCell>
                                                 <Badge variant={slave.status === 'active' ? 'default' : 'secondary'}
@@ -6466,7 +6461,7 @@ export function OLTDetailed() {
                                                         name: slave.name,
                                                         splitterId: slave.splitterId,
                                                         splitRatio: slave.splitRatio as any,
-                                                        splitterType: slave.splitterType as "PLC" | "FBT",
+                                                        splitterType: slave.splitterType as "PLC" | "FBT" | "COUPLER",
                                                         portCount: slave.portCount,
                                                         usedPorts: slave.usedPorts,
                                                         availablePorts: slave.availablePorts,
@@ -6535,14 +6530,11 @@ export function OLTDetailed() {
 
                                                       if (isConfirmed) {
                                                         try {
-                                                          await apiRequest(`/splitters/${slave.id || slave.splitterId}`, {
+                                                          await apiRequest(`/splitters/${slave.id}`, {
                                                             method: 'DELETE'
                                                           })
                                                           toast.success("Splitter deleted successfully")
-                                                          setAllSplitters(prev => prev.filter(s => String(s.id) !== String(slave.id) && s.splitterId !== slave.splitterId))
-                                                          setSplitters(prev => prev.filter(s => String(s.id) !== String(slave.id) && s.splitterId !== slave.splitterId))
                                                           await fetchSplitters(splitterPagination.page, "", oltFilter)
-                                                          await fetchAllSplittersForHierarchy()
                                                         } catch (error: any) {
                                                           toast.error(error.message || "Failed to delete splitter")
                                                         }
@@ -6608,27 +6600,16 @@ export function OLTDetailed() {
                               Configure VLANs and assign them to service ports
                             </p>
                           </div>
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={syncVLANsFromOLT}
-                              disabled={syncingVlans}
-                            >
-                              {syncingVlans ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-                              Sync from OLT
-                            </Button>
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                setSelectedVLAN(null);
-                                setShowVLANDialog(true);
-                              }}
-                            >
-                              <Plus className="h-4 w-4 mr-2" />
-                              Add VLAN
-                            </Button>
-                          </div>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setSelectedVLAN(null);
+                              setShowVLANDialog(true);
+                            }}
+                          >
+                            <Plus className="h-4 w-4 mr-2" />
+                            Add VLAN
+                          </Button>
                         </div>
 
                         {/* VLANs Table */}
@@ -6773,26 +6754,6 @@ export function OLTDetailed() {
                           <div className="flex gap-2">
                             <Button
                               size="sm"
-                              variant="outline"
-                              onClick={syncProfilesFromOLT}
-                              disabled={syncingProfiles}
-                            >
-                              {syncingProfiles ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-                              Sync from OLT
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setSelectedProfile({ type: 'dba' });
-                                setShowProfileDialog(true);
-                              }}
-                            >
-                              <Plus className="h-4 w-4 mr-2" />
-                              Add DBA Profile
-                            </Button>
-                            <Button
-                              size="sm"
                               onClick={() => {
                                 setSelectedProfile({ type: 'line' });
                                 setShowProfileDialog(true);
@@ -6815,83 +6776,12 @@ export function OLTDetailed() {
                           </div>
                         </div>
 
-                        {/* Tabs for DBA, Line and Service Profiles */}
+                        {/* Tabs for Line and Service Profiles */}
                         <Tabs defaultValue="line" className="w-full">
-                          <TabsList className="grid w-full grid-cols-3">
-                            <TabsTrigger value="dba">DBA Profiles</TabsTrigger>
+                          <TabsList className="grid w-full grid-cols-2">
                             <TabsTrigger value="line">Line Profiles</TabsTrigger>
                             <TabsTrigger value="service">Service Profiles</TabsTrigger>
                           </TabsList>
-
-                          <TabsContent value="dba" className="space-y-4 pt-4">
-                            {(() => {
-                              const dbaProfiles = profiles.filter((p: any) => p.type === 'dba');
-                              return dbaProfiles.length === 0 ? (
-                                <div className="text-center py-8 border-2 border-dashed rounded-lg">
-                                  <Settings2 className="h-12 w-12 mx-auto text-gray-300" />
-                                  <p className="text-gray-500 mt-2">No DBA Profiles configured</p>
-                                  <p className="text-sm text-gray-500">Click "Add DBA Profile" to create a bandwidth profile</p>
-                                </div>
-                              ) : (
-                                <div className="rounded-md border">
-                                  <Table>
-                                    <TableHeader>
-                                      <TableRow>
-                                        <TableHead>Profile ID</TableHead>
-                                        <TableHead>Name</TableHead>
-                                        <TableHead>Description</TableHead>
-                                        <TableHead>Bandwidth</TableHead>
-                                        <TableHead className="text-right">Actions</TableHead>
-                                      </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                      {dbaProfiles.map((profile: any) => (
-                                        <TableRow key={profile.id}>
-                                          <TableCell className="font-mono">{profile.profileId}</TableCell>
-                                          <TableCell className="font-medium">{profile.name}</TableCell>
-                                          <TableCell>{profile.description || '-'}</TableCell>
-                                          <TableCell>{profile.upstreamBandwidth || '-'}</TableCell>
-                                          <TableCell className="text-right">
-                                            <div className="flex justify-end gap-2">
-                                              <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() => {
-                                                  setSelectedProfile(profile);
-                                                  setShowProfileDialog(true);
-                                                }}
-                                              >
-                                                <Edit2 className="h-4 w-4" />
-                                              </Button>
-                                              <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={async () => {
-                                                  const isConfirmed = await confirm({
-                                                    title: "Delete DBA Profile",
-                                                    message: `Are you sure you want to delete DBA profile "${profile.name}"?`,
-                                                    type: "danger",
-                                                    confirmText: "Delete",
-                                                    cancelText: "Cancel"
-                                                  });
-                                                  if (isConfirmed) {
-                                                    await deleteProfile(profile.id);
-                                                  }
-                                                }}
-                                                className="hover:bg-red-50 hover:text-red-600"
-                                              >
-                                                <Trash2 className="h-4 w-4" />
-                                              </Button>
-                                            </div>
-                                          </TableCell>
-                                        </TableRow>
-                                      ))}
-                                    </TableBody>
-                                  </Table>
-                                </div>
-                              );
-                            })()}
-                          </TabsContent>
 
                           <TabsContent value="line" className="space-y-4 pt-4">
                             {(() => {
@@ -7109,6 +6999,9 @@ export function OLTDetailed() {
             </Card>
           )}
         </TabsContent>
+        <TabsContent value="analytics" className="olt-tab-panel olt-analytics-panel space-y-6">
+          <OLTModernAnalytics olts={olts} />
+        </TabsContent>
       </Tabs>
 
       {/* SSH Test Result Dialog */}
@@ -7307,48 +7200,17 @@ export function OLTDetailed() {
 
       {/* Profile Dialog */}
       <Dialog open={showProfileDialog} onOpenChange={setShowProfileDialog}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
-              {selectedProfile?.id
-                ? 'Edit Profile'
-                : `Add New ${profileForm.type === 'dba' ? 'DBA' : profileForm.type === 'line' ? 'Line' : 'Service'} Profile`}
+              {selectedProfile?.id ? 'Edit Profile' : `Add New ${profileForm.type === 'line' ? 'Line' : 'Service'} Profile`}
             </DialogTitle>
             <DialogDescription>
-              {selectedProfile?.id
-                ? 'Update profile configuration'
-                : `Configure a dynamic ${profileForm.type === 'dba' ? 'DBA' : profileForm.type === 'line' ? 'ONT line' : 'ONT service'} profile for ${selectedOLT?.vendor || 'OLT'}`}
+              {selectedProfile?.id ? 'Update profile configuration' : `Configure a new ${profileForm.type === 'line' ? 'line' : 'service'} profile`}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
-            {!selectedProfile?.id && (
-              <div className="space-y-2">
-                <Label>Profile Type</Label>
-                <div className="grid grid-cols-3 gap-2">
-                  {([
-                    { value: 'dba', label: '1. DBA Profile' },
-                    { value: 'line', label: '2. ONT Line Profile' },
-                    { value: 'service', label: '3. ONT Service Profile' },
-                  ] as const).map((item) => (
-                    <Button
-                      key={item.value}
-                      type="button"
-                      size="sm"
-                      variant={profileForm.type === item.value ? 'default' : 'outline'}
-                      onClick={() => setProfileForm({
-                        ...profileForm,
-                        type: item.value,
-                        ...(item.value === 'dba' && !profileForm.upstreamBandwidth ? { upstreamBandwidth: '1024000' } : {})
-                      })}
-                    >
-                      {item.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="profile-id">Profile ID *</Label>
@@ -7356,10 +7218,9 @@ export function OLTDetailed() {
                   id="profile-id"
                   value={profileForm.profileId}
                   onChange={(e) => setProfileForm({ ...profileForm, profileId: e.target.value })}
-                  placeholder={profileForm.type === 'dba' ? '12' : profileForm.type === 'line' ? '12' : '12'}
+                  placeholder="PROFILE_001"
                   required
                 />
-                <p className="text-[11px] text-muted-foreground">Numeric profile ID recommended for Huawei/BDCOM (e.g. 10, 12)</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="profile-name">Profile Name *</Label>
@@ -7367,246 +7228,47 @@ export function OLTDetailed() {
                   id="profile-name"
                   value={profileForm.name}
                   onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                  placeholder={
-                    profileForm.type === 'dba'
-                      ? 'FTTH_DBA_1G'
-                      : profileForm.type === 'line'
-                        ? 'FTTH_LINE_12'
-                        : 'FTTH_SRV_12'
-                  }
+                  placeholder="High_Speed_Profile"
                   required
                 />
               </div>
-            </div>
-
-            {profileForm.type === 'dba' && (
-              <div className="space-y-4 rounded-md border p-3 bg-muted/20">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label className="text-sm font-medium">DBA Bandwidth Configuration (kbps)</Label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { label: '100M', val: '102400' },
-                      { label: '500M', val: '512000' },
-                      { label: '1G', val: '1024000' },
-                      { label: '2.5G', val: '2560000' },
-                    ].map((preset) => (
-                      <Button
-                        key={preset.label}
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-xs px-2"
-                        onClick={() => setProfileForm({ ...profileForm, upstreamBandwidth: preset.val })}
-                      >
-                        {preset.label}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
+              {profileForm.type === 'line' && (
+                <>
                   <div className="space-y-2">
-                    <Label htmlFor="dba-type">DBA Type</Label>
-                    <select
-                      id="dba-type"
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                      value={profileForm.dbaType}
-                      onChange={(e) => setProfileForm({ ...profileForm, dbaType: e.target.value })}
-                    >
-                      <option value="type1">Type 1 (Fixed)</option>
-                      <option value="type2">Type 2 (Assured)</option>
-                      <option value="type3">Type 3 (Assured + Max)</option>
-                      <option value="type4">Type 4 (Max / Best-Effort)</option>
-                      <option value="type5">Type 5 (Fixed + Assured + Max)</option>
-                    </select>
-                  </div>
-
-                  {(profileForm.dbaType === 'type3' || profileForm.dbaType === 'type4' || profileForm.dbaType === 'type5') && (
-                    <div className="space-y-2">
-                      <Label htmlFor="upstream-bandwidth">Max Bandwidth (kbps)</Label>
-                      <Input
-                        id="upstream-bandwidth"
-                        value={profileForm.upstreamBandwidth}
-                        onChange={(e) => setProfileForm({ ...profileForm, upstreamBandwidth: e.target.value })}
-                        placeholder="1024000"
-                      />
-                    </div>
-                  )}
-
-                  {(profileForm.dbaType === 'type1' || profileForm.dbaType === 'type5') && (
-                    <div className="space-y-2">
-                      <Label htmlFor="fixed-bandwidth">Fixed Bandwidth (kbps)</Label>
-                      <Input
-                        id="fixed-bandwidth"
-                        value={profileForm.fixedBandwidth}
-                        onChange={(e) => setProfileForm({ ...profileForm, fixedBandwidth: e.target.value })}
-                        placeholder="10240"
-                      />
-                    </div>
-                  )}
-
-                  {(profileForm.dbaType === 'type2' || profileForm.dbaType === 'type3' || profileForm.dbaType === 'type5') && (
-                    <div className="space-y-2">
-                      <Label htmlFor="assured-bandwidth">Assured Bandwidth (kbps)</Label>
-                      <Input
-                        id="assured-bandwidth"
-                        value={profileForm.assuredBandwidth}
-                        onChange={(e) => setProfileForm({ ...profileForm, assuredBandwidth: e.target.value })}
-                        placeholder="102400"
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {profileForm.type === 'line' && (
-              <div className="space-y-4 rounded-md border p-3 bg-muted/20">
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="dba-profile-id">DBA Profile ID</Label>
-                    <Input
-                      id="dba-profile-id"
-                      list="existing-dba-profiles"
-                      value={profileForm.dbaProfileId}
-                      onChange={(e) => setProfileForm({ ...profileForm, dbaProfileId: e.target.value })}
-                      placeholder={profileForm.profileId || '12'}
-                    />
-                    <datalist id="existing-dba-profiles">
-                      {profiles.filter((p: any) => p.type === 'dba').map((p: any) => (
-                        <option key={p.id} value={p.profileId}>{p.name}</option>
-                      ))}
-                    </datalist>
-                    <p className="text-[11px] text-muted-foreground">Defaults to Profile ID if empty</p>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="tcont-id">T-CONT ID</Label>
-                    <Input
-                      id="tcont-id"
-                      value={profileForm.tcontId}
-                      onChange={(e) => setProfileForm({ ...profileForm, tcontId: e.target.value })}
-                      placeholder="1"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="gem-id">GEM Port ID</Label>
-                    <Input
-                      id="gem-id"
-                      value={profileForm.gemId}
-                      onChange={(e) => setProfileForm({ ...profileForm, gemId: e.target.value })}
-                      placeholder="1"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="line-vlans">GEM Mapping VLANs (comma-separated)</Label>
-                    <Input
-                      id="line-vlans"
-                      value={profileForm.vlans.join(', ')}
-                      onChange={(e) => setProfileForm({
-                        ...profileForm,
-                        vlans: e.target.value.split(',').map(v => v.trim()).filter(v => v)
-                      })}
-                      placeholder="e.g., 204 or 204, 205"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="upstream-bandwidth">DBA Bandwidth (kbps, if auto-creating DBA)</Label>
+                    <Label htmlFor="upstream-bandwidth">Upstream Bandwidth</Label>
                     <Input
                       id="upstream-bandwidth"
                       value={profileForm.upstreamBandwidth}
                       onChange={(e) => setProfileForm({ ...profileForm, upstreamBandwidth: e.target.value })}
-                      placeholder="1024000 (1G)"
+                      placeholder="e.g., 100M"
                     />
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between rounded border px-3 py-2 bg-background">
-                  <div>
-                    <p className="text-sm font-medium">Auto-create DBA profile if missing</p>
-                    <p className="text-xs text-muted-foreground">Runs dba-profile add before ont-lineprofile if bandwidth is set or DBA ID doesn't exist</p>
+                  <div className="space-y-2">
+                    <Label htmlFor="downstream-bandwidth">Downstream Bandwidth</Label>
+                    <Input
+                      id="downstream-bandwidth"
+                      value={profileForm.downstreamBandwidth}
+                      onChange={(e) => setProfileForm({ ...profileForm, downstreamBandwidth: e.target.value })}
+                      placeholder="e.g., 1G"
+                    />
                   </div>
-                  <Switch
-                    checked={profileForm.createDbaIfMissing}
-                    onCheckedChange={(checked) => setProfileForm({ ...profileForm, createDbaIfMissing: checked })}
-                  />
-                </div>
-              </div>
-            )}
+                </>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-description">Description</Label>
+              <Textarea
+                id="profile-description"
+                value={profileForm.description}
+                onChange={(e) => setProfileForm({ ...profileForm, description: e.target.value })}
+                placeholder="Enter profile description..."
+                rows={2}
+              />
+            </div>
 
             {profileForm.type === 'service' && (
-              <div className="space-y-4 rounded-md border p-3 bg-muted/20">
-                <div className="grid gap-3 md:grid-cols-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="eth-ports">ETH Ports</Label>
-                    <Input
-                      id="eth-ports"
-                      value={profileForm.ethPorts}
-                      onChange={(e) => setProfileForm({ ...profileForm, ethPorts: e.target.value })}
-                      placeholder="adaptive or 4"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="pots-ports">POTS Ports</Label>
-                    <Input
-                      id="pots-ports"
-                      value={profileForm.potsPorts}
-                      onChange={(e) => setProfileForm({ ...profileForm, potsPorts: e.target.value })}
-                      placeholder="adaptive or 2"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="wifi-ports">Wi-Fi Ports</Label>
-                    <Input
-                      id="wifi-ports"
-                      value={profileForm.wifiPorts}
-                      onChange={(e) => setProfileForm({ ...profileForm, wifiPorts: e.target.value })}
-                      placeholder="adaptive or 1"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="catv-ports">CATV Ports</Label>
-                    <Input
-                      id="catv-ports"
-                      value={profileForm.catvPorts}
-                      onChange={(e) => setProfileForm({ ...profileForm, catvPorts: e.target.value })}
-                      placeholder="adaptive or 0"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-3 md:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="port-vlan-eth">Port VLAN ETH # (Optional)</Label>
-                    <Input
-                      id="port-vlan-eth"
-                      value={profileForm.portVlanEth}
-                      onChange={(e) => setProfileForm({ ...profileForm, portVlanEth: e.target.value })}
-                      placeholder="1"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="port-vlan-translation">Translation VLAN (Optional)</Label>
-                    <Input
-                      id="port-vlan-translation"
-                      value={profileForm.portVlanTranslation}
-                      onChange={(e) => setProfileForm({ ...profileForm, portVlanTranslation: e.target.value })}
-                      placeholder="e.g., 204"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="port-vlan-user">User VLAN (Optional)</Label>
-                    <Input
-                      id="port-vlan-user"
-                      value={profileForm.portVlanUser}
-                      onChange={(e) => setProfileForm({ ...profileForm, portVlanUser: e.target.value })}
-                      placeholder="e.g., 204"
-                    />
-                  </div>
-                </div>
-
+              <>
                 <div className="space-y-2">
                   <Label>Services</Label>
                   <div className="flex flex-wrap gap-2">
@@ -7629,7 +7291,7 @@ export function OLTDetailed() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="profile-vlans">VLANs (comma-separated metadata)</Label>
+                  <Label htmlFor="profile-vlans">VLANs (comma-separated)</Label>
                   <Input
                     id="profile-vlans"
                     value={profileForm.vlans.join(', ')}
@@ -7640,118 +7302,8 @@ export function OLTDetailed() {
                     placeholder="e.g., 100, 101, 102"
                   />
                 </div>
-              </div>
+              </>
             )}
-
-            <div className="space-y-2">
-              <Label htmlFor="profile-description">Description</Label>
-              <Textarea
-                id="profile-description"
-                value={profileForm.description}
-                onChange={(e) => setProfileForm({ ...profileForm, description: e.target.value })}
-                placeholder="Enter profile description..."
-                rows={2}
-              />
-            </div>
-
-            {!selectedProfile?.id && (
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="flex items-center justify-between rounded border px-3 py-2">
-                  <div>
-                    <p className="text-sm font-medium">Push to OLT</p>
-                    <p className="text-xs text-muted-foreground">Execute commands on live OLT via SSH</p>
-                  </div>
-                  <Switch
-                    checked={profileForm.pushToOlt}
-                    onCheckedChange={(checked) => setProfileForm({ ...profileForm, pushToOlt: checked })}
-                  />
-                </div>
-                <div className="flex items-center justify-between rounded border px-3 py-2">
-                  <div>
-                    <p className="text-sm font-medium">Save OLT Config</p>
-                    <p className="text-xs text-muted-foreground">Run save / write after creating profile</p>
-                  </div>
-                  <Switch
-                    checked={profileForm.autoSave}
-                    onCheckedChange={(checked) => setProfileForm({ ...profileForm, autoSave: checked })}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Live OLT CLI Preview */}
-            <div className="space-y-1.5">
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
-                OLT CLI Preview ({selectedOLT?.vendor || 'Huawei'})
-              </Label>
-              <pre className="rounded-md bg-slate-950 text-emerald-300 p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap">
-{(() => {
-  const pid = profileForm.profileId || '<id>';
-  const pname = profileForm.name || `PROFILE_${pid}`;
-  const isBdcom = (selectedOLT?.vendor || '').toLowerCase().includes('bdcom');
-  const lines: string[] = [];
-
-  if (isBdcom) {
-    lines.push('enable', 'config');
-    if (profileForm.type === 'dba') {
-      const bw = profileForm.upstreamBandwidth || '1024000';
-      lines.push(`gpon profile dba ${pid}`, `bandwidth max ${bw}`, 'exit');
-    } else if (profileForm.type === 'line') {
-      const dbaId = profileForm.dbaProfileId || pid;
-      const tcont = profileForm.tcontId || '1';
-      const gem = profileForm.gemId || '1';
-      lines.push(`gpon profile line ${pid}`, `tcont ${tcont} dba ${dbaId}`, `gemport ${gem} tcont ${tcont}`);
-      (profileForm.vlans.length ? profileForm.vlans : ['204']).forEach((v, idx) => {
-        lines.push(`gemport ${gem} mapping ${idx} vlan ${v}`);
-      });
-      lines.push('exit');
-    } else {
-      lines.push(`gpon profile srv ${pid}`, `uni eth 1-${profileForm.ethPorts === 'adaptive' ? '4' : profileForm.ethPorts}`, 'exit');
-    }
-    if (profileForm.autoSave) lines.push('write');
-  } else {
-    lines.push('enable', 'config');
-    if (profileForm.type === 'dba') {
-      const dt = profileForm.dbaType || 'type4';
-      const bw = profileForm.upstreamBandwidth || '1024000';
-      let params = `${dt} max ${bw}`;
-      if (dt === 'type1') params = `type1 fix ${profileForm.fixedBandwidth || bw}`;
-      else if (dt === 'type2') params = `type2 assure ${profileForm.assuredBandwidth || bw}`;
-      else if (dt === 'type3') params = `type3 assure ${profileForm.assuredBandwidth || bw} max ${bw}`;
-      else if (dt === 'type5') params = `type5 fix ${profileForm.fixedBandwidth || '10240'} assure ${profileForm.assuredBandwidth || bw} max ${bw}`;
-      lines.push(`dba-profile add profile-id ${pid} profile-name "${pname}" ${params}`);
-    } else if (profileForm.type === 'line') {
-      const dbaId = profileForm.dbaProfileId || pid;
-      const tcont = profileForm.tcontId || '1';
-      const gem = profileForm.gemId || '1';
-      if (profileForm.createDbaIfMissing && profileForm.upstreamBandwidth) {
-        lines.push(`dba-profile add profile-id ${dbaId} profile-name "${pname}_DBA" type4 max ${profileForm.upstreamBandwidth}`);
-      }
-      lines.push(
-        `ont-lineprofile gpon profile-id ${pid} profile-name "${pname}"`,
-        `tcont ${tcont} dba-profile-id ${dbaId}`,
-        `gem add ${gem} eth tcont ${tcont}`
-      );
-      (profileForm.vlans.length ? profileForm.vlans : ['<vlan-id>']).forEach((v, idx) => {
-        lines.push(`gem mapping ${gem} ${idx} vlan ${v}`);
-      });
-      lines.push('commit', 'quit');
-    } else {
-      lines.push(
-        `ont-srvprofile gpon profile-id ${pid} profile-name "${pname}"`,
-        `ont-port eth ${profileForm.ethPorts || 'adaptive'} pots ${profileForm.potsPorts || 'adaptive'} wifi ${profileForm.wifiPorts || 'adaptive'} catv ${profileForm.catvPorts || 'adaptive'}`
-      );
-      if (profileForm.portVlanTranslation) {
-        lines.push(`port vlan eth ${profileForm.portVlanEth || '1'} translation ${profileForm.portVlanTranslation} user-vlan ${profileForm.portVlanUser || profileForm.portVlanTranslation}`);
-      }
-      lines.push('commit', 'quit');
-    }
-    if (profileForm.autoSave) lines.push('save');
-  }
-  return lines.join('\n');
-})()}
-              </pre>
-            </div>
           </div>
 
           <DialogFooter>
@@ -7760,7 +7312,17 @@ export function OLTDetailed() {
               onClick={() => {
                 setShowProfileDialog(false);
                 setSelectedProfile(null);
-                setProfileForm(defaultProfileForm);
+                setProfileForm({
+                  profileId: '',
+                  name: '',
+                  description: '',
+                  type: 'line',
+                  upstreamBandwidth: '',
+                  downstreamBandwidth: '',
+                  services: [],
+                  vlans: [],
+                  assignedOnts: []
+                });
               }}
             >
               Cancel
@@ -7782,7 +7344,17 @@ export function OLTDetailed() {
                 if (result) {
                   setShowProfileDialog(false);
                   setSelectedProfile(null);
-                  setProfileForm(defaultProfileForm);
+                  setProfileForm({
+                    profileId: '',
+                    name: '',
+                    description: '',
+                    type: 'line',
+                    upstreamBandwidth: '',
+                    downstreamBandwidth: '',
+                    services: [],
+                    vlans: [],
+                    assignedOnts: []
+                  });
                   toast.success(`Profile ${selectedProfile?.id ? 'updated' : 'created'} successfully`);
                   fetchProfiles();
                 }
@@ -8526,15 +8098,15 @@ export function OLTDetailed() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="splitter-type">Splitter Type</Label>
+                <Label htmlFor="splitter-type">Split Ratio</Label>
                 <SearchableSelect
-                  options={SPLITTER_TYPES.map(type => ({
+                  options={(splitterForm.splitterType === "COUPLER" ? COUPLER_TYPES : SPLITTER_TYPES).map(type => ({
                     value: type.value,
                     label: type.label
                   }))}
                   value={splitterForm.splitRatio}
-                  onValueChange={handleSplitRatioChange}
-                  placeholder="Select splitter type"
+                  onValueChange={(value) => handleSplitRatioChange(String(value))}
+                  placeholder="Select split ratio"
                 />
               </div>
               <div className="space-y-2">
@@ -8545,10 +8117,19 @@ export function OLTDetailed() {
                     label: type.label
                   }))}
                   value={splitterForm.splitterType}
-                  onValueChange={(value) => setSplitterForm({
-                    ...splitterForm,
-                    splitterType: value as "PLC" | "FBT"
-                  })}
+                  onValueChange={(value) => {
+                    const technology = String(value) as "PLC" | "FBT" | "COUPLER"
+                    const isCoupler = technology === "COUPLER"
+                    setSplitterForm({
+                      ...splitterForm,
+                      splitterType: technology,
+                      splitRatio: isCoupler ? "5:95" : "1:8",
+                      ratio: isCoupler ? 95 : 8,
+                      portCount: isCoupler ? 2 : 8,
+                      usedPorts: Math.min(splitterForm.usedPorts, isCoupler ? 2 : 8),
+                      availablePorts: Math.max(0, (isCoupler ? 2 : 8) - splitterForm.usedPorts),
+                    })
+                  }}
                   placeholder="Select technology"
                 />
               </div>
@@ -9041,662 +8622,20 @@ export function OLTDetailed() {
       </Dialog>
 
       {/* Splitter Details Dialog */}
-      {/* Splitter Details Dialog */}
       <Dialog open={showSplitterDetails} onOpenChange={setShowSplitterDetails}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Splitter Details</DialogTitle>
-            <DialogDescription>
-              Detailed information for {selectedSplitter?.name} ({selectedSplitter?.splitterId})
-            </DialogDescription>
-          </DialogHeader>
-
-          {selectedSplitter && (
-            <div className="space-y-6">
-              {/* Header with Status */}
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="text-2xl font-bold">{selectedSplitter.name}</h3>
-                  <div className="flex items-center gap-2 mt-1">
-                    <code className="text-sm bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">
-                      ID: {selectedSplitter.splitterId}
-                    </code>
-                    <Badge className={getSplitterStatusColor(selectedSplitter.status)}>
-                      {selectedSplitter.status}
-                    </Badge>
-                  </div>
-                </div>
-                <Badge className={
-                  selectedSplitter.isMaster
-                    ? "bg-purple-500/10 text-purple-500 border-purple-500/20"
-                    : "bg-gray-500/10 text-gray-500 border-gray-500/20"
-                }>
-                  {selectedSplitter.isMaster ? "Master Splitter" : "Slave Splitter"}
-                </Badge>
-              </div>
-
-              <Separator />
-
-              {/* Splitter Information Grid */}
-              <div className="grid gap-6 md:grid-cols-2">
-                {/* Left Column - Basic Information */}
-                <div className="space-y-6">
-                  {/* Splitter Specifications */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg flex items-center gap-2">
-                      <Split className="h-5 w-5 text-blue-500" />
-                      Splitter Specifications
-                    </h4>
-                    <div className="grid gap-4">
-                      <div className="space-y-2">
-                        <Label className="text-sm text-gray-500">Splitter Type</Label>
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="bg-blue-500/10 text-blue-500 border-blue-500/20">
-                            {selectedSplitter.splitterType}
-                          </Badge>
-                          <span className="text-sm">({selectedSplitter.splitterType === 'FBT' ? 'Fused Biconical Taper' : 'Planar Lightwave Circuit'})</span>
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-sm text-gray-500">Split Ratio</Label>
-                        <div className="text-xl font-bold text-purple-600">
-                          {selectedSplitter.splitRatio}
-                        </div>
-                        <p className="text-sm text-gray-500">
-                          {(() => {
-                            const parts = selectedSplitter.splitRatio.split(':');
-                            const input = parts[0];
-                            const output = parts[1];
-                            return `1 input to ${output} outputs`;
-                          })()}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Port Information */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg flex items-center gap-2">
-                      <Network className="h-5 w-5 text-green-500" />
-                      Port Information
-                    </h4>
-                    <div className="grid grid-cols-3 gap-4">
-                      <div className="p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg text-center">
-                        <div className="text-2xl font-bold">{selectedSplitter.portCount}</div>
-                        <div className="text-sm text-gray-500">Total Ports</div>
-                      </div>
-                      <div className="p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg text-center">
-                        <div className="text-2xl font-bold text-green-600">{selectedSplitter.usedPorts}</div>
-                        <div className="text-sm text-gray-500">Used Ports</div>
-                      </div>
-                      <div className="p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg text-center">
-                        <div className="text-2xl font-bold text-blue-600">{selectedSplitter.availablePorts}</div>
-                        <div className="text-sm text-gray-500">Available</div>
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-sm">
-                        <span>Port Utilization</span>
-                        <span>{Math.round((selectedSplitter.usedPorts / selectedSplitter.portCount) * 100)}%</span>
-                      </div>
-                      <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-                        <div
-                          className="bg-green-500 h-2 rounded-full"
-                          style={{ width: `${(selectedSplitter.usedPorts / selectedSplitter.portCount) * 100}%` }}
-                        />
-                      </div>
-                    </div>
-                    {selectedSplitter.isMaster && (selectedSplitter.slaveCount ?? 0) > 0 && (
-                      <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <Server className="h-4 w-4 text-purple-500" />
-                          <span className="font-medium">Connected Slaves: {selectedSplitter.slaveCount}</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Right Column - Connection Information */}
-                <div className="space-y-6">
-                  {/* Connection Hierarchy */}
-                  {/* Connection Hierarchy */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg flex items-center gap-2">
-                      <Globe className="h-5 w-5 text-orange-500" />
-                      Connection Hierarchy
-                    </h4>
-
-                    {(() => {
-                      const connectionPath = getConnectionPath(selectedSplitter, allSplitters);
-                      const rootOltId = findRootOltForSplitter(selectedSplitter, allSplitters);
-                      const rootOlt = olts.find(o => String(o.id) === String(rootOltId));
-
-                      // Function to get full hierarchical path with all intermediate splitters
-                      const getFullHierarchyPath = (splitter: Splitter): any[] => {
-                        const path = [];
-                        let currentSplitter = splitter;
-
-                        // Add current splitter
-                        path.push({
-                          type: 'splitter',
-                          data: currentSplitter,
-                          level: 0
-                        });
-
-                        // Trace back through parents
-                        const visitedHierarchy = new Set<string>();
-                        while (currentSplitter) {
-                          if (visitedHierarchy.has(currentSplitter.splitterId)) {
-                            break;
-                          }
-                          visitedHierarchy.add(currentSplitter.splitterId);
-
-                          const directOlt = (currentSplitter as any).olt || (currentSplitter as any).oltId;
-
-                          if (currentSplitter.connectedServiceBoard) {
-                            // Found OLT connection
-                            const olt = olts.find(o => String(o.id) === String(currentSplitter.connectedServiceBoard?.oltId));
-                            path.push({
-                              type: 'olt',
-                              data: olt || {
-                                name: currentSplitter.connectedServiceBoard.oltName,
-                                ipAddress: 'Unknown IP'
-                              },
-                              connection: {
-                                port: currentSplitter.connectedServiceBoard.boardPort,
-                                slot: currentSplitter.connectedServiceBoard.boardSlot
-                              },
-                              level: path.length
-                            });
-                            break;
-                          } else if (currentSplitter.masterSplitterId) {
-                            // Find parent splitter
-                            const parentSplitter = allSplitters.find(s => s.splitterId === currentSplitter.masterSplitterId);
-                            if (parentSplitter) {
-                              path.push({
-                                type: 'splitter',
-                                data: parentSplitter,
-                                level: path.length,
-                                connection: 'parent'
-                              });
-                              currentSplitter = parentSplitter;
-                            } else {
-                              // Parent not found
-                              path.push({
-                                type: 'unknown',
-                                data: { name: `Parent Splitter (${currentSplitter.masterSplitterId})` },
-                                level: path.length
-                              });
-                              break;
-                            }
-                          } else {
-                            // No connection
-                            path.push({
-                              type: 'none',
-                              data: { name: 'Not Connected' },
-                              level: path.length
-                            });
-                            break;
-                          }
-                        }
-
-                        return path;
-                      };
-
-                      const fullPath = getFullHierarchyPath(selectedSplitter);
-
-                      return (
-                        <div className="space-y-4">
-                          {/* Connection Flow Diagram */}
-                          <div className="p-4 bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-900/30 dark:to-gray-800/30 rounded-lg">
-                            <div className="space-y-3">
-                              {fullPath.map((item, index) => (
-                                <div key={index} className="flex items-center">
-                                  {index > 0 && (
-                                    <div className="flex flex-col items-center w-8 mx-2">
-                                      <div className="h-4 w-px bg-gray-300 dark:bg-gray-600"></div>
-                                      <ChevronDown className="h-4 w-4 text-gray-400" />
-                                      <div className="h-4 w-px bg-gray-300 dark:bg-gray-600"></div>
-                                    </div>
-                                  )}
-                                  <div className={`flex-1 flex items-center gap-3 px-4 py-3 rounded-lg ${item.type === 'olt'
-                                    ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 border-l-4 border-green-500'
-                                    : item.type === 'splitter'
-                                      ? index === 0
-                                        ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 border-l-4 border-blue-500'
-                                        : 'bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300 border-l-4 border-purple-500'
-                                      : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-400 border-l-4 border-gray-400'
-                                    }`}>
-                                    <div className="flex items-center gap-3">
-                                      {item.type === 'olt' ? (
-                                        <Server className="h-5 w-5" />
-                                      ) : item.type === 'splitter' ? (
-                                        <Split className="h-5 w-5" />
-                                      ) : (
-                                        <XCircle className="h-5 w-5" />
-                                      )}
-                                      <div className="flex-1">
-                                        <div className="font-semibold">
-                                          {item.type === 'olt' ? 'OLT: ' : ''}
-                                          {item.data.name}
-                                        </div>
-                                        <div className="text-sm opacity-75">
-                                          {item.type === 'olt' && (
-                                            <code className="text-xs bg-black/10 dark:bg-white/10 px-1.5 py-0.5 rounded">
-                                              {item.data.ipAddress}
-                                            </code>
-                                          )}
-                                          {item.type === 'splitter' && (
-                                            <>
-                                              <div>ID: <code className="text-xs">{item.data.splitterId}</code></div>
-                                              <div>Type: {item.data.isMaster ? 'Master' : 'Slave'} • Ratio: {item.data.splitRatio}</div>
-                                            </>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    {/* Connection details badge */}
-                                    {item.type === 'olt' && item.connection && (
-                                      <Badge className="ml-auto bg-green-500/20 text-green-700 dark:text-green-300 border-green-500/30">
-                                        Port: {item.connection.port}
-                                      </Badge>
-                                    )}
-                                    {item.type === 'splitter' && index === 0 && (
-                                      <Badge className="ml-auto bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30">
-                                        Current
-                                      </Badge>
-                                    )}
-                                    {item.type === 'splitter' && index > 0 && item.connection === 'parent' && (
-                                      <Badge className="ml-auto bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/30">
-                                        Level {index}
-                                      </Badge>
-                                    )}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-
-                            {/* Connection Summary */}
-                            <div className="mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                              <div className="flex items-center gap-2 text-sm">
-                                <Network className="h-4 w-4 text-blue-500" />
-                                <span className="font-medium">Connection Summary:</span>
-                                <span>
-                                  {(() => {
-                                    const splitterCount = fullPath.filter(item => item.type === 'splitter').length;
-                                    const oltCount = fullPath.filter(item => item.type === 'olt').length;
-                                    const levels = splitterCount - 1;
-
-                                    if (oltCount > 0) {
-                                      return `${splitterCount} splitter${splitterCount !== 1 ? 's' : ''} in ${levels} level${levels !== 1 ? 's' : ''} → Connected to OLT`;
-                                    } else {
-                                      return `No OLT connection found`;
-                                    }
-                                  })()}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Connection Details */}
-                          <div className="grid gap-4 md:grid-cols-2">
-                            {/* Current Splitter Details */}
-                            <div className="space-y-3">
-                              <h5 className="font-medium flex items-center gap-2">
-                                <Split className="h-4 w-4 text-blue-500" />
-                                Current Splitter
-                              </h5>
-                              <div className="space-y-2">
-                                <div className="flex justify-between">
-                                  <span className="text-sm text-gray-500">Splitter ID:</span>
-                                  <code className="text-sm font-mono">{selectedSplitter.splitterId}</code>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-sm text-gray-500">Type:</span>
-                                  <span>{selectedSplitter.isMaster ? 'Master' : 'Slave'}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-sm text-gray-500">Split Ratio:</span>
-                                  <span className="font-medium">{selectedSplitter.splitRatio}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-sm text-gray-500">Ports:</span>
-                                  <span>{selectedSplitter.usedPorts}/{selectedSplitter.portCount} ({selectedSplitter.availablePorts} available)</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Direct Connection Details */}
-                            <div className="space-y-3">
-                              <h5 className="font-medium flex items-center gap-2">
-                                <Globe className="h-4 w-4 text-green-500" />
-                                Direct Connection
-                              </h5>
-                              {selectedSplitter.connectedServiceBoard ? (
-                                <div className="space-y-2">
-                                  <div className="flex justify-between">
-                                    <span className="text-sm text-gray-500">Connected to:</span>
-                                    <span className="font-medium">OLT Service Board</span>
-                                  </div>
-                                  <div className="flex justify-between">
-                                    <span className="text-sm text-gray-500">OLT Name:</span>
-                                    <span>{selectedSplitter.connectedServiceBoard.oltName}</span>
-                                  </div>
-                                  <div className="flex justify-between">
-                                    <span className="text-sm text-gray-500">Service Port:</span>
-                                    <code className="text-sm font-mono">{selectedSplitter.connectedServiceBoard.boardPort}</code>
-                                  </div>
-                                </div>
-                              ) : selectedSplitter.masterSplitterId ? (
-                                <div className="space-y-2">
-                                  <div className="flex justify-between">
-                                    <span className="text-sm text-gray-500">Connected to:</span>
-                                    <span className="font-medium">Parent Splitter</span>
-                                  </div>
-                                  <div className="flex justify-between">
-                                    <span className="text-sm text-gray-500">Parent ID:</span>
-                                    <code className="text-sm font-mono">{selectedSplitter.masterSplitterId}</code>
-                                  </div>
-                                  {(() => {
-                                    const parent = splitters.find(s => s.splitterId === selectedSplitter.masterSplitterId);
-                                    return parent ? (
-                                      <>
-                                        <div className="flex justify-between">
-                                          <span className="text-sm text-gray-500">Parent Name:</span>
-                                          <span>{parent.name}</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                          <span className="text-sm text-gray-500">Parent Type:</span>
-                                          <Badge size="sm" variant="outline">
-                                            {parent.isMaster ? 'Master' : 'Slave'}
-                                          </Badge>
-                                        </div>
-                                      </>
-                                    ) : null;
-                                  })()}
-                                </div>
-                              ) : (
-                                <div className="text-gray-400 italic">No direct connection</div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Ultimate OLT Information */}
-                          {rootOlt && (
-                            <div className="p-4 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800/30">
-                              <h5 className="font-medium flex items-center gap-2 mb-3">
-                                <Server className="h-4 w-4 text-green-600" />
-                                Ultimate OLT Connection
-                              </h5>
-                              <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1">
-                                  <div className="text-sm text-gray-500">OLT Name</div>
-                                  <div className="font-medium">{rootOlt.name}</div>
-                                </div>
-                                <div className="space-y-1">
-                                  <div className="text-sm text-gray-500">IP Address</div>
-                                  <code className="text-sm font-mono bg-black/10 dark:bg-white/10 px-2 py-1 rounded">
-                                    {rootOlt.ipAddress}
-                                  </code>
-                                </div>
-                                <div className="space-y-1 col-span-2">
-                                  <div className="text-sm text-gray-500">Connection Path</div>
-                                  <div className="text-sm font-mono bg-gray-100 dark:bg-gray-800 px-3 py-2 rounded">
-                                    {fullPath
-                                      .filter(item => item.type !== 'none')
-                                      .map(item => item.data.name)
-                                      .join(' → ')}
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
-              </div>
-
-              <Separator />
-
-              {/* Fiber and Location Information */}
-              <div className="grid gap-6 md:grid-cols-2">
-                {/* Upstream Fiber Information */}
-                <div className="space-y-4">
-                  <h4 className="font-semibold text-lg flex items-center gap-2">
-                    <Wifi className="h-5 w-5 text-pink-500" />
-                    Upstream Fiber
-                  </h4>
-                  <div className="space-y-3">
-                    <div className="space-y-2">
-                      <Label className="text-sm text-gray-500">Fiber Core Color</Label>
-                      <div className="flex items-center gap-3">
-                        <div
-                          className="w-6 h-6 rounded-full border-2 border-gray-300"
-                          style={{ backgroundColor: selectedSplitter.upstreamFiber.coreColor.toLowerCase() }}
-                        />
-                        <span className="font-medium text-lg">{selectedSplitter.upstreamFiber.coreColor}</span>
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-sm text-gray-500">Connected To</Label>
-                      <Badge className="capitalize">
-                        {selectedSplitter.upstreamFiber.connectedTo === 'service-board' ? 'OLT Service Board' :
-                          selectedSplitter.upstreamFiber.connectedTo === 'splitter' ? 'Parent Splitter' :
-                            'OLT'}
-                      </Badge>
-                    </div>
-                    {selectedSplitter.upstreamFiber.port && (
-                      <div className="space-y-2">
-                        <Label className="text-sm text-gray-500">Port Number</Label>
-                        <code className="text-sm bg-gray-100 dark:bg-gray-800 px-3 py-1.5 rounded block">
-                          {selectedSplitter.upstreamFiber.port}
-                        </code>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Location Information */}
-                <div className="space-y-4">
-                  <h4 className="font-semibold text-lg flex items-center gap-2">
-                    <MapPin className="h-5 w-5 text-red-500" />
-                    Location Information
-                  </h4>
-                  <div className="space-y-3">
-                    <div className="space-y-2">
-                      <Label className="text-sm text-gray-500">Site</Label>
-                      <div className="p-2 bg-gray-50 dark:bg-gray-900/50 rounded">
-                        {selectedSplitter.location.site || (
-                          <span className="text-gray-400 italic">No site specified</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {(selectedSplitter.location.latitude || selectedSplitter.location.longitude) && (
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <Label className="text-xs text-gray-500">Latitude</Label>
-                          <div className="p-2 bg-gray-50 dark:bg-gray-900/50 rounded text-sm font-mono">
-                            {selectedSplitter.location.latitude?.toFixed(6)}
-                          </div>
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs text-gray-500">Longitude</Label>
-                          <div className="p-2 bg-gray-50 dark:bg-gray-900/50 rounded text-sm font-mono">
-                            {selectedSplitter.location.longitude?.toFixed(6)}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedSplitter.location.description && (
-                      <div className="space-y-2">
-                        <Label className="text-sm text-gray-500">Description</Label>
-                        <div className="p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
-                          <p className="text-sm whitespace-pre-wrap">{selectedSplitter.location.description}</p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Notes */}
-              {selectedSplitter.notes && (
-                <>
-                  <Separator />
-                  <div className="space-y-2">
-                    <Label className="text-sm text-gray-500">Additional Notes</Label>
-                    <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg border border-yellow-200 dark:border-yellow-800/30">
-                      <p className="text-sm whitespace-pre-wrap">{selectedSplitter.notes}</p>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <Separator />
-
-              {/* Metadata */}
-              <div className="text-sm text-gray-500 space-y-1">
-                <div className="flex justify-between">
-                  <span>Created:</span>
-                  <span>{formatDate(selectedSplitter.createdAt)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Last Updated:</span>
-                  <span>{formatDate(selectedSplitter.updatedAt)}</span>
-                </div>
-                {selectedSplitter.totalCustomers !== undefined && selectedSplitter.totalCustomers > 0 && (
-                  <div className="flex justify-between">
-                    <span>Total Customers:</span>
-                    <span className="font-medium text-green-600">{selectedSplitter.totalCustomers}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Quick Actions */}
-              <div className="flex justify-end gap-2 pt-4">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setShowSplitterDetails(false);
-                    setSelectedSplitter(selectedSplitter);
-                    // Load edit form
-                    const ratioValue = parseInt(selectedSplitter.splitRatio.split(':')[1]) || 8;
-                    let parentSplitterId = "";
-                    if (selectedSplitter.masterSplitterId) {
-                      const parent = splitters.find(s => s.splitterId === selectedSplitter.masterSplitterId);
-                      if (parent) parentSplitterId = parent.id;
-                    }
-
-                    setSplitterForm({
-                      name: selectedSplitter.name,
-                      splitterId: selectedSplitter.splitterId,
-                      splitRatio: selectedSplitter.splitRatio as any,
-                      splitterType: selectedSplitter.splitterType as "PLC" | "FBT",
-                      portCount: selectedSplitter.portCount,
-                      usedPorts: selectedSplitter.usedPorts,
-                      availablePorts: selectedSplitter.availablePorts,
-                      location: {
-                        site: selectedSplitter.location.site || "",
-                        latitude: selectedSplitter.location.latitude ?? 0,
-                        longitude: selectedSplitter.location.longitude ?? 0,
-                        description: selectedSplitter.location.description || ""
-                      },
-                      upstreamFiber: {
-                        coreColor: selectedSplitter.upstreamFiber.coreColor,
-                        connectedTo: selectedSplitter.upstreamFiber.connectedTo,
-                        connectionId: selectedSplitter.upstreamFiber.connectionId || "",
-                        port: selectedSplitter.upstreamFiber.port || ""
-                      },
-                      isMaster: selectedSplitter.isMaster,
-                      masterSplitterId: parentSplitterId,
-                      connectedServiceBoard: selectedSplitter.connectedServiceBoard,
-                      status: selectedSplitter.status,
-                      notes: selectedSplitter.notes || "",
-                      ratio: ratioValue
-                    });
-
-                    fetchAllSplittersForHierarchy();
-                    if (selectedSplitter.isMaster && selectedSplitter.connectedServiceBoard?.oltId) {
-                      fetchAvailablePorts(selectedSplitter.connectedServiceBoard.oltId);
-                    }
-
-                    setShowAddSplitterDialog(true);
-                  }}
-                >
-                  <Edit2 className="h-4 w-4 mr-2" />
-                  Edit Splitter
-                </Button>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (selectedSplitter.location.latitude && selectedSplitter.location.longitude) {
-                      setMapLocation({
-                        latitude: selectedSplitter.location.latitude,
-                        longitude: selectedSplitter.location.longitude,
-                        name: selectedSplitter.name,
-                        site: selectedSplitter.location.site || 'Splitter Location'
-                      })
-                      setShowMapDialog(true)
-                    } else {
-                      toast.error('No location coordinates available for this splitter')
-                    }
-                  }}
-                  disabled={!selectedSplitter.location.latitude || !selectedSplitter.location.longitude}
-                >
-                  <MapPin className="h-4 w-4 mr-2" />
-                  View on Map
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const connectionPath = getConnectionPath(selectedSplitter, allSplitters);
-                    const text = `
-Splitter Details - ${selectedSplitter.name} (${selectedSplitter.splitterId})
-
-Specifications:
-- Type: ${selectedSplitter.splitterType}
-- Ratio: ${selectedSplitter.splitRatio}
-- Status: ${selectedSplitter.status}
-- Role: ${selectedSplitter.isMaster ? 'Master' : 'Slave'}
-
-Ports: ${selectedSplitter.usedPorts}/${selectedSplitter.portCount} (${selectedSplitter.availablePorts} available)
-
-Connection Path:
-${connectionPath.join('\n→ ')}
-
-Location: ${selectedSplitter.location.site || 'Not specified'}
-${(selectedSplitter.location.latitude && selectedSplitter.location.longitude) ? `Coordinates: ${selectedSplitter.location.latitude.toFixed(6)}, ${selectedSplitter.location.longitude.toFixed(6)}` : ''}
-
-Updated: ${formatDate(selectedSplitter.updatedAt)}
-              `.trim();
-
-                    navigator.clipboard.writeText(text);
-                    toast.success("Splitter details copied to clipboard");
-                  }}
-                >
-                  <Copy className="h-4 w-4 mr-2" />
-                  Copy Details
-                </Button>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button onClick={() => setShowSplitterDetails(false)}>
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        {selectedSplitter && (
+          <DialogContent className="max-h-[94vh] max-w-5xl gap-0 overflow-y-auto p-0 z-[120] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl rounded-2xl">
+            <SplitterDetailsModern
+              splitter={selectedSplitter}
+              splitters={allSplitters}
+              olts={olts}
+              onEdit={() => openSplitterEditor(selectedSplitter)}
+              onMap={() => openSplitterMap(selectedSplitter)}
+              onCopy={() => copySplitterDetails(selectedSplitter)}
+              onClose={() => setShowSplitterDetails(false)}
+            />
+          </DialogContent>
+        )}
       </Dialog>
 
       {/* Update OLT Dialog */}
@@ -10489,6 +9428,39 @@ Updated: ${formatDate(selectedSplitter.updatedAt)}
               </div>
             </div>
 
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Assignment</Label>
+                <SearchableSelect
+                  options={[
+                    { value: "none", label: "Main ISP / Unassigned" },
+                    { value: "branch", label: "Branch or Sub-branch" },
+                    { value: "reseller", label: "Reseller" }
+                  ]}
+                  value={oltOwnerType}
+                  onValueChange={(value) => {
+                    setOltOwnerType(String(value) as "none" | "branch" | "reseller")
+                    setOltOwnerId("")
+                  }}
+                  placeholder="Choose assignment type"
+                />
+              </div>
+              {oltOwnerType !== "none" && (
+                <div className="space-y-2">
+                  <Label>{oltOwnerType === "branch" ? "Branch / Sub-branch" : "Reseller"}</Label>
+                  <SearchableSelect
+                    options={(oltOwnerType === "branch" ? oltBranches : oltResellers).map(owner => ({
+                      value: String(owner.id),
+                      label: `${owner.name} (${owner.code})`
+                    }))}
+                    value={oltOwnerId}
+                    onValueChange={(value) => setOltOwnerId(String(value))}
+                    placeholder={`Choose ${oltOwnerType}`}
+                  />
+                </div>
+              )}
+            </div>
+
             <Separator />
 
             <div>
@@ -10548,6 +9520,8 @@ Updated: ${formatDate(selectedSplitter.updatedAt)}
                   model: basicForm.model,
                   vendor: basicForm.vendor,
                   status: basicForm.status,
+                  branchId: oltOwnerType === "branch" && oltOwnerId ? Number(oltOwnerId) : null,
+                  resellerId: oltOwnerType === "reseller" && oltOwnerId ? Number(oltOwnerId) : null,
                   sshConfig: {
                     host: sshForm.host || basicForm.ipAddress,
                     port: sshForm.port,
@@ -10564,6 +9538,8 @@ Updated: ${formatDate(selectedSplitter.updatedAt)}
 
                 if (response.success) {
                   setShowAddDialog(false)
+                  setOltOwnerType("none")
+                  setOltOwnerId("")
                   toast.success("OLT added successfully")
                   // Refresh the list
                   await fetchOLTs(oltPagination.page)
@@ -10581,77 +9557,14 @@ Updated: ${formatDate(selectedSplitter.updatedAt)}
         </DialogContent>
       </Dialog>
 
-      <Dialog open={showSNMPInfoDialog} onOpenChange={setShowSNMPInfoDialog}>
-        <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>SNMP System Details - {selectedOLT?.name}</DialogTitle>
-            <DialogDescription>
-              Live MIB-II system and interface information retrieved via SNMP ({selectedOLT?.ipAddress}).
-            </DialogDescription>
-          </DialogHeader>
-          {selectedOLT && snmpTestResults[selectedOLT.id] ? (
-            <div className="space-y-4 py-2">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                <div className="p-2.5 rounded-md border">
-                  <div className="text-xs text-muted-foreground">System Name</div>
-                  <div className="font-medium">{snmpTestResults[selectedOLT.id].sysName || "N/A"}</div>
-                </div>
-                <div className="p-2.5 rounded-md border">
-                  <div className="text-xs text-muted-foreground">Uptime</div>
-                  <div className="font-medium">{snmpTestResults[selectedOLT.id].uptime || "N/A"}</div>
-                </div>
-                <div className="p-2.5 rounded-md border sm:col-span-2">
-                  <div className="text-xs text-muted-foreground">System Description</div>
-                  <div className="font-mono text-xs break-words">{snmpTestResults[selectedOLT.id].sysDescr || "N/A"}</div>
-                </div>
-                <div className="p-2.5 rounded-md border">
-                  <div className="text-xs text-muted-foreground">Location / Contact</div>
-                  <div className="font-medium">{snmpTestResults[selectedOLT.id].sysLocation || snmpTestResults[selectedOLT.id].sysContact || "N/A"}</div>
-                </div>
-                <div className="p-2.5 rounded-md border">
-                  <div className="text-xs text-muted-foreground">Interfaces Discovered</div>
-                  <div className="font-medium">
-                    {snmpTestResults[selectedOLT.id].ifNumber ?? snmpTestResults[selectedOLT.id].interfaces?.length ?? 0}
-                  </div>
-                </div>
-              </div>
-              {Array.isArray(snmpTestResults[selectedOLT.id].interfaces) && snmpTestResults[selectedOLT.id].interfaces.length > 0 && (
-                <div className="border rounded-md max-h-60 overflow-y-auto">
-                  <table className="w-full text-xs">
-                    <thead className="bg-muted sticky top-0">
-                      <tr>
-                        <th className="p-2 text-left">Index</th>
-                        <th className="p-2 text-left">Interface</th>
-                        <th className="p-2 text-left">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snmpTestResults[selectedOLT.id].interfaces.map((iface: any) => (
-                        <tr key={String(iface.index)} className="border-t">
-                          <td className="p-2 font-mono">{iface.index}</td>
-                          <td className="p-2">{iface.name || iface.descr}</td>
-                          <td className="p-2">
-                            <Badge variant="outline" className={iface.status === "up" ? "text-green-600 border-green-500/30" : "text-red-500 border-red-500/30"}>
-                              {String(iface.status || "unknown").toUpperCase()}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="py-4 text-sm text-muted-foreground">No SNMP data captured yet.</div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowSNMPInfoDialog(false)}>Close</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {xtermModalOlt && (
+        <OLTTerminal
+          olt={xtermModalOlt}
+          isOpen={Boolean(xtermModalOlt)}
+          onClose={() => setXtermModalOlt(null)}
+        />
+      )}
 
-      <ConfirmDialog />
     </div>
   )
 }

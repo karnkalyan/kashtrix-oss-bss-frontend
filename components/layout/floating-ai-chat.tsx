@@ -1,13 +1,15 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Bot, ExternalLink, MessageSquare, Send, Sparkles, X } from "lucide-react"
+import { Bot, ExternalLink, MessageSquare, RotateCcw, Send, Sparkles, X } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { AiAgentConversationsAPI } from "@/lib/api/ai-agent"
 import { apiRequest } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
+import { getWebSocketClient } from "@/lib/websocket-client"
+import { toast } from "react-hot-toast"
 
 type MiniMessage = { role: "user" | "assistant"; content: string }
 const greeting: MiniMessage = { role: "assistant", content: "Hi - I'm Manager AI. Describe the outcome you need and I'll route it to the right specialist." }
@@ -23,6 +25,9 @@ export function FloatingAiChat() {
   const [messages, setMessages] = useState<MiniMessage[]>([greeting])
   const [restored, setRestored] = useState(false)
   const restoredKeyRef = useRef("")
+  const conversationIdRef = useRef<number | null>(conversationId)
+  conversationIdRef.current = conversationId
+  const messagesEndRef = useRef<HTMLDivElement>(null)
   const storageKey = `kashtrix-floating-ai-chat:${user?.id || "guest"}`
 
   useEffect(() => {
@@ -73,9 +78,50 @@ export function FloatingAiChat() {
     return () => window.removeEventListener("messages-updated", refreshUnread)
   }, [user?.id])
 
+  useEffect(() => {
+    const ws = getWebSocketClient()
+    if (!ws) return
+    if (!ws.isConnected?.()) {
+      ws.connect().catch(() => undefined)
+    }
+    const handleAutoMessage = (payload: any) => {
+      if (!payload?.message?.content) return
+      const targetConvId = Number(payload.conversationId || 0)
+      const activeConvId = conversationIdRef.current
+      if (activeConvId && targetConvId && targetConvId !== activeConvId) return
+      if (!activeConvId && targetConvId) setConversationId(targetConvId)
+      setMessages(prev => {
+        const last = prev[prev.length - 1]
+        if (last && last.content === payload.message.content) return prev
+        return [...prev, { role: "assistant", content: payload.message.content }]
+      })
+      if (!open) setUnread(v => v + 1)
+    }
+    ws.on("ai.chat.auto_message", handleAutoMessage)
+    return () => {
+      ws.off("ai.chat.auto_message", handleAutoMessage)
+    }
+  }, [open])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
+  }, [messages, sending, open])
+
   const toggle = () => {
     setOpen(value => !value)
     setUnread(0)
+  }
+
+  const startNewChat = () => {
+    setConversationId(null)
+    conversationIdRef.current = null
+    setMessages([greeting])
+    setText("")
+    setSending(false)
+    try {
+      sessionStorage.removeItem(storageKey)
+    } catch {}
+    toast.success("Started a new Manager AI session")
   }
 
   const send = async () => {
@@ -113,13 +159,45 @@ export function FloatingAiChat() {
               <h2 className="font-heading text-sm font-semibold">Manager AI</h2>
               <p className="text-xs text-muted-foreground">Routes work to specialist agents</p>
             </div>
-            <Button variant="ghost" size="icon" onClick={toggle}><X /></Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={startNewChat}
+              disabled={sending}
+              title="Clear chat & start new session"
+              className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <RotateCcw className="size-3.5" />
+              New
+            </Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={toggle} title="Close"><X className="size-4" /></Button>
           </header>
 
-          <div className="flex items-center justify-between border-b bg-secondary/35 px-4 py-2.5">
-            <span className="flex items-center gap-2 text-xs font-medium"><Sparkles className="size-3.5 text-primary" />AI routing mode</span>
-            <button onClick={() => setAiMode(!aiMode)} className={`relative h-6 w-11 rounded-full transition-colors ${aiMode ? "bg-primary" : "bg-muted"}`} aria-pressed={aiMode}>
-              <span className={`absolute top-1 size-4 rounded-full bg-white transition-transform ${aiMode ? "translate-x-6" : "translate-x-1"}`} />
+          <div className="flex items-center justify-between border-b bg-secondary/40 px-4 py-2.5">
+            <span className="flex items-center gap-2 text-xs font-medium text-foreground">
+              <Sparkles className="size-3.5 text-primary" />
+              AI routing mode
+              <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${aiMode ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground"}`}>
+                {aiMode ? "ON" : "OFF"}
+              </span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={aiMode}
+              aria-label="Toggle AI routing mode"
+              onClick={() => setAiMode(!aiMode)}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                aiMode
+                  ? "border-primary bg-primary"
+                  : "border-slate-400 bg-slate-300 dark:border-slate-500 dark:bg-slate-600"
+              }`}
+            >
+              <span
+                className={`pointer-events-none block size-4 rounded-full bg-white shadow-md ring-0 transition-transform ${
+                  aiMode ? "translate-x-5" : "translate-x-0.5"
+                }`}
+              />
             </button>
           </div>
 
@@ -132,6 +210,7 @@ export function FloatingAiChat() {
               </div>
             ))}
             {sending && <div className="text-xs text-muted-foreground animate-pulse">Manager AI is selecting a specialist...</div>}
+            <div ref={messagesEndRef} />
           </div>
 
           <footer className="border-t bg-card p-3">

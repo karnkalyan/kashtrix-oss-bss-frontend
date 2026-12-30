@@ -1,7 +1,7 @@
 "use client"
 import React, { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { MoreHorizontal, ChevronDown, Check, CheckCircle, Clock, User, FileText, Wifi, AlertTriangle, Ban, Loader2, Phone, MessageSquare, Send, RefreshCw, MapPin, Building2, ExternalLink, Download, SlidersHorizontal, Columns3, Eye } from "lucide-react"
+import { MoreHorizontal, ChevronDown, Check, CheckCircle, Clock, User, Users, FileText, Wifi, AlertTriangle, Ban, Loader2, Phone, MessageSquare, Send, RefreshCw, MapPin, Building2, ExternalLink, Download, SlidersHorizontal, Columns3, Eye, LayoutList, LayoutGrid } from "lucide-react"
 import { DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -167,6 +167,9 @@ interface Customer {
   fullAddress?: string | null
   rxPower?: number | null
   txPower?: number | null
+  oltRxPower?: number | null
+  oltName?: string | null
+  oltPort?: string | null
   organizationName?: string | null
   branchName?: string | null
   subBranchId?: number | null
@@ -219,6 +222,7 @@ const CUSTOMER_TABLE_COLUMNS = [
   { key: "connectionType", label: "Conn. Type", defaultVisible: false },
   { key: "radiusStatus", label: "RADIUS", defaultVisible: true },
   { key: "acsStatus", label: "ACS / ONT", defaultVisible: true },
+  { key: "olt", label: "OLT / Port", defaultVisible: true },
   { key: "opticalPower", label: "RX / TX Power", defaultVisible: true },
   { key: "vlans", label: "VLANs", defaultVisible: false },
   { key: "deviceMac", label: "Device / MAC", defaultVisible: false },
@@ -586,13 +590,18 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
     try {
       const response = await apiRequest<any>("/service/isp?includeInactive=true")
       const list = Array.isArray(response) ? response : response?.data || []
-      const providers = list.filter((item: any) =>
-        (item.service?.code === "AAKASHSMS" || item.service?.code === "SPARROWSMS") &&
-        item.isActive !== false &&
-        item.isDeleted !== true
-      )
+      const providers = list.filter((item: any) => {
+        const code = String(item.service?.code || "").toUpperCase()
+        const name = String(item.service?.name || "").toUpperCase()
+        const isSmsService = code.includes("SMS") || name.includes("SMS")
+        return isSmsService && item.isEnabled === true && item.isDeleted !== true
+      })
       setSmsProviders(providers)
-      const defaultProvider = providers.find((item: any) => item.config?.isDefault === true) || providers[0]
+      const defaultProvider =
+        providers.find((item: any) => item.isActive === true && item.config?.isDefault === true) ||
+        providers.find((item: any) => item.isActive === true) ||
+        providers.find((item: any) => item.config?.isDefault === true) ||
+        providers[0]
       if (defaultProvider?.service?.code) setSelectedSmsProvider(defaultProvider.service.code)
     } catch (error) {
       console.error("Failed to fetch SMS providers:", error)
@@ -1084,74 +1093,92 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
       variant="destructive"
       onConfirm={confirmBulkDelete}
     />
-    <CardContainer
-      title="Customers"
-      description="All registered customers"
-      actions={[
-        {
-          label: loading ? "Refreshing..." : "Refresh",
-          onClick: () => fetchCustomers(pagination.page, pagination.limit, filters, { force: true }),
-          variant: "outline" as const,
-          icon: <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />,
-        },
-      ]}
-    >
-      {/* Clean Bulk Actions + Columns Toolbar before Table */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {selectedCustomers.length > 0 ? (
-            <>
-              <span className="text-xs font-medium text-muted-foreground mr-1">
-                <strong className="text-foreground">{selectedCustomers.length}</strong> selected
+    <div className="rounded-2xl border border-violet-200/70 bg-white/95 shadow-[0_8px_28px_-14px_rgba(79,46,229,0.18)] dark:border-slate-800 dark:bg-slate-900/90 overflow-hidden">
+      {/* Customers Card Header + Bulk Actions + Export + Columns */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100/80 px-5 py-3.5 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-500/12 text-violet-600 dark:text-violet-300">
+              <Users className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">Customers</h2>
+            </div>
+          </div>
+
+          {selectedCustomers.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-violet-200/80 bg-violet-50/70 px-2.5 py-1 dark:border-violet-800/50 dark:bg-violet-950/30">
+              <span className="text-xs font-semibold text-violet-800 dark:text-violet-200">
+                {selectedCustomers.length} selected
               </span>
               {canBulkUpdate && (
-                <Button size="sm" onClick={openBulkUpdateDialog} className="h-8 gap-1.5 text-xs">
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                <Button size="sm" onClick={openBulkUpdateDialog} className="h-7 rounded-lg bg-gradient-to-r from-[#5b3ff2] to-[#7c3aed] px-2.5 gap-1 text-[11px] text-white">
+                  <SlidersHorizontal className="h-3 w-3" />
                   Bulk Update ({selectedCustomers.length})
                 </Button>
               )}
-              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleOpenSelectedInNewTabs}>
-                <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                Open in New Tab ({selectedCustomers.length})
+              <Button variant="outline" size="sm" className="h-7 rounded-lg border-violet-200 bg-white px-2 text-[11px] dark:bg-slate-900" onClick={handleOpenSelectedInNewTabs}>
+                <ExternalLink className="mr-1 h-3 w-3" />
+                Open Tabs
               </Button>
-              <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setSelectedCustomers([])}>
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-[11px]" onClick={() => setSelectedCustomers([])}>
                 Clear
               </Button>
-            </>
-          ) : (
-            <span className="text-xs text-muted-foreground">
-              Select rows for Bulk Update &amp; Bulk Actions
-            </span>
+            </div>
           )}
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs shrink-0">
-              <Columns3 className="h-3.5 w-3.5" />
-              Columns ({Object.values(visibleColumns).filter(Boolean).length})
+
+        <div className="flex flex-wrap items-center gap-2">
+          {canExportCustomers && (
+            <Button
+              size="sm"
+              onClick={() => handleExportCustomers(selectedCustomers.length > 0)}
+              className="h-8 rounded-xl bg-gradient-to-r from-[#5b3ff2] to-[#7c3aed] px-3.5 text-xs font-bold text-white shadow-sm hover:opacity-95"
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+              {selectedCustomers.length > 0 ? `Export (${selectedCustomers.length})` : "Export"}
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>Toggle Table Columns</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {CUSTOMER_TABLE_COLUMNS.map((col) => (
-              <DropdownMenuCheckboxItem
-                key={col.key}
-                checked={Boolean(visibleColumns[col.key])}
-                onCheckedChange={() => toggleColumn(col.key)}
-                onSelect={(e) => e.preventDefault()}
-              >
-                {col.label}
-              </DropdownMenuCheckboxItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={resetColumns} className="justify-center text-xs text-muted-foreground">
-              Reset to Default
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 rounded-xl border-violet-200/80 bg-white gap-1.5 text-xs font-semibold shrink-0 dark:border-slate-700 dark:bg-slate-900">
+                <Columns3 className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
+                Columns ({Object.values(visibleColumns).filter(Boolean).length})
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Toggle Table Columns</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {CUSTOMER_TABLE_COLUMNS.map((col) => (
+                <DropdownMenuCheckboxItem
+                  key={col.key}
+                  checked={Boolean(visibleColumns[col.key])}
+                  onCheckedChange={() => toggleColumn(col.key)}
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  {col.label}
+                </DropdownMenuCheckboxItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={resetColumns} className="justify-center text-xs text-muted-foreground">
+                Reset to Default
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => fetchCustomers(pagination.page, pagination.limit, filters, { force: true })}
+            className="h-8 rounded-xl border-violet-200/80 bg-white px-2.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+            title="Refresh customers"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 text-violet-600 dark:text-violet-400 ${loading ? "animate-spin" : ""}`} />
+          </Button>
+        </div>
       </div>
-      <div className="rounded-md border">
+
+      <div>
         <div className="relative w-full overflow-auto">
           {customers.length === 0 ? (
             <div className="text-center py-12 space-y-3">
@@ -1174,9 +1201,9 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
           ) : (
             <>
               <table className="w-full caption-bottom text-sm">
-                <thead className="[&_tr]:border-b">
-                  <tr className="border-b transition-colors hover:bg-muted/50 whitespace-nowrap">
-                    <th className="h-10 px-3 text-left align-middle font-medium">
+                <thead>
+                  <tr className="border-b border-violet-100/90 bg-violet-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-300 whitespace-nowrap">
+                    <th className="h-10 px-4 text-left align-middle">
                       <div className="flex items-center space-x-2">
                         <Checkbox
                           checked={selectedCustomers.length === customers.length}
@@ -1186,25 +1213,26 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
                         {visibleColumns.customerUniqueId && <span>Customer ID</span>}
                       </div>
                     </th>
-                    {visibleColumns.customer && <th className="h-10 px-3 text-left align-middle font-medium">Customer</th>}
-                    {visibleColumns.username && <th className="h-10 px-3 text-left align-middle font-medium">Username</th>}
-                    {visibleColumns.phone && <th className="h-10 px-3 text-left align-middle font-medium">Phone</th>}
-                    {visibleColumns.email && <th className="h-10 px-3 text-left align-middle font-medium">Email</th>}
-                    {visibleColumns.branch && <th className="h-10 px-3 text-left align-middle font-medium">Branch</th>}
-                    {visibleColumns.plan && <th className="h-10 px-3 text-left align-middle font-medium">Plan</th>}
-                    {visibleColumns.speed && <th className="h-10 px-3 text-left align-middle font-medium">Speed</th>}
-                    {visibleColumns.status && <th className="h-10 px-3 text-left align-middle font-medium">Status</th>}
-                    {visibleColumns.connectionType && <th className="h-10 px-3 text-left align-middle font-medium">Type</th>}
-                    {visibleColumns.radiusStatus && <th className="h-10 px-3 text-left align-middle font-medium">RADIUS</th>}
-                    {visibleColumns.acsStatus && <th className="h-10 px-3 text-left align-middle font-medium">ACS / ONT</th>}
-                    {visibleColumns.opticalPower && <th className="h-10 px-3 text-left align-middle font-medium">RX / TX</th>}
-                    {visibleColumns.vlans && <th className="h-10 px-3 text-left align-middle font-medium">VLANs</th>}
-                    {visibleColumns.deviceMac && <th className="h-10 px-3 text-left align-middle font-medium">Device / MAC</th>}
-                    {visibleColumns.address && <th className="h-10 px-3 text-left align-middle font-medium">Address</th>}
-                    {visibleColumns.panId && <th className="h-10 px-3 text-left align-middle font-medium">PAN / ID</th>}
-                    {visibleColumns.expiration && <th className="h-10 px-3 text-left align-middle font-medium">Expiration</th>}
-                    {visibleColumns.registered && <th className="h-10 px-3 text-left align-middle font-medium">Registered</th>}
-                    <th className="h-10 px-3 text-left align-middle font-medium">Actions</th>
+                    {visibleColumns.customer && <th className="h-10 px-3 text-left align-middle">Customer Name</th>}
+                    {visibleColumns.username && <th className="h-10 px-3 text-left align-middle">Username</th>}
+                    {visibleColumns.phone && <th className="h-10 px-3 text-left align-middle">Phone</th>}
+                    {visibleColumns.email && <th className="h-10 px-3 text-left align-middle">Email</th>}
+                    {visibleColumns.branch && <th className="h-10 px-3 text-left align-middle">Branch</th>}
+                    {visibleColumns.plan && <th className="h-10 px-3 text-left align-middle">Plan</th>}
+                    {visibleColumns.speed && <th className="h-10 px-3 text-left align-middle">Speed</th>}
+                    {visibleColumns.status && <th className="h-10 px-3 text-left align-middle">Status</th>}
+                    {visibleColumns.connectionType && <th className="h-10 px-3 text-left align-middle">Type</th>}
+                    {visibleColumns.radiusStatus && <th className="h-10 px-3 text-left align-middle">RADIUS</th>}
+                    {visibleColumns.acsStatus && <th className="h-10 px-3 text-left align-middle">ACS / ONT</th>}
+                    {visibleColumns.olt && <th className="h-10 px-3 text-left align-middle">OLT / Port</th>}
+                    {visibleColumns.opticalPower && <th className="h-10 px-3 text-left align-middle">RX / TX / OLT</th>}
+                    {visibleColumns.vlans && <th className="h-10 px-3 text-left align-middle">VLANs</th>}
+                    {visibleColumns.deviceMac && <th className="h-10 px-3 text-left align-middle">Device / MAC</th>}
+                    {visibleColumns.address && <th className="h-10 px-3 text-left align-middle">Address</th>}
+                    {visibleColumns.panId && <th className="h-10 px-3 text-left align-middle">PAN / ID</th>}
+                    {visibleColumns.expiration && <th className="h-10 px-3 text-left align-middle">Expiry Date</th>}
+                    {visibleColumns.registered && <th className="h-10 px-3 text-left align-middle">Registered</th>}
+                    <th className="h-10 px-3 text-right align-middle">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="[&_tr:last-child]:border-0">
@@ -1220,7 +1248,7 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
                     return (
                       <tr
                         key={customerId}
-                        className="border-b transition-colors hover:bg-muted/50 cursor-pointer"
+                        className="border-b border-slate-100 transition-colors hover:bg-violet-50/45 dark:border-slate-800/80 dark:hover:bg-slate-800/45 cursor-pointer"
                         onClick={(e) => handleViewProfile(customerId, e)}
                         onAuxClick={(e) => {
                           if (e.button === 1) {
@@ -1364,20 +1392,54 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
                           )}
                         </td>
                         )}
+                        {visibleColumns.olt && (
+                        <td className="px-3 py-2.5 align-middle text-xs whitespace-nowrap">
+                          {customer.oltName || serviceDetail?.olt?.name ? (
+                            <div className="flex flex-col leading-tight">
+                              <span className="font-medium truncate max-w-[140px]" title={customer.oltName || serviceDetail?.olt?.name}>
+                                {customer.oltName || serviceDetail?.olt?.name}
+                              </span>
+                              {(customer.oltPort || serviceDetail?.oltPort) && (
+                                <span className="font-mono text-[10px] text-muted-foreground">
+                                  {customer.oltPort || serviceDetail?.oltPort}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        )}
                         {visibleColumns.opticalPower && (
                         <td className="px-3 py-2.5 align-middle font-mono text-[11px] whitespace-nowrap">
-                          {customer.rxPower !== null && customer.rxPower !== undefined ? (
-                            <span
-                              className={
-                                Number(customer.rxPower) < -27
-                                  ? "text-red-500 font-semibold"
-                                  : Number(customer.rxPower) < -24
-                                  ? "text-amber-500 font-semibold"
-                                  : "text-emerald-600 dark:text-emerald-400 font-semibold"
-                              }
-                            >
-                              {Number(customer.rxPower).toFixed(2)} dBm
-                            </span>
+                          {(customer.rxPower !== null && customer.rxPower !== undefined) ||
+                           (customer.txPower !== null && customer.txPower !== undefined) ||
+                           (customer.oltRxPower !== null && customer.oltRxPower !== undefined) ? (
+                            <div className="flex flex-col leading-tight gap-0.5">
+                              {customer.rxPower !== null && customer.rxPower !== undefined && (
+                                <span
+                                  className={
+                                    Number(customer.rxPower) < -27
+                                      ? "text-red-500 font-semibold"
+                                      : Number(customer.rxPower) < -24
+                                      ? "text-amber-500 font-semibold"
+                                      : "text-emerald-600 dark:text-emerald-400 font-semibold"
+                                  }
+                                >
+                                  RX: {Number(customer.rxPower).toFixed(2)} dBm
+                                </span>
+                              )}
+                              {customer.txPower !== null && customer.txPower !== undefined && (
+                                <span className="text-[10px] text-sky-600 dark:text-sky-400">
+                                  TX: {Number(customer.txPower).toFixed(2)} dBm
+                                </span>
+                              )}
+                              {customer.oltRxPower !== null && customer.oltRxPower !== undefined && (
+                                <span className="text-[10px] text-muted-foreground">
+                                  OLT: {Number(customer.oltRxPower).toFixed(2)} dBm
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-muted-foreground">—</span>
                           )}
@@ -1582,25 +1644,25 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
               </Dialog>
 
               {/* Pagination */}
-              <div className="flex items-center justify-between px-4 py-3 border-t">
-                <div className="text-sm text-muted-foreground">
-                  Showing {(pagination.page - 1) * pagination.limit + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} customers
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-violet-100/80 bg-violet-50/25 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Showing <strong className="text-slate-900 dark:text-white">{(pagination.page - 1) * pagination.limit + 1}</strong> to <strong className="text-slate-900 dark:text-white">{Math.min(pagination.page * pagination.limit, pagination.total)}</strong> of <strong className="text-slate-900 dark:text-white">{pagination.total.toLocaleString()}</strong> customers
                 </div>
-                <div className="flex items-center space-x-2">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center space-x-2">
-                    <span className="text-sm text-muted-foreground">Rows per page:</span>
+                    <span className="text-xs text-slate-500">Rows per page:</span>
                     <select
-                      className="h-8 rounded-md border border-input bg-background px-2 py-1 text-sm"
+                      className="h-8 rounded-xl border border-violet-200/80 bg-white px-2.5 py-1 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
                       value={pagination.limit}
                       onChange={(e) => handleLimitChange(Number(e.target.value))}
                     >
-                      {[5, 10, 25, 50, 100].map(limit => (
+                      {[5, 10, 20, 25, 50, 100].map(limit => (
                         <option key={limit} value={limit}>{limit}</option>
                       ))}
                     </select>
                   </div>
                   <div className="flex items-center space-x-1">
-                    <Button variant="outline" size="sm" onClick={() => handlePageChange(pagination.page - 1)} disabled={pagination.page === 1}>
+                    <Button variant="outline" size="sm" className="h-8 rounded-xl border-violet-200/80 px-3 text-xs font-semibold" onClick={() => handlePageChange(pagination.page - 1)} disabled={pagination.page === 1}>
                       Previous
                     </Button>
                     <div className="flex items-center space-x-1">
@@ -1608,10 +1670,15 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
                         .filter(page => Math.abs(page - pagination.page) <= 2 || page === 1 || page === pagination.totalPages)
                         .map((page, idx, arr) => (
                           <React.Fragment key={page}>
-                            {idx > 0 && arr[idx - 1] !== page - 1 && <span className="px-2">…</span>}
+                            {idx > 0 && arr[idx - 1] !== page - 1 && <span className="px-1.5 text-xs text-slate-400">…</span>}
                             <Button
                               variant={pagination.page === page ? "default" : "outline"}
                               size="sm"
+                              className={`h-8 min-w-[32px] rounded-xl text-xs font-bold ${
+                                pagination.page === page
+                                  ? "bg-gradient-to-r from-[#5b3ff2] to-[#7c3aed] text-white border-0 shadow-xs"
+                                  : "border-violet-200/80"
+                              }`}
                               onClick={() => handlePageChange(page)}
                             >
                               {page}
@@ -1619,8 +1686,8 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
                           </React.Fragment>
                         ))}
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => handlePageChange(pagination.page + 1)} disabled={pagination.page >= pagination.totalPages}>
-                      Next
+                    <Button variant="outline" size="sm" className="h-8 rounded-xl border-violet-200/80 px-3 text-xs font-semibold" onClick={() => handlePageChange(pagination.page + 1)} disabled={pagination.page >= pagination.totalPages}>
+                      Next →
                     </Button>
                   </div>
                 </div>
@@ -1632,7 +1699,7 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
 
       {/* Bulk Actions */}
       {selectedCustomers.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 p-4">
+        <div className="mx-5 my-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200/80 bg-violet-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
           <span className="text-sm text-muted-foreground">
             <span className="font-medium text-foreground">{selectedCustomers.length}</span> customers selected
           </span>
@@ -1864,13 +1931,11 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
                     smsProviders.map((provider) => (
                       <SelectItem key={String(provider.service?.code || provider.id)} value={String(provider.service?.code || "")}>
                         {provider.service?.name || provider.service?.code}
+                        {provider.isActive === false ? " (Inactive)" : ""}
                       </SelectItem>
                     ))
                   ) : (
-                    <>
-                      <SelectItem value="AAKASHSMS">Aakash SMS</SelectItem>
-                      <SelectItem value="SPARROWSMS">Sparrow SMS</SelectItem>
-                    </>
+                    <SelectItem value="__none__" disabled>No enabled SMS services configured</SelectItem>
                   )}
                 </SelectContent>
               </Select>
@@ -1957,7 +2022,7 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </CardContainer>
+    </div>
     </>
   )
 }

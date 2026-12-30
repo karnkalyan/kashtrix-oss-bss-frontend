@@ -2,11 +2,13 @@
 
 import type React from "react"
 import { useState, useEffect } from "react"
-import { LayoutGrid, Settings, Plus, RotateCcw, Activity, Users, CreditCard, Server, MessageSquare, Gauge, CalendarDays } from "lucide-react"
+import { LayoutGrid, Settings, Plus, RotateCcw, Activity, Users, CreditCard, Server, MessageSquare, Gauge, CalendarDays, Radio, Cable, Clock, Network } from "lucide-react"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { useAuth } from "@/contexts/AuthContext"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { useCalendarSystem } from "@/contexts/CalendarSystemContext"
 import { DashboardWidget } from "./dashboard-widget"
 import { cn } from "@/lib/utils"
@@ -52,8 +54,15 @@ const WIDGETS_REGISTRY: WidgetDefinition[] = [
 
 export function DashboardGrid() {
   const { user } = useAuth()
-  const { system: calendarSystem, setViewSystem } = useCalendarSystem()
+  const { isPageItemPermitted } = usePlatformCustomization()
+  const { system: calendarSystem, setViewSystem, formatDate, formatTime } = useCalendarSystem()
+  const [liveNow, setLiveNow] = useState<Date>(() => new Date())
   const roleName = user?.role?.name?.toLowerCase() || "administrator"
+
+  useEffect(() => {
+    const t = setInterval(() => setLiveNow(new Date()), 1000)
+    return () => clearInterval(t)
+  }, [])
   
   const [widgets, setWidgets] = useState<WidgetDefinition[]>([])
   const [visibleIds, setVisibleIds] = useState<string[]>([])
@@ -146,57 +155,103 @@ export function DashboardGrid() {
     saveLayout(widgets, visibleIds)
   }
 
-  const activeWidgets = widgets.filter(w => visibleIds.includes(w.id))
+  const isWidgetPermitted = (widgetId: string) => {
+    if (widgetId === "summary") return isPageItemPermitted("dashboard_widgets", "overview_kpis")
+    if (widgetId === "revenue") return isPageItemPermitted("dashboard_widgets", "overview_revenue_chart")
+    if (widgetId === "bandwidth" || widgetId === "sessions") return isPageItemPermitted("dashboard_widgets", "overview_traffic_chart")
+    if (widgetId === "alerts" || widgetId === "activity") return isPageItemPermitted("dashboard_widgets", "overview_alerts")
+    return true
+  }
+
+  const activeWidgets = widgets.filter(w => visibleIds.includes(w.id) && isWidgetPermitted(w.id))
 
   return (
     <Sheet>
       <div className="space-y-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground capitalize lg:text-[28px]">
-              Welcome back, {user?.name || roleName} <span aria-hidden="true">👋</span>
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Here&apos;s what&apos;s happening across your ISP operations today.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div className="flex items-center rounded-lg border bg-card p-1 shadow-2xs" title="Select default calendar system (AD / BS)">
-              <div className="flex items-center gap-1.5 px-2 text-xs font-semibold text-muted-foreground">
-                <CalendarDays className="size-3.5 text-primary" />
-                <span className="hidden sm:inline">Calendar:</span>
+        <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Operations Live
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-mono font-medium text-muted-foreground">
+                  <Clock className="h-3 w-3 text-primary" />
+                  {formatDate(liveNow, { pretty: true })} · {formatTime(liveNow)} ({calendarSystem})
+                </span>
               </div>
-              <div className="inline-flex rounded-md bg-muted p-0.5">
-                {(["AD", "BS"] as const).map(item => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setViewSystem(item)}
-                    className={cn(
-                      "rounded px-2.5 py-1 text-xs font-bold transition-all",
-                      calendarSystem === item
-                        ? "bg-background text-primary shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground capitalize lg:text-[26px]">
+                Welcome back, {user?.name || roleName}
+              </h1>
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                Real-time subscribers, revenue analytics, optical PON health, and live RADIUS telemetry.
+              </p>
             </div>
 
-            <Button variant="outline" size="sm" onClick={handleReset} className="gap-2">
-              <RotateCcw className="size-3.5" />
-              Reset Layout
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-lg border bg-background p-1 shadow-2xs" title="Select default calendar system (AD / BS)">
+                <div className="flex items-center gap-1.5 px-2 text-xs font-semibold text-muted-foreground">
+                  <CalendarDays className="size-3.5 text-primary" />
+                  <span className="hidden sm:inline">Calendar:</span>
+                </div>
+                <div className="inline-flex rounded-md bg-muted p-0.5">
+                  {(["AD", "BS"] as const).map(item => (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setViewSystem(item)}
+                      className={cn(
+                        "rounded px-2.5 py-1 text-xs font-bold transition-all",
+                        calendarSystem === item
+                          ? "bg-background text-primary shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-            <SheetTrigger asChild>
-              <Button size="sm" className="gap-2 bg-kashtrix-purple hover:bg-kashtrix-purple/90 text-white">
-                <Plus className="size-4" />
-                Customize Widgets
+              <Button variant="outline" size="sm" onClick={handleReset} className="gap-1.5 h-8 text-xs">
+                <RotateCcw className="size-3.5" />
+                Reset
               </Button>
-            </SheetTrigger>
+
+              <SheetTrigger asChild>
+                <Button size="sm" className="gap-1.5 h-8 text-xs bg-primary text-primary-foreground hover:opacity-95">
+                  <Plus className="size-3.5" />
+                  Customize Widgets
+                </Button>
+              </SheetTrigger>
+            </div>
+          </div>
+
+          {/* Quick Operations Jump Bar */}
+          <div className="mt-4 pt-3 border-t border-border/60 flex flex-wrap items-center gap-2">
+            {[
+              { label: "Customer Directory", href: "/customers/all", icon: Users, color: "text-indigo-600 dark:text-indigo-400 bg-indigo-500/10" },
+              { label: "Live Active Sessions", href: "/radius/sessions", icon: Activity, color: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10" },
+              { label: "ONU / ONT Inventory", href: "/network/onts", icon: Radio, color: "text-sky-600 dark:text-sky-400 bg-sky-500/10" },
+              { label: "Fiber GIS Map", href: "/fiber/map", icon: Cable, color: "text-violet-600 dark:text-violet-400 bg-violet-500/10" },
+              { label: "NOC Live Topology", href: "/network/topology", icon: Network, color: "text-amber-600 dark:text-amber-400 bg-amber-500/10" },
+              { label: "TR-069 ACS", href: "/tr069", icon: Server, color: "text-rose-600 dark:text-rose-400 bg-rose-500/10" },
+            ].map((item) => {
+              const Icon = item.icon
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/25 px-2.5 py-1.5 text-xs font-medium text-foreground transition-all hover:border-primary/40 hover:bg-muted/60"
+                >
+                  <span className={`inline-flex h-5 w-5 items-center justify-center rounded-md ${item.color}`}>
+                    <Icon className="h-3 w-3" />
+                  </span>
+                  {item.label}
+                </Link>
+              )
+            })}
           </div>
         </div>
 

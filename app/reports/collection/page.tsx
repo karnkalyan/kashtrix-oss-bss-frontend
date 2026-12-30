@@ -41,6 +41,7 @@ import {
 } from "lucide-react"
 import { apiRequest, getDynamicBaseUrl } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { toast } from "react-hot-toast"
 
 interface CollectionRow {
@@ -215,10 +216,37 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
 }
 
 export default function CollectionRechargeReportPage() {
-  const { user, hasPermission } = useAuth()
-  const roleLower = String(typeof user?.role === "string" ? user.role : user?.role?.name || "").toLowerCase()
-  const isAdmin = ["administrator", "admin", "isp_admin", "super_admin", "super admin"].includes(roleLower)
-  const canExport = isAdmin || (hasPermission("export_data") && !hasPermission("customer_disable_excel_export_report"))
+  const { isPlatformSuperAdmin, hasPermission } = useAuth()
+  const { isPageItemPermitted, getPageOverride, isReportColumnAllowed } = usePlatformCustomization()
+  const pageOverride = getPageOverride("/reports/collection")
+  const showSummary = isPageItemPermitted("reports_collection", "summary")
+  const showByOrgBranch = isPageItemPermitted("reports_collection", "byOrgBranch")
+  const showByPlanPackage = isPageItemPermitted("reports_collection", "byPlanPackage")
+  const showByPaymentMode = isPageItemPermitted("reports_collection", "byPaymentMode")
+  const showByDate = isPageItemPermitted("reports_collection", "byDate")
+  const showTable = isPageItemPermitted("reports_collection", "table")
+  const canExport =
+    (isPlatformSuperAdmin || (hasPermission("export_data") && !hasPermission("customer_disable_excel_export_report"))) &&
+    isPageItemPermitted("reports_collection", "export")
+
+  const colMapToBackend: Record<ColumnKey, string> = {
+    createdDate: "date",
+    customer: "customerName",
+    username: "username",
+    mobile: "phone",
+    orgBranch: "orgBranch",
+    invoiceNo: "invoiceNo",
+    package: "packageName",
+    invoiceAmt: "invoiceAmt",
+    discount: "discount",
+    paymentMode: "paymentMode",
+    paymentStatus: "paymentStatus",
+    type: "type",
+    newExpiry: "newExpiry",
+    accountSync: "accountSync",
+    remarks: "remarks",
+  }
+  const colAllowed = (col: ColumnKey) => isReportColumnAllowed("collections", colMapToBackend[col])
 
   const today = useMemo(() => getTodayStr(), [])
 
@@ -482,8 +510,8 @@ export default function CollectionRechargeReportPage() {
     <DashboardLayout>
       <div className="space-y-5">
         <PageHeader
-          title={`Collection & Recharge Report — ${dateRangeTitle}`}
-          description="Filter today's recharges or any date range by Organization, Branch, Company, Plan, Package, New/Renew, Paid/Credit, and Payment Mode."
+          title={pageOverride?.title || `Collection & Recharge Report — ${dateRangeTitle}`}
+          description={pageOverride?.description || "Filter today's recharges or any date range by Organization, Branch, Company, Plan, Package, New/Renew, Paid/Credit, and Payment Mode."}
           icon={BarChart3}
           breadcrumbs={[
             { label: "Home", href: "/dashboard/overview" },
@@ -810,6 +838,7 @@ export default function CollectionRechargeReportPage() {
         </CardContainer>
 
         {/* 6 KPI Summary Cards (Matching Screenshot) */}
+        {showSummary && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <CardContainer gradientColor="#6366F1" className="p-0">
             <div className="flex items-center gap-3">
@@ -896,18 +925,19 @@ export default function CollectionRechargeReportPage() {
             </div>
           </CardContainer>
         </div>
+        )}
 
         {/* Report View Switcher + Column Setup + With Items + Export Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { id: "detailed", label: "Detailed Collection", icon: ListTree },
-                { id: "org_branch", label: "Org / Branch Summary", icon: Building2 },
-                { id: "plan_package", label: "Plan / Package Summary", icon: Package },
-                { id: "payment_mode", label: "Payment Mode Summary", icon: CreditCard },
-                { id: "date_wise", label: "Date-Wise Summary", icon: Calendar },
-              ] as const
+                ...(showTable ? [{ id: "detailed", label: "Detailed Collection", icon: ListTree } as const] : []),
+                ...(showByOrgBranch ? [{ id: "org_branch", label: "Org / Branch Summary", icon: Building2 } as const] : []),
+                ...(showByPlanPackage ? [{ id: "plan_package", label: "Plan / Package Summary", icon: Package } as const] : []),
+                ...(showByPaymentMode ? [{ id: "payment_mode", label: "Payment Mode Summary", icon: CreditCard } as const] : []),
+                ...(showByDate ? [{ id: "date_wise", label: "Date-Wise Summary", icon: Calendar } as const] : []),
+              ]
             ).map((v) => {
               const Icon = v.icon
               return (
@@ -938,7 +968,7 @@ export default function CollectionRechargeReportPage() {
                   <PopoverContent align="end" className="w-56 p-3">
                     <div className="text-xs font-semibold mb-2">Visible Columns</div>
                     <div className="space-y-1.5">
-                      {(Object.keys(COLUMN_LABELS) as ColumnKey[]).map((key) => (
+                      {(Object.keys(COLUMN_LABELS) as ColumnKey[]).filter(colAllowed).map((key) => (
                         <label key={key} className="flex items-center gap-2 text-xs cursor-pointer">
                           <input
                             type="checkbox"
@@ -1023,21 +1053,21 @@ export default function CollectionRechargeReportPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    {visibleCols.createdDate && <TableHead>Created Date</TableHead>}
-                    {visibleCols.customer && <TableHead>Customer</TableHead>}
-                    {visibleCols.username && <TableHead>Username</TableHead>}
-                    {visibleCols.mobile && <TableHead>Primary Mobile</TableHead>}
-                    {visibleCols.orgBranch && <TableHead>Organization / Branch</TableHead>}
-                    {visibleCols.invoiceNo && <TableHead>Invoice #</TableHead>}
-                    {visibleCols.package && <TableHead>Package</TableHead>}
-                    {visibleCols.invoiceAmt && <TableHead className="text-right">Invoice Amt</TableHead>}
-                    {visibleCols.discount && <TableHead className="text-right">Disc.</TableHead>}
-                    {visibleCols.paymentMode && <TableHead>Payment Mode</TableHead>}
-                    {visibleCols.paymentStatus && <TableHead>Payment</TableHead>}
-                    {visibleCols.type && <TableHead>Type</TableHead>}
-                    {visibleCols.newExpiry && <TableHead>New Expiry Date</TableHead>}
-                    {visibleCols.accountSync && <TableHead>Account</TableHead>}
-                    {visibleCols.remarks && <TableHead>Remarks</TableHead>}
+                    {visibleCols.createdDate && colAllowed("createdDate") && <TableHead>Created Date</TableHead>}
+                    {visibleCols.customer && colAllowed("customer") && <TableHead>Customer</TableHead>}
+                    {visibleCols.username && colAllowed("username") && <TableHead>Username</TableHead>}
+                    {visibleCols.mobile && colAllowed("mobile") && <TableHead>Primary Mobile</TableHead>}
+                    {visibleCols.orgBranch && colAllowed("orgBranch") && <TableHead>Organization / Branch</TableHead>}
+                    {visibleCols.invoiceNo && colAllowed("invoiceNo") && <TableHead>Invoice #</TableHead>}
+                    {visibleCols.package && colAllowed("package") && <TableHead>Package</TableHead>}
+                    {visibleCols.invoiceAmt && colAllowed("invoiceAmt") && <TableHead className="text-right">Invoice Amt</TableHead>}
+                    {visibleCols.discount && colAllowed("discount") && <TableHead className="text-right">Disc.</TableHead>}
+                    {visibleCols.paymentMode && colAllowed("paymentMode") && <TableHead>Payment Mode</TableHead>}
+                    {visibleCols.paymentStatus && colAllowed("paymentStatus") && <TableHead>Payment</TableHead>}
+                    {visibleCols.type && colAllowed("type") && <TableHead>Type</TableHead>}
+                    {visibleCols.newExpiry && colAllowed("newExpiry") && <TableHead>New Expiry Date</TableHead>}
+                    {visibleCols.accountSync && colAllowed("accountSync") && <TableHead>Account</TableHead>}
+                    {visibleCols.remarks && colAllowed("remarks") && <TableHead>Remarks</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1058,12 +1088,12 @@ export default function CollectionRechargeReportPage() {
                     data.rows.map((r) => (
                       <React.Fragment key={r.id}>
                         <TableRow>
-                          {visibleCols.createdDate && (
+                          {visibleCols.createdDate && colAllowed("createdDate") && (
                             <TableCell className="text-xs whitespace-nowrap">
                               {new Date(r.orderDate || r.createdAt).toLocaleString()}
                             </TableCell>
                           )}
-                          {visibleCols.customer && (
+                          {visibleCols.customer && colAllowed("customer") && (
                             <TableCell className="text-xs font-medium whitespace-nowrap">
                               <Link
                                 href={`/customers/${r.customerId}`}
@@ -1074,19 +1104,19 @@ export default function CollectionRechargeReportPage() {
                               <div className="text-[10px] text-muted-foreground">{r.customerUniqueId}</div>
                             </TableCell>
                           )}
-                          {visibleCols.username && (
+                          {visibleCols.username && colAllowed("username") && (
                             <TableCell className="text-xs font-mono whitespace-nowrap">{r.username || "—"}</TableCell>
                           )}
-                          {visibleCols.mobile && (
+                          {visibleCols.mobile && colAllowed("mobile") && (
                             <TableCell className="text-xs whitespace-nowrap">{r.phone || "—"}</TableCell>
                           )}
-                          {visibleCols.orgBranch && (
+                          {visibleCols.orgBranch && colAllowed("orgBranch") && (
                             <TableCell className="text-xs whitespace-nowrap">{r.orgBranchLabel}</TableCell>
                           )}
-                          {visibleCols.invoiceNo && (
+                          {visibleCols.invoiceNo && colAllowed("invoiceNo") && (
                             <TableCell className="text-xs font-mono whitespace-nowrap">{r.receiptNo}</TableCell>
                           )}
-                          {visibleCols.package && (
+                          {visibleCols.package && colAllowed("package") && (
                             <TableCell className="text-xs max-w-[220px]">
                               <div className="font-medium truncate" title={r.packageLabel}>
                                 {r.planName}
@@ -1096,24 +1126,24 @@ export default function CollectionRechargeReportPage() {
                               </div>
                             </TableCell>
                           )}
-                          {visibleCols.invoiceAmt && (
+                          {visibleCols.invoiceAmt && colAllowed("invoiceAmt") && (
                             <TableCell className="text-right text-xs font-semibold whitespace-nowrap">
                               {formatNPR(r.totalAmount)}
                             </TableCell>
                           )}
-                          {visibleCols.discount && (
+                          {visibleCols.discount && colAllowed("discount") && (
                             <TableCell className="text-right text-xs text-purple-600 dark:text-purple-400 whitespace-nowrap">
                               {r.discountAmount > 0 ? formatNPR(r.discountAmount) : "0"}
                             </TableCell>
                           )}
-                          {visibleCols.paymentMode && (
+                          {visibleCols.paymentMode && colAllowed("paymentMode") && (
                             <TableCell className="text-xs whitespace-nowrap">
                               <Badge variant="secondary" className="text-[10px]">
                                 {r.paymentMode}
                               </Badge>
                             </TableCell>
                           )}
-                          {visibleCols.paymentStatus && (
+                          {visibleCols.paymentStatus && colAllowed("paymentStatus") && (
                             <TableCell className="text-xs whitespace-nowrap">
                               <Badge
                                 variant="outline"
@@ -1127,7 +1157,7 @@ export default function CollectionRechargeReportPage() {
                               </Badge>
                             </TableCell>
                           )}
-                          {visibleCols.type && (
+                          {visibleCols.type && colAllowed("type") && (
                             <TableCell className="text-xs whitespace-nowrap">
                               <Badge
                                 variant="outline"
@@ -1141,19 +1171,19 @@ export default function CollectionRechargeReportPage() {
                               </Badge>
                             </TableCell>
                           )}
-                          {visibleCols.newExpiry && (
+                          {visibleCols.newExpiry && colAllowed("newExpiry") && (
                             <TableCell className="text-xs whitespace-nowrap">
                               {r.packageEnd ? new Date(r.packageEnd).toLocaleDateString() : "—"}
                             </TableCell>
                           )}
-                          {visibleCols.accountSync && (
+                          {visibleCols.accountSync && colAllowed("accountSync") && (
                             <TableCell className="text-xs whitespace-nowrap">
                               <Badge variant={r.accountSynced ? "outline" : "secondary"} className="text-[10px]">
                                 {r.accountSynced ? "Sent" : "Not Sent"}
                               </Badge>
                             </TableCell>
                           )}
-                          {visibleCols.remarks && (
+                          {visibleCols.remarks && colAllowed("remarks") && (
                             <TableCell className="text-xs max-w-[180px] truncate" title={r.remarks}>
                               {r.remarks || "—"}
                             </TableCell>

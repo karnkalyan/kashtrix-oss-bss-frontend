@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import React, { useEffect, useState, useCallback } from "react"
 import { CardContainer } from "@/components/ui/card-container"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { MoreHorizontal, FileText, Loader2, Printer, Search, Trash, Plus, ExternalLink, AlertTriangle, Percent, Tag, SlidersHorizontal, CheckCircle2, MinusCircle, Sparkles, Pencil, Check, X } from "lucide-react"
@@ -267,9 +267,14 @@ function PrintableInvoice({
               ))}
             </div>
           </div>
-          <div className="text-center text-3xl font-bold">INVOICE</div>
+          <div className="text-center text-3xl font-bold">{invoice?.status === "cancelled" || invoice?.isCancelled ? "CANCELLED INVOICE" : "INVOICE"}</div>
           <div className="text-right text-xl">Invoice No.: <span className="text-2xl font-semibold">{invoice?.invoiceId}</span></div>
         </div>
+        {(invoice?.status === "cancelled" || invoice?.isCancelled) && (
+          <div className="mt-4 border-2 border-red-700 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+            Cancellation Reason: {invoice?.cancelNote || "Cancelled by administrator"}
+          </div>
+        )}
 
         <div className="mt-8 grid grid-cols-2 gap-6 text-sm">
           <div className="grid grid-cols-[110px_1fr] gap-y-2">
@@ -478,6 +483,7 @@ export function InvoicesList({
   const canViewAccountingUrl = isAdminOrGlobal || hasPermission("billing_view_accounting_url")
   const [apiLogsTarget, setApiLogsTarget] = useState<{ orderId: number; label: string } | null>(null)
   const canCancelInvoice = isAdminUser || hasPermission("finance_cancel_invoice") || hasPermission("sub_revert_cancel_invoice")
+  const canEditPaidInvoiceItems = isAdminUser || hasPermission("finance_edit_paid_invoice_items")
   const canEnableDiscount =
     isAdminUser ||
     hasPermission("finance_enable_discount_in_invoice") ||
@@ -513,9 +519,11 @@ export function InvoicesList({
   const [cancelSubmitting, setCancelSubmitting] = useState(false)
   const [cancelPreview, setCancelPreview] = useState<any | null>(null)
   const [cancelDeductionAmount, setCancelDeductionAmount] = useState<string>("0")
+  const [cancelRefundableAmount, setCancelRefundableAmount] = useState<string>("0")
   const [cancelAdjustNextDates, setCancelAdjustNextDates] = useState(true)
   const [cancelNextStartDate, setCancelNextStartDate] = useState("")
   const [cancelNextEndDate, setCancelNextEndDate] = useState("")
+  const [cancelRestoreOrderId, setCancelRestoreOrderId] = useState<string>("")
 
   const toNepalDateInput = (val: any): string => {
     if (!val) return ""
@@ -537,9 +545,11 @@ export function InvoicesList({
     if (!cancelTargetInvoice?.id) {
       setCancelPreview(null)
       setCancelDeductionAmount("0")
+      setCancelRefundableAmount("0")
       setCancelAdjustNextDates(true)
       setCancelNextStartDate("")
       setCancelNextEndDate("")
+      setCancelRestoreOrderId("")
       return
     }
     let alive = true
@@ -547,7 +557,20 @@ export function InvoicesList({
       .then((res) => {
         if (!alive) return
         setCancelPreview(res)
-        setCancelDeductionAmount(String(res?.suggestedDeduction ?? 0))
+        const orig = Number(res?.originalDeducted || 0)
+        const orderTot = Number(res?.orderTotal || cancelTargetInvoice?.amount || 0)
+        const maxBase = orig > 0 ? orig : orderTot
+        const sugDed = Math.min(maxBase, Math.max(0, Number(res?.suggestedDeduction ?? 0)))
+        const sugRef = Math.max(0, Math.round((maxBase - sugDed) * 100) / 100)
+        setCancelDeductionAmount(String(sugDed))
+        setCancelRefundableAmount(String(sugRef))
+        if (res?.defaultPreviousOrderId) {
+          setCancelRestoreOrderId(String(res.defaultPreviousOrderId))
+        } else if (Array.isArray(res?.previousActiveOrders) && res.previousActiveOrders.length > 0) {
+          setCancelRestoreOrderId(String(res.previousActiveOrders[0].id))
+        } else {
+          setCancelRestoreOrderId("NONE")
+        }
         if (res?.nextActiveOrder) {
           setCancelAdjustNextDates(true)
           setCancelNextStartDate(toNepalDateInput(res.nextActiveOrder.suggestedStart || res.nextActiveOrder.currentPackageStart))
@@ -561,8 +584,10 @@ export function InvoicesList({
         if (!alive) return
         setCancelPreview(null)
         setCancelDeductionAmount("0")
+        setCancelRefundableAmount("0")
         setCancelNextStartDate("")
         setCancelNextEndDate("")
+        setCancelRestoreOrderId("")
       })
     return () => { alive = false }
   }, [cancelTargetInvoice?.id])
@@ -589,6 +614,9 @@ export function InvoicesList({
     setPage(1)
   }, [externalFilters?.startDate, externalFilters?.endDate])
   const [totalPages, setTotalPages] = useState(1)
+  const [totalItems, setTotalItems] = useState(0)
+  const [pageSize, setPageSize] = useState(20)
+  const [jumpPageInput, setJumpPageInput] = useState("1")
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null)
   const [paymentInvoice, setPaymentInvoice] = useState<any>(null)
   const [paymentInvoiceNumber, setPaymentInvoiceNumber] = useState("")
@@ -622,7 +650,7 @@ export function InvoicesList({
   const fetchInvoices = useCallback(async () => {
     setLoading(true)
     try {
-      let url = `/billing/invoices?page=${page}&limit=10`
+      let url = `/billing/invoices?page=${page}&limit=${pageSize}`
       if (debouncedSearch.trim()) url += `&search=${encodeURIComponent(debouncedSearch.trim())}`
       if (status !== "all") url += `&status=${status}`
       if (accountingStatus !== "all") url += `&accountingStatus=${encodeURIComponent(accountingStatus)}`
@@ -632,7 +660,11 @@ export function InvoicesList({
       const res = await apiRequest(url)
       if (res.success) {
         setInvoices(res.invoices)
-        setTotalPages(res.pagination.totalPages || 1)
+        const nextTotalPages = Math.max(1, Number(res.pagination?.totalPages || 1))
+        const nextTotalItems = Number(res.pagination?.total ?? (Array.isArray(res.invoices) ? res.invoices.length : 0))
+        setTotalPages(nextTotalPages)
+        setTotalItems(nextTotalItems)
+        setJumpPageInput(String(page))
       }
     } catch (err) {
       console.error("Failed to fetch invoices:", err)
@@ -640,7 +672,7 @@ export function InvoicesList({
     } finally {
       setLoading(false)
     }
-  }, [page, debouncedSearch, status, accountingStatus, externalFilters?.startDate, externalFilters?.endDate])
+  }, [page, pageSize, debouncedSearch, status, accountingStatus, externalFilters?.startDate, externalFilters?.endDate])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 350)
@@ -1154,7 +1186,7 @@ export function InvoicesList({
                       <div className="space-y-1">
                         <Badge variant="destructive" className="bg-red-600 text-white">Cancelled</Badge>
                         {invoice.cancelNote && (
-                          <div className="max-w-[200px] truncate text-[11px] text-red-600 dark:text-red-400" title={invoice.cancelNote}>
+                          <div className="max-w-[260px] break-words text-[11px] leading-4 text-red-600 dark:text-red-400" title={invoice.cancelNote}>
                             {invoice.cancelNote}
                           </div>
                         )}
@@ -1249,6 +1281,15 @@ export function InvoicesList({
                                 {billingSyncingId === invoice.id ? "Syncing billing..." : "Sync Billing & Plan"}
                               </DropdownMenuItem>
                             )}
+                            {invoice.status === "paid" && !invoice.isCancelled && canEditPaidInvoiceItems && (
+                              <DropdownMenuItem
+                                className="text-blue-600 focus:text-blue-600 dark:focus:bg-blue-950 cursor-pointer flex items-center gap-2"
+                                onClick={() => setAdjustingInvoice(invoice)}
+                              >
+                                <SlidersHorizontal className="h-4 w-4" />
+                                Edit Invoice Items
+                              </DropdownMenuItem>
+                            )}
                           </>
                         )}
                         {invoice.status !== "paid" && invoice.status !== "cancelled" && !invoice.isCancelled && (
@@ -1322,25 +1363,104 @@ export function InvoicesList({
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="p-4 flex justify-between items-center border-t border-border mt-4">
-          <Button
-            variant="outline"
-            disabled={page === 1}
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-            className="text-foreground"
-          >
-            Previous
-          </Button>
-          <span className="text-sm text-muted-foreground">Page {page} of {totalPages}</span>
-          <Button
-            variant="outline"
-            disabled={page === totalPages}
-            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-            className="text-foreground"
-          >
-            Next
-          </Button>
+      {totalItems > 0 && (
+        <div className="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-t border-border mt-4">
+          <div className="text-sm text-muted-foreground">
+            Showing{" "}
+            <span className="font-medium text-foreground">
+              {Math.min(totalItems, (page - 1) * pageSize + 1)}
+            </span>{" "}
+            to{" "}
+            <span className="font-medium text-foreground">
+              {Math.min(totalItems, page * pageSize)}
+            </span>{" "}
+            of <span className="font-medium text-foreground">{totalItems.toLocaleString()}</span> invoices
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center space-x-2">
+              <span className="text-sm text-muted-foreground">Rows per page:</span>
+              <select
+                className="h-8 rounded-md border border-input bg-background px-2 py-1 text-sm"
+                value={pageSize}
+                onChange={(e) => {
+                  const nextSize = Number(e.target.value) || 20
+                  setPageSize(nextSize)
+                  setPage(1)
+                }}
+              >
+                {[10, 20, 25, 50, 100].map((limit) => (
+                  <option key={limit} value={limit}>
+                    {limit}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center space-x-1">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+              >
+                Previous
+              </Button>
+              <div className="flex items-center space-x-1">
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter((p) => Math.abs(p - page) <= 2 || p === 1 || p === totalPages)
+                  .map((p, idx, arr) => (
+                    <React.Fragment key={p}>
+                      {idx > 0 && arr[idx - 1] !== p - 1 && (
+                        <span className="px-2 text-muted-foreground">…</span>
+                      )}
+                      <Button
+                        variant={page === p ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setPage(p)}
+                      >
+                        {p}
+                      </Button>
+                    </React.Fragment>
+                  ))}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+              >
+                Next
+              </Button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const parsed = parseInt(jumpPageInput, 10)
+                if (!Number.isNaN(parsed)) {
+                  const target = Math.min(totalPages, Math.max(1, parsed))
+                  setPage(target)
+                  setJumpPageInput(String(target))
+                }
+              }}
+              className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              <span>Go to:</span>
+              <Input
+                type="number"
+                min={1}
+                max={totalPages}
+                value={jumpPageInput}
+                onChange={(e) => setJumpPageInput(e.target.value)}
+                className="h-8 w-[68px] text-xs px-2"
+                aria-label="Jump to page number"
+              />
+              <Button type="submit" size="sm" variant="outline" className="h-8 px-2.5 text-xs">
+                Go
+              </Button>
+            </form>
+          </div>
         </div>
       )}
 
@@ -1903,38 +2023,76 @@ export function InvoicesList({
               </div>
             </div>
 
-            {cancelPreview && Number(cancelPreview.originalDeducted || 0) > 0 && (() => {
+            {cancelPreview && (() => {
               const orig = Number(cancelPreview.originalDeducted || 0)
-              const ded = Math.min(orig, Math.max(0, Number(cancelDeductionAmount || 0) || 0))
-              const refAmt = Math.max(0, Math.round((orig - ded) * 100) / 100)
+              const orderTotal = Number(cancelPreview.orderTotal || cancelTargetInvoice?.amount || 0)
+              const maxDed = orig > 0 ? orig : orderTotal
+              const dedVal = Math.min(maxDed, Math.max(0, Number(cancelDeductionAmount || 0) || 0))
+              const refVal = Math.min(maxDed, Math.max(0, Number(cancelRefundableAmount || 0) || 0))
+              const walletLabel = cancelPreview.entityName || cancelPreview.entityType || "Branch"
               return (
-                <div className="rounded-lg border border-blue-200 bg-blue-50/60 dark:border-blue-800/50 dark:bg-blue-950/20 p-3 space-y-2 text-sm">
+                <div className="rounded-lg border border-blue-200 bg-blue-50/60 dark:border-blue-800/50 dark:bg-blue-950/20 p-3 space-y-2.5 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Wallet Deducted ({cancelPreview.entityType || "BRANCH"}):</span>
-                    <span className="font-mono font-semibold">{formatNpr(orig)}</span>
+                    <span className="text-muted-foreground">
+                      {orig > 0 ? `Wallet Deducted (${walletLabel}):` : `Invoice Amount (${walletLabel} Wallet):`}
+                    </span>
+                    <span className="font-mono font-semibold">{formatNpr(maxDed)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Used Duration (Auto):</span>
                     <span className="font-mono">{cancelPreview.usedDays} / {cancelPreview.totalDays} days</span>
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="invoices-cancel-deduction" className="text-xs font-semibold">
-                      Deduction Amount (NPR) — Auto-calculated, editable
-                    </Label>
-                    <Input
-                      id="invoices-cancel-deduction"
-                      type="number"
-                      min="0"
-                      max={orig}
-                      step="0.01"
-                      value={cancelDeductionAmount}
-                      onChange={(e) => setCancelDeductionAmount(e.target.value)}
-                      disabled={cancelSubmitting}
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <Label htmlFor="invoices-cancel-deduction" className="text-xs font-semibold">
+                        Usage Deduction (NPR) — Editable
+                      </Label>
+                      <Input
+                        id="invoices-cancel-deduction"
+                        type="number"
+                        min="0"
+                        max={maxDed}
+                        step="0.01"
+                        value={cancelDeductionAmount}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          setCancelDeductionAmount(raw)
+                          const parsed = Number(raw)
+                          if (!isNaN(parsed)) {
+                            const clamped = Math.min(maxDed, Math.max(0, parsed))
+                            setCancelRefundableAmount(String(Math.max(0, Math.round((maxDed - clamped) * 100) / 100)))
+                          }
+                        }}
+                        disabled={cancelSubmitting}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="invoices-cancel-refund" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        Refund to Wallet (NPR) — Editable
+                      </Label>
+                      <Input
+                        id="invoices-cancel-refund"
+                        type="number"
+                        min="0"
+                        max={maxDed}
+                        step="0.01"
+                        value={cancelRefundableAmount}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          setCancelRefundableAmount(raw)
+                          const parsed = Number(raw)
+                          if (!isNaN(parsed)) {
+                            const clamped = Math.min(maxDed, Math.max(0, parsed))
+                            setCancelDeductionAmount(String(Math.max(0, Math.round((maxDed - clamped) * 100) / 100)))
+                          }
+                        }}
+                        disabled={cancelSubmitting}
+                      />
+                    </div>
                   </div>
-                  <div className="flex justify-between border-t pt-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
-                    <span>Refundable to Wallet:</span>
-                    <span className="font-mono">{formatNpr(refAmt)}</span>
+                  <div className="flex justify-between border-t pt-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    <span>Will credit {walletLabel} wallet (after {formatNpr(dedVal)} cut):</span>
+                    <span className="font-mono">{formatNpr(refVal)}</span>
                   </div>
                 </div>
               )
@@ -1986,11 +2144,48 @@ export function InvoicesList({
               </div>
             )}
 
+            {!cancelPreview?.nextActiveOrder && Array.isArray(cancelPreview?.previousActiveOrders) && cancelPreview.previousActiveOrders.length > 0 && (() => {
+              const selectedPrev = cancelPreview.previousActiveOrders.find((o: any) => String(o.id) === String(cancelRestoreOrderId)) || null
+              return (
+                <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 dark:border-indigo-800/60 dark:bg-indigo-950/25 p-3 space-y-2 text-sm">
+                  <Label htmlFor="invoices-cancel-prev-order" className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                    Restore Expiry Date From Previous Active Invoice
+                  </Label>
+                  <Select
+                    value={cancelRestoreOrderId || String(cancelPreview.defaultPreviousOrderId || cancelPreview.previousActiveOrders[0].id)}
+                    onValueChange={(val) => setCancelRestoreOrderId(val)}
+                    disabled={cancelSubmitting}
+                  >
+                    <SelectTrigger id="invoices-cancel-prev-order" className="w-full bg-background text-xs h-9">
+                      <SelectValue placeholder="Select previous active invoice..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {cancelPreview.previousActiveOrders.map((prev: any) => (
+                        <SelectItem key={prev.id} value={String(prev.id)} className="text-xs">
+                          Order #{prev.id}{prev.invoiceId ? ` (Inv #${prev.invoiceId})` : ""} • {prev.packageName || "Package"} • Exp: {toNepalDateInput(prev.packageEnd) || "—"}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="NONE" className="text-xs text-muted-foreground">
+                        Auto-subtract duration (do not restore from older invoice)
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {selectedPrev && (
+                    <p className="text-[11px] text-indigo-800 dark:text-indigo-300">
+                      Customer expiry date will revert to{" "}
+                      <span className="font-mono font-semibold">{toNepalDateInput(selectedPrev.packageEnd) || "—"}</span>{" "}
+                      (from Order #{selectedPrev.id} • {toNepalDateInput(selectedPrev.packageStart) || "—"} to {toNepalDateInput(selectedPrev.packageEnd) || "—"}).
+                    </p>
+                  )}
+                </div>
+              )
+            })()}
+
             <div className="space-y-1.5">
-              <Label htmlFor="invoices-cancel-reason">Cancellation Reason</Label>
+              <Label htmlFor="invoices-cancel-reason">Cancellation Comment / Reason <span className="text-red-500">*</span></Label>
               <Input
                 id="invoices-cancel-reason"
-                placeholder="e.g. Wrong package / duplicate entry"
+                placeholder="e.g. Wrong package / duplicate entry (required)"
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 disabled={cancelSubmitting}
@@ -2000,7 +2195,7 @@ export function InvoicesList({
             <div className="rounded-md bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 p-2.5 text-xs text-red-700 dark:text-red-300">
               {cancelPreview?.nextActiveOrder
                 ? "Remaining active invoice dates and customer RADIUS expiration will be synced safely without wiping newer paid periods."
-                : "Customer's subscription expiration date will be reversed back to its previous expiry date and synced to RADIUS."}
+                : "Customer's subscription expiration date will be restored to the selected previous active invoice's expiry date and synced to RADIUS."}
             </div>
           </div>
           <DialogFooter className="gap-2">
@@ -2015,17 +2210,24 @@ export function InvoicesList({
             <Button
               type="button"
               variant="destructive"
-              disabled={cancelSubmitting}
+              disabled={cancelSubmitting || !cancelReason.trim()}
               onClick={async () => {
                 if (!cancelTargetInvoice) return
+                const cleanReason = cancelReason.trim()
+                if (!cleanReason) {
+                  toast.error("Please enter a cancellation comment/reason")
+                  return
+                }
                 try {
                   setCancelSubmitting(true)
                   const res = await apiRequest(`/billing/orders/${cancelTargetInvoice.id}/cancel`, {
                     method: "POST",
                     body: JSON.stringify({
-                      reason: cancelReason.trim() || "Cancelled by administrator",
+                      reason: cleanReason,
                       releaseInvoiceNumber: cancelReleaseInvoiceNo,
                       deductionAmount: Math.max(0, Number(cancelDeductionAmount || 0) || 0),
+                      refundableAmount: Math.max(0, Number(cancelRefundableAmount || 0) || 0),
+                      ...(cancelRestoreOrderId ? { restoreFromOrderId: cancelRestoreOrderId } : {}),
                       ...(cancelPreview?.nextActiveOrder ? {
                         adjustNextInvoiceDates: cancelAdjustNextDates,
                         nextOrderId: cancelPreview.nextActiveOrder.id,

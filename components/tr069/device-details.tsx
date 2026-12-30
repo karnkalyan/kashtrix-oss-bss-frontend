@@ -20,9 +20,11 @@ export function TR069DeviceDetails({ deviceId, deviceInfo }: TR069DeviceDetailsP
     const resolvedDeviceInfo = deviceInfo || fetchedDeviceInfo
 
     useEffect(() => {
+        setFetchedDeviceInfo(null)
         if (!deviceInfo && safeDeviceId) {
             apiRequest<{ success: boolean; data?: any }>(
-                `/services/genieacs/devices/${encodeURIComponent(safeDeviceId)}/deviceinfo`
+                `/services/genieacs/devices/${encodeURIComponent(safeDeviceId)}/deviceinfo`,
+                { suppressToast: true }
             ).then(res => {
                 if (res?.success && res?.data) {
                     setFetchedDeviceInfo(res.data)
@@ -142,7 +144,7 @@ export function TR069DeviceDetails({ deviceId, deviceInfo }: TR069DeviceDetailsP
     return (
         <div className="space-y-6">
             {/* Real System Telemetry Gauges */}
-            <CardContainer title="Realtime System Telemetry &amp; Resources" description="Live CPU, memory pool, and optical power readings from GenieACS">
+            <CardContainer title="Realtime System Telemetry &amp; Resources" description="Live CPU, memory pool, and optical power readings from ACS">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 py-2">
                     {/* CPU Usage */}
                     <div className="flex flex-col items-center justify-center p-4 rounded-2xl border bg-card/60 backdrop-blur-md shadow-sm border-slate-100 dark:border-slate-800">

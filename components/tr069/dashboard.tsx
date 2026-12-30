@@ -140,7 +140,10 @@ export function TR069Dashboard() {
   const refreshOptics = async (serial: string, quiet = false) => {
     setRefreshingOptics(serial)
     try {
-      const response = await apiRequest<{ success: boolean; data: Partial<Device> }>(`/tr069-devices/${encodeURIComponent(serial)}/refresh-optics`, { method: "POST", suppressToast: quiet })
+      const response = await apiRequest<{ success: boolean; data: Partial<Device> }>(
+        `/tr069-devices/${encodeURIComponent(serial)}/refresh-optics?force=true`,
+        { method: "POST", suppressToast: quiet }
+      )
       if (response.success) {
         setDevices(current => current.map(device => device.SerialNumber === serial ? { ...device, ...response.data } : device))
         if (!quiet) toast.success(`Live optical power refreshed for ${serial}`)
@@ -163,19 +166,18 @@ export function TR069Dashboard() {
 
   useEffect(() => { setPage(1) }, [search])
 
-  useEffect(() => {
-    let cancelled = false
-    const missing = visible.filter(device => device.oltRxPower == null && !attemptedOptics.current.has(device.SerialNumber))
-    if (!missing.length) return
-    void (async () => {
-      for (const device of missing) {
-        if (cancelled) return
-        attemptedOptics.current.add(device.SerialNumber)
-        await refreshOptics(device.SerialNumber, true)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [page, visible.map(device => `${device.SerialNumber}:${device.oltRxPower ?? "na"}`).join("|")])
+  // Note: Cached OLT optical power is loaded in batch by GET /tr069-devices.
+  // Do NOT auto-fire per-row SSH refresh-optics on page render/pagination (floods OLT VTY sessions).
+  // Users can still refresh any individual ONT on demand via the per-row refresh button.
+  const latestInformIso = useMemo(() => {
+    let maxTs = 0
+    for (const d of devices) {
+      if (!d.lastContact) continue
+      const ts = new Date(d.lastContact).getTime()
+      if (Number.isFinite(ts) && ts > maxTs) maxTs = ts
+    }
+    return maxTs > 0 ? new Date(maxTs).toISOString() : null
+  }, [devices])
 
   const online = devices.filter(device => statusOf(device) === "online").length
   const offline = devices.filter(device => statusOf(device) === "offline").length
@@ -294,6 +296,26 @@ export function TR069Dashboard() {
         <div className="flex flex-col gap-3 rounded-2xl border border-amber-500/20 bg-amber-500/[0.05] p-4 sm:flex-row sm:items-end">
           <div className="flex-1"><label className="text-xs font-semibold">Provider ACS access secret</label><Input type="password" autoComplete="off" value={providerSecret} onChange={event => setProviderSecret(event.target.value)} className="mt-1.5 max-w-lg" /></div>
           <Button onClick={unlockProviderInventory} disabled={!providerSecret}>Unlock complete ACS inventory</Button>
+        </div>
+      )}
+
+      {!loading && devices.length > 0 && online === 0 && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <div className="space-y-0.5">
+            <div className="font-semibold">
+              All {devices.length} CPE devices are currently Offline in ACS (CWMP)
+            </div>
+            <p className="text-[11px] opacity-90">
+              Latest CWMP Inform received:{" "}
+              <span className="font-mono font-semibold">
+                {latestInformIso ? `${new Date(latestInformIso).toLocaleString()} (${relativeTime(latestInformIso)})` : "Never"}
+              </span>
+              . Device status here strictly reflects ACS CWMP heartbeats (port 7547), independent of OLT optical power — verify that{" "}
+              <code className="rounded bg-amber-500/20 px-1">cwmp</code> service is running and reachable from the ACS VLAN, then click{" "}
+              <strong>Synchronize Devices</strong>.
+            </p>
+          </div>
         </div>
       )}
 
@@ -597,7 +619,7 @@ export function TR069Dashboard() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white">CPE Device Registry</h3>
-            <p className="text-xs text-muted-foreground">Active customer premise equipment synchronized from GenieACS</p>
+            <p className="text-xs text-muted-foreground">Active customer premise equipment synchronized from ACS</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-64">

@@ -8,6 +8,7 @@ import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
+import { Pagination } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { apiRequest } from "@/lib/api"
@@ -158,6 +159,12 @@ function TicketsContent() {
   const [dashboardDateRange, setDashboardDateRange] = useState("7days") // today, 7days, 30days, all
   const [dashboardType, setDashboardType] = useState("all")
   const [dashboardSearch, setDashboardSearch] = useState("")
+  const [workloadPage, setWorkloadPage] = useState(1)
+  const [workloadPageSize, setWorkloadPageSize] = useState(20)
+
+  useEffect(() => {
+    setWorkloadPage(1)
+  }, [dashboardDateRange, dashboardType, dashboardSearch, selectedBranchId])
 
   // Paginated List State
   const [tickets, setTickets] = useState<Ticket[]>([])
@@ -1374,7 +1381,9 @@ function TicketsContent() {
                   </thead>
                   <tbody>
                     {filteredDashboardTickets.length > 0 ? (
-                      filteredDashboardTickets.map((t) => {
+                      filteredDashboardTickets
+                        .slice((workloadPage - 1) * workloadPageSize, workloadPage * workloadPageSize)
+                        .map((t) => {
                         const { rtHours, ttrHours, slaStatus } = getDurationsAndSLA(t)
                         const custName = t.subject 
                           ? `${t.subject.firstName || ""} ${t.subject.lastName || ""}`.trim() 
@@ -1501,6 +1510,21 @@ function TicketsContent() {
                     )}
                   </tbody>
                 </table>
+              </div>
+              <div className="mt-4">
+                <Pagination
+                  totalItems={filteredDashboardTickets.length}
+                  itemsPerPage={workloadPageSize}
+                  currentPage={workloadPage}
+                  onPageChange={setWorkloadPage}
+                  onItemsPerPageChange={(size) => {
+                    setWorkloadPageSize(size)
+                    setWorkloadPage(1)
+                  }}
+                  pageSizeOptions={[10, 20, 50, 100]}
+                  showPageSizeSelector
+                  showItemCount
+                />
               </div>
             </CardContainer>
           </div>

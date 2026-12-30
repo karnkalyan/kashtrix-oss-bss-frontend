@@ -87,9 +87,31 @@ const getPrimaryService = (customer: any) => {
 
 const coordinatesOf = (source: any): [number, number] | null => {
   if (!source) return null
-  const latitude = toNumber(source.latitude ?? source.lat ?? source.location?.latitude ?? source.location?.lat)
-  const longitude = toNumber(source.longitude ?? source.lng ?? source.lon ?? source.location?.longitude ?? source.location?.lng ?? source.location?.lon)
-  if (latitude === null || longitude === null || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null
+  const latitude = toNumber(
+    source.latitude ??
+    source.lat ??
+    source.location?.latitude ??
+    source.location?.lat ??
+    source.metadata?.latitude ??
+    source.metadata?.lat ??
+    source.lead?.metadata?.latitude ??
+    source.lead?.metadata?.lat
+  )
+  const longitude = toNumber(
+    source.longitude ??
+    source.lng ??
+    source.lon ??
+    source.location?.longitude ??
+    source.location?.lng ??
+    source.location?.lon ??
+    source.metadata?.longitude ??
+    source.metadata?.lng ??
+    source.metadata?.lon ??
+    source.lead?.metadata?.longitude ??
+    source.lead?.metadata?.lng ??
+    source.lead?.metadata?.lon
+  )
+  if (latitude === null || longitude === null || latitude === 0 || longitude === 0 || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null
   return [latitude, longitude]
 }
 
@@ -157,16 +179,16 @@ const buildMapFeatures = (olts: any[], splitters: any[], customers: any[]): Fibe
   customers.forEach(customer => {
     const ont = getCustomerOnt(customer)
     const coords = coordinatesOf(customer)
-    if (!ont || !coords) return
+    if (!coords) return
     const service = getPrimaryService(customer)
     const splitterId = toNumber(service?.splitterId || service?.splitter?.id || customer.splitterId)
     const oltId = toNumber(service?.oltId || service?.olt?.id || customer.oltId)
     const source = splitterId !== null ? splitterPositions.get(splitterId) : oltId !== null ? oltPositions.get(oltId) : null
     const customerName = getCustomerName(customer)
-    features.push({ type: "Point", kind: "ont", name: customerName, coords, status: normalizeStatus(ont.status || customer.status), meta: { customerId: customer.customerUniqueId, serialNumber: ont.serialNumber || ont.ponSerial, macAddress: ont.macAddress, oltPort: service?.oltPort, splitterPort: service?.splitterPort } })
+    features.push({ type: "Point", kind: "ont", name: customerName, coords, status: normalizeStatus(ont?.status || customer.status), meta: { customerId: customer.customerUniqueId, serialNumber: ont?.serialNumber || ont?.ponSerial, macAddress: ont?.macAddress, oltPort: service?.oltPort, splitterPort: service?.splitterPort } })
     if (source) {
-      const relation = splitterId !== null ? `FDB → ${customerName}` : `OLT → ${customerName}`
-      features.push({ type: "Line", kind: "fiber", subKind: "drop", name: `Drop · ${relation}`, path: routedPath(source, coords), relation, meta: { customerId: customer.customerUniqueId } })
+      const relation = splitterId !== null ? `FDB${service?.splitterPort ? ` [Port ${service.splitterPort}]` : ""} → ${customerName}` : `OLT → ${customerName}`
+      features.push({ type: "Line", kind: "fiber", subKind: "drop", name: `Drop · ${relation}`, path: routedPath(source, coords), relation, meta: { customerId: customer.customerUniqueId, splitterPort: service?.splitterPort } })
     }
   })
 
@@ -373,28 +395,32 @@ export async function fetchFiberNetworkDataset(): Promise<FiberNetworkDataset> {
   const [oltResponse, splitterResponse, customerResponse] = await Promise.all([
     apiRequest<any>("/olt?limit=1000"),
     apiRequest<any>("/splitters?limit=1000"),
-    apiRequest<any>("/customer?limit=5000"),
+    apiRequest<any>("/customer?limit=500"),
   ])
 
   const customers = unwrapList(customerResponse)
   const realtimeByCustomerId = new Map<number, any>()
   const customersWithOnt = customers.filter((customer: any) => getCustomerOnt(customer))
-  const batchSize = 10
-  for (let index = 0; index < customersWithOnt.length; index += batchSize) {
-    const batch = customersWithOnt.slice(index, index + batchSize)
-    const details = await Promise.all(batch.map((customer: any) =>
-      apiRequest<any>(`/customer/${customer.id}`, { suppressToast: true }).catch(() => null)
-    ))
-    details.forEach((detail, detailIndex) => {
-      if (detail) realtimeByCustomerId.set(Number(batch[detailIndex].id), detail)
-    })
+  // Guard against N+1 request storm on large ISPs (e.g. 26k+ customers)
+  if (customersWithOnt.length > 0 && customersWithOnt.length <= 25) {
+    const batchSize = 10
+    for (let index = 0; index < customersWithOnt.length; index += batchSize) {
+      const batch = customersWithOnt.slice(index, index + batchSize)
+      const details = await Promise.all(batch.map((customer: any) =>
+        apiRequest<any>(`/customer/${customer.id}`, { suppressToast: true }).catch(() => null)
+      ))
+      details.forEach((detail, detailIndex) => {
+        if (detail) realtimeByCustomerId.set(Number(batch[detailIndex].id), detail)
+      })
+    }
   }
   const enrichedCustomers = customers.map((customer: any) => {
     const realtime = realtimeByCustomerId.get(Number(customer.id))
+    const ont = getCustomerOnt(customer)
     return {
       ...customer,
-      acsRealtimeStatus: String(realtime?.ontRealtimeStatus || "offline").toLowerCase(),
-      radiusRealtimeStatus: String(realtime?.radiusRealtimeStatus || "offline").toLowerCase(),
+      acsRealtimeStatus: String(realtime?.ontRealtimeStatus || customer?.ontRealtimeStatus || ont?.status || "offline").toLowerCase(),
+      radiusRealtimeStatus: String(realtime?.radiusRealtimeStatus || customer?.radiusRealtimeStatus || "offline").toLowerCase(),
     }
   })
 

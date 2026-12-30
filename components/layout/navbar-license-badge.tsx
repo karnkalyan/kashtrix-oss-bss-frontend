@@ -146,27 +146,15 @@ export function NavbarLicenseBadge() {
         <button
           type="button"
           title={tooltipText}
-          className={`hidden md:inline-flex items-center gap-1.5 h-9 px-2.5 lg:px-3 rounded-full border transition-all text-xs font-medium shadow-sm cursor-pointer shrink-0 ${toneClasses}`}
+          className={`hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border transition-all text-[11px] font-medium shadow-sm cursor-pointer shrink-0 whitespace-nowrap ${toneClasses}`}
         >
           {isExpired || isExpiringSoon ? (
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
           ) : (
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
           )}
-          <span className="hidden xl:inline opacity-80">License expires:</span>
           <span className="font-semibold whitespace-nowrap">
-            {formatted.adIso} AD
-          </span>
-          {formatted.bsIso && (
-            <>
-              <span className="opacity-50">|</span>
-              <span className="font-semibold whitespace-nowrap">
-                {formatted.bsIso} BS
-              </span>
-            </>
-          )}
-          <span className="hidden 2xl:inline-flex items-center rounded-full bg-background/60 dark:bg-background/40 px-1.5 py-0.5 text-[10px] font-semibold">
-            {isExpired ? "Expired" : `${formatted.daysLeft}d`}
+            {isExpired ? "Expired" : `${formatted.daysLeft}d left`}
           </span>
         </button>
       </PopoverTrigger>

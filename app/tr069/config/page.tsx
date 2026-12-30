@@ -34,7 +34,7 @@ export default function ConfigPage() {
       }
     } catch (err) {
       console.error(err);
-      toast.error("Failed to load GenieACS config");
+      toast.error("Failed to load ACS config");
     } finally {
       setIsLoading(false);
     }
@@ -47,7 +47,7 @@ export default function ConfigPage() {
   const handleSave = async () => {
     try {
       setIsSaving(true);
-      toast.loading("Updating GenieACS configuration...", { id: "config-save" });
+      toast.loading("Updating ACS configuration...", { id: "config-save" });
       const res = await apiRequest<{ success: boolean; message: string }>("/services/genieacs/config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -68,12 +68,12 @@ export default function ConfigPage() {
     <DashboardLayout>
       <div className="space-y-6 p-1">
         <div>
-          <h2 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100">GenieACS Configuration</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">Manage the connection parameters to your GenieACS ACS server</p>
+          <h2 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100">ACS Configuration</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">Manage the connection parameters to your TR-069 ACS server</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <CardContainer title="Server Connection" description="GenieACS NBI endpoint settings" gradientColor="#f59e0b">
+          <CardContainer title="Server Connection" description="ACS NBI endpoint settings" gradientColor="#f59e0b">
             {isLoading ? (
               <div className="flex justify-center py-12">
                 <RefreshCw className="h-6 w-6 animate-spin text-amber-500" />
@@ -90,7 +90,7 @@ export default function ConfigPage() {
                     placeholder="http://acs.example.com:7557"
                     className="rounded-xl font-mono"
                   />
-                  <p className="text-[9px] text-muted-foreground">The NBI API endpoint of your GenieACS server (port 7557 by default)</p>
+                  <p className="text-[9px] text-muted-foreground">The NBI API endpoint of your ACS server (port 7557 by default)</p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -166,7 +166,7 @@ export default function ConfigPage() {
 
               <div className="p-3 rounded-2xl border bg-amber-500/5 border-amber-500/20">
                 <p className="text-[10px] text-amber-700 dark:text-amber-400 font-semibold">
-                  💡 The ACS Base URL is used by the backend to proxy all GenieACS NBI requests (provisions, presets, virtual parameters, files, and device management).
+                  💡 The ACS Base URL is used by the backend to proxy all ACS NBI requests (provisions, presets, virtual parameters, files, and device management).
                 </p>
               </div>
             </div>

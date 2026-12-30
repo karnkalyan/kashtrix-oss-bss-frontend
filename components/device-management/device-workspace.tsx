@@ -12,6 +12,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { DEVICE_TYPES, deviceApi, type DeviceType, type ManagedDevice } from "@/lib/device-management"
 import { DeviceDataWidget } from './device-data-widget'
+import { DeviceLiveTelemetryPanel } from './device-live-telemetry-panel'
 
 export function DeviceWorkspace({ deviceType: initialDeviceType, deviceId }: { deviceType?: DeviceType; deviceId: number }) {
     const [device, setDevice] = useState<ManagedDevice | null>(null)
@@ -175,6 +176,8 @@ export function DeviceWorkspace({ deviceType: initialDeviceType, deviceId }: { d
                         </div>
                     </div>
                 </Card>
+
+                <DeviceLiveTelemetryPanel deviceId={device.id} deviceName={device.name} />
 
                 <div className="grid min-h-[620px] gap-4 lg:grid-cols-[250px_1fr]">
                     <Card className="overflow-hidden">

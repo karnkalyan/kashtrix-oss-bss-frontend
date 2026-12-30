@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+import { useAuth } from "@/contexts/AuthContext"
 import { AlertTriangle, Clock, Database, Download, Loader2, Mail, RefreshCw, Save, Search, ShieldAlert, Trash2, Code2, CheckCircle2, XCircle, Send } from "lucide-react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { CardContainer } from "@/components/ui/card-container"
@@ -16,10 +18,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { TruncateDatabaseModal } from "@/components/master-settings/truncate-database-modal"
 import { AccountingApiLogsDialog } from "@/components/finance/accounting-api-logs-dialog"
+import { ThemeLayoutSelector } from "@/components/secure-settings/theme-layout-selector"
 import { apiRequest, getDynamicBaseUrl } from "@/lib/api"
 import { toast } from "react-hot-toast"
 
 export default function SecureSettingsPage() {
+  const router = useRouter()
+  const { isPlatformSuperAdmin, loading: authLoading } = useAuth()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [sending, setSending] = useState(false)
@@ -338,13 +343,23 @@ export default function SecureSettingsPage() {
   }
 
   useEffect(() => {
+    if (authLoading) return
+    if (!isPlatformSuperAdmin) {
+      toast.error("Access Denied: Secure Settings is restricted strictly to Super Admin.")
+      router.replace("/")
+      return
+    }
     Promise.all([
       apiRequest<typeof schedule>("/secure-settings/backup/schedule").then((res) => {
         if (res) setSchedule(res)
       }).catch(() => {}),
       fetchLocalBackups(),
     ]).finally(() => setLoading(false))
-  }, [])
+  }, [authLoading, isPlatformSuperAdmin, router])
+
+  if (authLoading || !isPlatformSuperAdmin) {
+    return null
+  }
 
   const handleSaveSchedule = async () => {
     setSaving(true)
@@ -443,18 +458,19 @@ export default function SecureSettingsPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 p-4 md:p-6 max-w-5xl mx-auto">
+      <div className="space-y-6 p-4 md:p-6 w-full">
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-6 w-6 text-amber-500" />
           <div>
             <h1 className="text-2xl font-bold">Secure Maintenance Settings</h1>
-            <p className="text-sm text-muted-foreground">Database backup automation, accounting invoice revalidation, and controlled data reset.</p>
+            <p className="text-sm text-muted-foreground">Database backup automation, UI theme layout templates, accounting invoice revalidation, and controlled data reset.</p>
           </div>
         </div>
 
         <Tabs defaultValue="backup" className="space-y-4">
-          <TabsList>
+          <TabsList className="flex-wrap h-auto">
             <TabsTrigger value="backup">Backup &amp; Maintenance</TabsTrigger>
+            <TabsTrigger value="theme-layout">Theme Layout</TabsTrigger>
             <TabsTrigger value="accounting" onClick={() => { if (syncedInvoices.length === 0) fetchSyncedInvoices() }}>
               Accounting Revalidate / Push
             </TabsTrigger>
@@ -582,6 +598,10 @@ export default function SecureSettingsPage() {
         </CardContainer>
 
         <TruncateDatabaseModal open={truncateOpen} onOpenChange={setTruncateOpen} />
+          </TabsContent>
+
+          <TabsContent value="theme-layout" className="space-y-6">
+            <ThemeLayoutSelector />
           </TabsContent>
 
           <TabsContent value="accounting" className="space-y-6">

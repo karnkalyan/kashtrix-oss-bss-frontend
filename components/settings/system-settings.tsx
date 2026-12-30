@@ -7,7 +7,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "react-hot-toast"
-import { Loader2, Mail, Ticket, Save } from "lucide-react"
+import { Loader2, Mail, Ticket, Save, Globe } from "lucide-react"
+import { SearchableSelect } from "@/components/ui/searchable-select"
+import { getAllTimezones, formatSystemDateTime } from "@/lib/calendar-system"
 
 export function SystemSettings() {
   const [loading, setLoading] = useState(true)
@@ -15,6 +17,8 @@ export function SystemSettings() {
   
   // Settings state
   const [settings, setSettings] = useState({
+    timezone: "Asia/Kathmandu",
+    defaultCalendarSystem: "AD",
     smtpHost: "",
     smtpPort: "",
     smtpUser: "",
@@ -27,7 +31,8 @@ export function SystemSettings() {
     allowDuplicateLeadEmail: "false",
     autoGenerateRadius: "false",
     autoGenerateCustomerLogin: "false",
-    radiusNasMode: "decentralized"
+    radiusNasMode: "decentralized",
+    inventoryCatalogAccountingOnly: "true"
   })
 
   useEffect(() => {
@@ -56,6 +61,7 @@ export function SystemSettings() {
         method: "POST",
         body: JSON.stringify({ settings: payload })
       })
+      window.dispatchEvent(new CustomEvent("system-settings-saved", { detail: settings }))
       toast.success("System settings updated successfully")
     } catch (err: any) {
       toast.error(err.message || "Failed to update settings")
@@ -74,6 +80,50 @@ export function SystemSettings() {
 
   return (
     <div className="space-y-8">
+      {/* Regional Timezone & Calendar System */}
+      <div className="space-y-4">
+        <h3 className="text-lg font-medium flex items-center gap-2 border-b pb-2">
+          <Globe className="h-5 w-5 text-primary" />
+          Regional Timezone &amp; Calendar System
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label>Local Timezone (Searchable IANA)</Label>
+            <SearchableSelect
+              options={getAllTimezones().map((tz) => ({
+                value: tz.value,
+                label: tz.label,
+                keywords: `${tz.value} ${tz.offset}`,
+              }))}
+              value={settings.timezone || "Asia/Kathmandu"}
+              onValueChange={(value) => handleChange("timezone", Array.isArray(value) ? (value[0] || "Asia/Kathmandu") : value)}
+              placeholder="Select timezone..."
+              searchPlaceholder="Search timezone (e.g. Kathmandu, UTC, +05:45)..."
+            />
+            <p className="text-xs text-muted-foreground">
+              Preview:{" "}
+              <span className="font-mono font-medium text-foreground">
+                {formatSystemDateTime(new Date(), settings.defaultCalendarSystem === "BS" ? "BS" : "AD", settings.timezone, { pretty: true })}
+              </span>
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label>Default Calendar System</Label>
+            <select
+              value={settings.defaultCalendarSystem || "AD"}
+              onChange={(e) => handleChange("defaultCalendarSystem", e.target.value === "BS" ? "BS" : "AD")}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="AD">AD — Gregorian (English)</option>
+              <option value="BS">BS — Bikram Sambat (Nepali)</option>
+            </select>
+            <p className="text-xs text-muted-foreground">
+              Applies globally across all pages. RADIUS Expiration &amp; API payloads automatically convert BS → AD.
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* Mail Configuration */}
       <div className="space-y-4">
         <h3 className="text-lg font-medium flex items-center gap-2 border-b pb-2">
@@ -233,6 +283,17 @@ export function SystemSettings() {
             <Switch 
               checked={settings.allowDuplicateLeadPhone === "true"} 
               onCheckedChange={checked => handleChange("allowDuplicateLeadPhone", checked.toString())} 
+            />
+          </div>
+
+          <div className="flex items-center justify-between p-4 border rounded-lg">
+            <div className="space-y-0.5">
+              <Label className="text-base">Show Inventory Items From Accounting Only</Label>
+              <p className="text-sm text-muted-foreground">Only list items synced from Accounting (default) instead of local + accounting items</p>
+            </div>
+            <Switch 
+              checked={settings.inventoryCatalogAccountingOnly !== "false"} 
+              onCheckedChange={checked => handleChange("inventoryCatalogAccountingOnly", checked.toString())} 
             />
           </div>
 

@@ -14,8 +14,8 @@ export default function VirtualHostsPage() {
     <DashboardLayout>
       <div className="space-y-6">
         <PageHeader
-          heading="ACS Virtual Hosts"
-          subheading="Define and manage virtual host codes for TR-069 parameters"
+          title="ACS Virtual Hosts"
+          description="Define and manage virtual host codes for TR-069 parameters"
         />
 
         <Tabs defaultValue="list" className="w-full space-y-6">

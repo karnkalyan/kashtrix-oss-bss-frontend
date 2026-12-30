@@ -2198,6 +2198,7 @@ export default function BranchForm() {
                                                             <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent>
+                                                            <SelectItem value="KASHTRIX_SMS_GATEWAY">Kashtrix SMS Gateway</SelectItem>
                                                             <SelectItem value="AAKASHSMS">Aakash SMS</SelectItem>
                                                             <SelectItem value="SPARROWSMS">Sparrow SMS</SelectItem>
                                                         </SelectContent>

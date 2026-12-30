@@ -105,7 +105,7 @@ export default function ProvisionsPage() {
     }
     try {
       setIsSaving(true);
-      toast.loading("Saving provision script to GenieACS...", { id: "prov-save" });
+      toast.loading("Saving provision script to ACS...", { id: "prov-save" });
       const res = await apiRequest<{ success: boolean; message: string }>("/services/genieacs/provisions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -149,7 +149,7 @@ export default function ProvisionsPage() {
     <DashboardLayout>
       <div className="space-y-6 p-1">
         <div>
-          <h2 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100">GenieACS Provisions</h2>
+          <h2 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100">ACS Provisions</h2>
           <p className="text-xs text-muted-foreground mt-0.5">Manage bootstrap and inform scripts for automated TR-069 CPE provisioning</p>
         </div>
 
@@ -162,7 +162,7 @@ export default function ProvisionsPage() {
               </Button>
             </div>
 
-            <CardContainer title="Scripts" description="Active GenieACS scripts" gradientColor="#6366f1">
+            <CardContainer title="Scripts" description="Active ACS provision scripts" gradientColor="#6366f1">
               {isLoading ? (
                 <div className="flex justify-center py-12">
                   <RefreshCw className="h-6 w-6 animate-spin text-indigo-500" />

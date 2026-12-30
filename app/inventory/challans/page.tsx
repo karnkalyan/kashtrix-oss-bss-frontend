@@ -110,7 +110,43 @@ export default function DeliveryChallansPage() {
   };
 
   const handlePrint = () => {
-    window.print();
+    const content = printRef.current;
+    if (!content) {
+      window.print();
+      return;
+    }
+    const win = window.open("", "_blank", "width=960,height=780");
+    if (!win) {
+      window.print();
+      return;
+    }
+    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map(el => el.outerHTML)
+      .join("\n");
+    const title = selectedChallan?.challanNumber
+      ? `Delivery Challan - ${selectedChallan.challanNumber}`
+      : "Delivery Challan";
+    win.document.write(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>${title}</title>
+    ${styles}
+    <style>
+      @page { size: A4; margin: 12mm; }
+      body { background: #ffffff !important; color: #0f172a !important; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    </style>
+  </head>
+  <body>
+    ${content.outerHTML}
+    <script>
+      window.onload = function() {
+        setTimeout(function() { window.focus(); window.print(); }, 250);
+      };
+    </script>
+  </body>
+</html>`);
+    win.document.close();
   };
 
   const addDirectItem = () => {

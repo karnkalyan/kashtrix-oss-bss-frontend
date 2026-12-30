@@ -586,6 +586,23 @@ function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: 
 
   const [inventoryItems, setInventoryItems] = useState<any[]>([])
   const [loadingInventory, setLoadingInventory] = useState(false)
+  const [itemBatches, setItemBatches] = useState<any[]>([])
+  const [loadingBatches, setLoadingBatches] = useState(false)
+  const [selectedBatchId, setSelectedBatchId] = useState<string>("")
+  const [batchPonMissing, setBatchPonMissing] = useState<boolean>(false)
+  const [allowLocalDeviceEdit, setAllowLocalDeviceEdit] = useState<boolean>(false)
+
+  useEffect(() => {
+    if (open) {
+      apiRequest<any>("/settings", { suppressToast: true })
+        .then((cfg) => setAllowLocalDeviceEdit(String(cfg?.allowLocalInventoryItemCreation || "false").toLowerCase() === "true"))
+        .catch(() => setAllowLocalDeviceEdit(false))
+    } else {
+      setItemBatches([])
+      setSelectedBatchId("")
+      setBatchPonMissing(false)
+    }
+  }, [open])
 
   useEffect(() => {
     if (device) {
@@ -631,7 +648,8 @@ function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: 
         .then(([data, extraCharges]) => {
           const available = (Array.isArray(data) ? data : []).filter((item: any) => !item.customerId)
           if (!isDropWireType) {
-            setInventoryItems(available)
+            const batchOnly = available.filter((item: any) => Number(item.batchCount || 0) > 0 || Boolean(item.accountingBatchId))
+            setInventoryItems(batchOnly)
             return
           }
           const existingNames = new Set(available.map((it: any) => String(it?.name || "").trim().toLowerCase()))
@@ -680,19 +698,76 @@ function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: 
           })()
         : null
       const numericInvId = item._isCatalogOnly ? undefined : (Number.isFinite(Number(item.id)) ? Number(item.id) : undefined)
+      setSelectedBatchId("")
+      setBatchPonMissing(false)
+      setItemBatches([])
       setFormData(prev => ({
         ...prev,
-        serialNumber: isDw ? (item.serialNumber || "") : (item.serialNumber || prev.serialNumber),
-        macAddress: item.macAddress || prev.macAddress,
-        ponSerial: isDw ? "" : (item.ponSerialNumber || item.serialNumber || prev.ponSerial),
+        serialNumber: isDw ? (item.serialNumber || "") : (item.serialNumber || ""),
+        macAddress: item.macAddress || "",
+        ponSerial: isDw ? "" : (item.ponSerialNumber || item.serialNumber || ""),
         ponVendorIdIncluded: item.ponVendorIdIncluded !== false,
         brand: isDw ? (item.itemGroup || "Drop Wire") : (item.name || prev.brand),
         model: isDw ? (item.name || "Drop Wire") : (item.model || item.type || prev.model),
         inventoryItemId: numericInvId,
         inventoryItemCode: item.itemCode || item.code || null,
+        accountingItemId: item.accountingItemId ? String(item.accountingItemId) : undefined,
+        accountingBatchId: item.accountingBatchId ? Number(item.accountingBatchId) : undefined,
         assignedToName: item.assignedTo?.name || item.branch?.name || null,
         accountingItemName: item.name || (prev as any).accountingItemName,
         ...(isDw && parsedMetersFromName && parsedMetersFromName > 0 ? { quantity: parsedMetersFromName } : {}),
+      }))
+
+      // Fetch Accounting batches for this selected inventory item (ONT, Router, Drop Wire, etc.)
+      if (numericInvId) {
+        setLoadingBatches(true)
+        const selectedBranch = customerBranchId
+          ? String(customerBranchId)
+          : (typeof window !== "undefined" ? localStorage.getItem("selected-branch-id") : null)
+        const branchQuery = selectedBranch && selectedBranch !== "all" ? `&branchId=${encodeURIComponent(selectedBranch)}` : ""
+        apiRequest<{ success: boolean; data: any[] }>(`/inventory/${numericInvId}/batches?forProvisioning=true${branchQuery}`, { suppressToast: true })
+          .then((res) => {
+            const list = Array.isArray(res?.data) ? res.data : []
+            setItemBatches(list)
+            if (isDw && list.length === 1 && list[0]?.accountingBatchId) {
+              setSelectedBatchId(String(list[0].accountingBatchId))
+              setFormData((prev) => ({
+                ...prev,
+                accountingBatchId: Number(list[0].accountingBatchId),
+                accountingItemId: list[0].accountingItemId ? String(list[0].accountingItemId) : (prev as any).accountingItemId,
+              }))
+            }
+          })
+          .catch(() => setItemBatches([]))
+          .finally(() => setLoadingBatches(false))
+      }
+    }
+  }
+
+  const handleBatchSelect = (val: string | string[]) => {
+    const pickedId = Array.isArray(val) ? val[0] : val
+    setSelectedBatchId(pickedId)
+    const batch = itemBatches.find((b) => String(b.accountingBatchId) === String(pickedId) || String(b.id) === String(pickedId))
+    if (batch) {
+      const isDw = formData.deviceType === "DROPWIRE"
+      if (isDw) {
+        setBatchPonMissing(false)
+        setFormData((prev) => ({
+          ...prev,
+          accountingBatchId: Number(batch.accountingBatchId),
+          accountingItemId: batch.accountingItemId ? String(batch.accountingItemId) : (prev as any).accountingItemId,
+        }))
+        return
+      }
+      const hasPon = Boolean(batch.ponSerialNumber && String(batch.ponSerialNumber).trim())
+      setBatchPonMissing(!hasPon)
+      setFormData((prev) => ({
+        ...prev,
+        serialNumber: batch.serialNumber || batch.batchNo || prev.serialNumber,
+        macAddress: batch.batchNo ? formatMacAddress(batch.batchNo) : prev.macAddress,
+        ponSerial: batch.ponSerialNumber || "",
+        accountingBatchId: Number(batch.accountingBatchId),
+        accountingItemId: batch.accountingItemId ? String(batch.accountingItemId) : (prev as any).accountingItemId,
       }))
     }
   }
@@ -710,9 +785,15 @@ function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: 
         toast.error("Please select a Drop Wire item from stock")
         return
       }
-    } else if (!formData.brand || !formData.model || !formData.serialNumber) {
-      toast.error("Please fill all required fields")
-      return
+    } else {
+      if (itemBatches.length > 0 && !selectedBatchId) {
+        toast.error("Please select a device batch (MAC / SNO / PON SNO) from the batch list")
+        return
+      }
+      if (!formData.brand || !formData.model || !formData.serialNumber) {
+        toast.error("Please select a device / batch from stock")
+        return
+      }
     }
     onSave(formData as CustomerDevice)
     onOpenChange(false)
@@ -747,18 +828,48 @@ function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: 
             <Label>Select Available Stock *</Label>
             <SearchableSelect
               options={inventoryItems.map(i => ({
-                value: i.serialNumber || String(i.id),
+                value: String(i.id),
                 label: i.serialNumber
-                  ? `${i.name} (${i.serialNumber})`
-                  : `${i.name}${i.itemCode ? ` (${i.itemCode})` : ""}${i.itemGroup ? ` - ${i.itemGroup}` : ""}`
+                  ? `${i.name} (${i.serialNumber})${Number(i.batchCount || 0) > 0 ? ` — ${i.batchCount} batches` : ""}`
+                  : `${i.name}${i.itemCode ? ` (${i.itemCode})` : ""}${Number(i.batchCount || 0) > 0 ? ` — ${i.batchCount} batches` : (i.accountingBatchId ? ` — Batch #${i.accountingBatchId}` : "")}`
               }))}
-              value={formData.serialNumber || (formData.inventoryItemId ? String(formData.inventoryItemId) : "")}
+              value={formData.inventoryItemId ? String(formData.inventoryItemId) : ""}
               onValueChange={handleInventorySelect}
               placeholder={loadingInventory ? "Loading inventory..." : "Select from branch stock"}
               disabled={loadingInventory}
             />
-            <p className="text-[10px] text-muted-foreground">Showing devices assigned to your user (Admin &amp; Global roles can also access branch and staff stock).</p>
+            <p className="text-[10px] text-muted-foreground">Showing devices assigned to your user (Global Admin, Support, Inventory &amp; Accounts roles can see all stock).</p>
           </div>
+
+          {(loadingBatches || itemBatches.length > 0) && (
+            <div className="space-y-2 p-3 bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800 rounded-lg">
+              <Label>{formData.deviceType === "DROPWIRE" ? "Select Drop Wire Batch *" : "Select Device Batch (MAC / SNO / PON SNO) *"}</Label>
+              <SearchableSelect
+                options={itemBatches.map((b) => {
+                  if (formData.deviceType === "DROPWIRE") {
+                    return {
+                      value: String(b.accountingBatchId),
+                      label: `${b.batchNo || "Batch"} | Stock: ${b.stockQty ?? 1} (#${b.accountingBatchId})`,
+                    }
+                  }
+                  const macDisplay = b.formattedMac || (b.batchNo ? formatMacAddress(b.batchNo) : "No MAC")
+                  return {
+                    value: String(b.accountingBatchId),
+                    label: `${macDisplay} | SNO: ${b.serialNumber || "—"} | PON: ${b.ponSerialNumber || "Missing PON"} (#${b.accountingBatchId})`,
+                  }
+                })}
+                value={selectedBatchId}
+                onValueChange={handleBatchSelect}
+                placeholder={loadingBatches ? "Loading item batches..." : `Select from ${itemBatches.length} available batch unit(s)`}
+                disabled={loadingBatches}
+              />
+              {formData.deviceType !== "DROPWIRE" && batchPonMissing && (
+                <div className="rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                  <strong>PON SNO missing:</strong> Please update PON SNO for this batch in your <strong>Accounting Service</strong> and re-sync{allowLocalDeviceEdit ? " (or enter it below)." : "."}
+                </div>
+              )}
+            </div>
+          )}
 
           {formData.deviceType === "DROPWIRE" && (
             <div className="space-y-2">
@@ -797,6 +908,19 @@ function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: 
               />
             </div>
           </div>
+          {(formData.deviceType === "ONT" || formData.deviceType === "Router") && (
+            <div className="flex items-center justify-between rounded-md border p-3">
+              <div>
+                <Label htmlFor="add-ponVendorIdIncluded">PON serial includes vendor ID</Label>
+                <p className="text-xs text-muted-foreground">Convert the first four characters (for example ALCL) to ASCII hex for Huawei OLT registration.</p>
+              </div>
+              <Switch
+                id="add-ponVendorIdIncluded"
+                checked={formData.ponVendorIdIncluded !== false}
+                onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, ponVendorIdIncluded: checked }))}
+              />
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="serialNumber">Serial Number *</Label>
@@ -805,8 +929,19 @@ function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: 
                 value={formData.serialNumber}
                 onChange={(e) => handleChange("serialNumber", e.target.value)}
                 placeholder="SN123456"
-                disabled
+                disabled={!allowLocalDeviceEdit}
               />
+              {formData.ponSerial && (formData.deviceType === "ONT" || formData.deviceType === "Router") && (
+                <p className="text-xs text-muted-foreground">
+                  OLT serial: <span className="font-mono">{formData.ponVendorIdIncluded === false ? formData.ponSerial.toUpperCase() : (() => {
+                    const vendor = formData.ponSerial!.slice(0, 4)
+                    const rest = formData.ponSerial!.slice(4)
+                    return /^[0-9A-Fa-f]{16}$/.test(formData.ponSerial!)
+                      ? formData.ponSerial!.toUpperCase()
+                      : vendor.split("").map(ch => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("").toUpperCase() + rest.toUpperCase()
+                  })()}</span>
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="macAddress">MAC Address</Label>
@@ -816,7 +951,7 @@ function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: 
                 onChange={(e) => handleChange("macAddress", e.target.value)}
                 onBlur={handleMacBlur}
                 placeholder="xxxx.xxxx.xxxx"
-                disabled
+                disabled={!allowLocalDeviceEdit}
               />
             </div>
           </div>
@@ -828,7 +963,7 @@ function DeviceDialog({ open, onOpenChange, device, onSave, customerBranchId }: 
                 value={formData.ponSerial}
                 onChange={(e) => handleChange("ponSerial", e.target.value)}
                 placeholder="e.g., ALCLF12345678"
-                disabled
+                disabled={!allowLocalDeviceEdit}
               />
             </div>
           </div>
@@ -1629,7 +1764,7 @@ import { TR069DeviceWanConnections } from "@/components/tr069/device-wan-connect
 // ==================== Main Component ====================
 export function AddCustomerForm() {
   const router = useRouter()
-  const { user } = useAuth()
+  const { user, hasPermission } = useAuth()
   const [isMounted, setIsMounted] = useState(false)
 
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -1649,7 +1784,11 @@ export function AddCustomerForm() {
 
   const roleStr = typeof user?.role === 'string' ? user.role : (user?.role?.name || '')
   const normalizedRole = roleStr.toLowerCase()
-  const isAdmin = normalizedRole === "admin" || normalizedRole === "isp_admin" || normalizedRole === "administrator" || normalizedRole.startsWith("global ");
+  const isAdmin = Boolean((user as any)?.isPlatformSuperAdmin) || normalizedRole === "admin" || normalizedRole === "isp_admin" || normalizedRole === "administrator" || normalizedRole === "super_admin" || normalizedRole === "super admin" || normalizedRole === "superadmin" || normalizedRole.startsWith("global ");
+  const canSkipDropWire = isAdmin || hasPermission("customer_skip_dropwire");
+
+  const [skipDropWire, setSkipDropWire] = useState(false)
+  const [skipDropWireReason, setSkipDropWireReason] = useState("")
 
   const handleVerifySecretKey = useCallback(() => {
     if (typedSecretKey === systemSecretKey) {
@@ -2922,12 +3061,16 @@ export function AddCustomerForm() {
           String(d.deviceType || "").toUpperCase() === "DROPWIRE" &&
           (Boolean(d.inventoryItemId) || Boolean(String((d as any).accountingItemName || d.model || "").trim()))
         )
-        if (!hasOnt || !hasDropWire) {
-          newErrors.devices = !hasOnt && !hasDropWire
+        const dropWireBypassed = canSkipDropWire && skipDropWire
+        if (!hasOnt || (!hasDropWire && !dropWireBypassed)) {
+          newErrors.devices = !hasOnt && !hasDropWire && !dropWireBypassed
             ? "Both an ONT device and a Drop Wire item from inventory are compulsory"
             : !hasOnt
               ? "Please select an ONT device from inventory"
               : "Please select a Drop Wire item from inventory"
+          isValid = false
+        } else if (dropWireBypassed && !skipDropWireReason.trim()) {
+          newErrors.devices = "Please enter a reason why Drop Wire from inventory is not required (e.g. subscriber already has existing drop wire)"
           isValid = false
         }
       }
@@ -3053,6 +3196,10 @@ export function AddCustomerForm() {
 
       if (serviceDetails.subscribedPkgId) formData.append("subscribedPkgId", serviceDetails.subscribedPkgId)
       if (serviceDetails.dropWireMeters) formData.append("dropWireMeters", serviceDetails.dropWireMeters)
+      if (canSkipDropWire && skipDropWire) {
+        formData.append("skipDropWire", "true")
+        formData.append("skipDropWireReason", skipDropWireReason.trim())
+      }
 
       if (referenceDetails.membershipId) formData.append("membershipId", referenceDetails.membershipId)
       if (referenceDetails.installedById) formData.append("installedById", referenceDetails.installedById)
@@ -3132,13 +3279,24 @@ export function AddCustomerForm() {
           setIsProvisioning(false)
           return
         }
+        const fullCustomerName = [formValues.firstName, formValues.middleName, formValues.lastName]
+          .map((s) => String(s || "").trim())
+          .filter(Boolean)
+          .join(" ")
+        const validRadiusCred = wirelessCredentials.find(c => c.username)
+        const addressText = [formValues.streetAddress, formValues.city, formValues.state, formValues.zipCode]
+          .map((s) => String(s || "").trim())
+          .filter(Boolean)
+          .join(", ")
         servicesPayload.push({
           service: accountingService.code,
           data: {
-            Name: `${formValues.firstName} ${formValues.lastName}`,
+            Name: fullCustomerName,
+            name: fullCustomerName,
+            username: validRadiusCred?.username || createdCustomer.customerUniqueId || "",
             ReferenceId: createdCustomer.customerUniqueId,
             PanNo: formValues.panNumber,
-            Address: `${formValues.streetAddress}, ${formValues.city}, ${formValues.state}, ${formValues.zipCode}`,
+            Address: addressText,
             City: formValues.city,
             Province: formValues.state,
             PostalCode: formValues.zipCode,
@@ -3146,7 +3304,7 @@ export function AddCustomerForm() {
             Phone: formValues.phoneNumber,
             Email: formValues.email,
             Website: '',
-            ContactPerson: `${formValues.firstName} ${formValues.lastName}`,
+            ContactPerson: fullCustomerName,
             ContactPersonPhone: formValues.phoneNumber,
             Bank: '',
             AcNo: '',
@@ -4965,7 +5123,9 @@ export function AddCustomerForm() {
                           <div className="flex items-center gap-2">
                             <Label>Customer Devices</Label>
                             <Badge variant={isResellerBranch ? "secondary" : "outline"} className="text-[10px]">
-                              {isResellerBranch ? "Reseller Branch: Optional" : "ONT & Drop Wire Compulsory"}
+                              {isResellerBranch
+                                ? "Reseller Branch: Optional"
+                                : (canSkipDropWire && skipDropWire ? "ONT Compulsory (Existing Drop Wire)" : "ONT & Drop Wire Compulsory")}
                             </Badge>
                           </div>
                           <Button type="button" variant="outline" size="sm" onClick={() => setDeviceDialogOpen(true)}>
@@ -4973,6 +5133,38 @@ export function AddCustomerForm() {
                             Add Device
                           </Button>
                         </div>
+
+                        {!isResellerBranch && canSkipDropWire && (
+                          <div className="rounded-lg border border-amber-200 bg-amber-50/60 dark:border-amber-800/60 dark:bg-amber-950/20 p-3 space-y-2.5">
+                            <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={skipDropWire}
+                                onChange={(e) => {
+                                  setSkipDropWire(e.target.checked)
+                                  if (!e.target.checked) setSkipDropWireReason("")
+                                }}
+                                className="h-4 w-4 rounded border-input"
+                              />
+                              <span>Subscriber already has Drop Wire (Existing / Customer-owned — skip inventory Drop Wire)</span>
+                            </label>
+                            {skipDropWire && (
+                              <div className="space-y-1">
+                                <Label htmlFor="skipDropWireReason" className="text-xs font-semibold">
+                                  Reason for Existing / Customer-Owned Drop Wire <span className="text-red-500">*</span>
+                                </Label>
+                                <Input
+                                  id="skipDropWireReason"
+                                  value={skipDropWireReason}
+                                  onChange={(e) => setSkipDropWireReason(e.target.value)}
+                                  placeholder="e.g., Reused existing building fiber / Customer-owned drop wire"
+                                  className="h-8 text-xs bg-background"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         {errors.devices && <p className="text-sm text-red-500">{errors.devices}</p>}
 
                         {devices.length === 0 ? (

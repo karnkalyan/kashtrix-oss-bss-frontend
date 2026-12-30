@@ -159,6 +159,9 @@ export function TR069DeviceLanInfo({ deviceId }: TR069DeviceLanInfoProps) {
                         ...response.data.lanConfiguration.parameters
                     });
                 }
+                if (refresh) {
+                    toast.success("Refreshed LAN & DHCP configuration from ACS");
+                }
                 setError(null);
             } else {
                 setDeviceDetails(null);

@@ -102,6 +102,9 @@ export function AgentChat({ initialAgentId }: { initialAgentId?: string }) {
   useEffect(() => {
     const ws = getWebSocketClient()
     if (!ws) return
+    if (!ws.isConnected?.()) {
+      ws.connect().catch(() => undefined)
+    }
     const handleWorkforceEvent = (evt: WorkforceTraceEvent) => {
       if (!evt || typeof evt !== "object") return
       setLiveWorkforceEvents(prev => {

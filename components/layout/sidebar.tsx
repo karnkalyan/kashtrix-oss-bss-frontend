@@ -32,6 +32,11 @@ import {
   Building2,
   Navigation,
   Globe,
+  Mail,
+  KeyRound,
+  HardDrive,
+  ArrowRightLeft,
+  Radio,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -40,6 +45,7 @@ import Link from "next/link"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { apiRequest, buildApiAssetUrl } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { BrandLogo } from "@/components/brand-logo"
 
 interface SidebarProps {
@@ -89,76 +95,28 @@ type ActiveIspResponse = {
 }
 
 
-// Organize menu items into categories
+// Organize menu items into enterprise OSS/BSS categories
 const menuCategories: MenuCategory[] = [
   {
-    category: "Dashboard",
+    category: "Command Center",
     items: [
       {
-        title: "Dashboard",
+        title: "Dashboards",
         icon: Activity,
         permission: "dashboard_view",
         submenu: [
-          { title: "Overview", href: "/dashboard/overview", permission: "dashboard_overview" },
+          { title: "Executive Overview", href: "/dashboard/overview", permission: "dashboard_overview" },
           { title: "Real-Time Monitoring", href: "/dashboard/real-time", permission: "dashboard_realtime" },
-          { title: "Main Dashboard", href: "/dashboards/main", permission: "dashboard_main" },
-          { title: "Today's Dashboard", href: "/dashboards/today", permission: "dashboard_today" },
-          { title: "Customer Dashboard", href: "/dashboards/customer", permission: "dashboard_customer" },
-          { title: "Expiring Dashboard", href: "/dashboards/expiring", permission: "dashboard_expiring" },
-          { title: "Finance Dashboard", href: "/dashboards/finance", permission: "dashboard_finance" },
-          { title: "NAS Dashboard", href: "/dashboards/nas", permission: "dashboard_nas" },
-          { title: "System Information", href: "/dashboards/system-information", permission: "dashboard_system_info" },
-          { title: "Ticket Dashboard", href: "/dashboards/tickets", permission: "dashboard_tickets" },
-          { title: "Task Dashboard", href: "/dashboards/tasks", permission: "dashboard_tasks" },
-          { title: "Billing Dashboard", href: "/dashboards/billing", permission: "dashboard_billing" },
-        ],
-      },
-    ],
-  },
-  {
-    category: "Administration",
-    items: [
-      {
-        title: "Access Control",
-        icon: Shield,
-        permission: "users_read",
-        submenu: [
-          { title: "User Accounts", href: "/admin/users", permission: "users_read" },
-          { title: "Roles & Permissions", href: "/admin/roles", permission: "roles_read" },
-          { title: "Access Audit Trail", href: "/admin/audit-log", permission: "audit_log_read" },
-        ],
-      },
-      {
-        title: "Customers",
-        icon: Users,
-        permission: "customer_read",
-        submenu: [
-          { title: "Customer Directory", href: "/customers/all", permission: "customers_list" },
-          { title: "Create Customer", href: "/customers/new", permission: "customers_create" },
-        ],
-      },
-      {
-        title: "Branches",
-        icon: Building,
-        permission: "branches_read",
-        submenu: [
-          { title: "Branch Directory", href: "/branch", permission: "branches_read" },
-        ],
-      },
-      {
-        title: "Departments",
-        icon: Building,
-        permission: "departments_read",
-        submenu: [
-          { title: "Department Directory", href: "/department", permission: "departments_read" },
-        ],
-      },
-      {
-        title: "Memberships",
-        icon: Crown,
-        permission: "membership_read",
-        submenu: [
-          { title: "Membership Plans", href: "/membership", permission: "membership_read" },
+          { title: "Main Operations", href: "/dashboards/main", permission: "dashboard_main" },
+          { title: "Today's Snapshot", href: "/dashboards/today", permission: "dashboard_today" },
+          { title: "Subscriber Analytics", href: "/dashboards/customer", permission: "dashboard_customer" },
+          { title: "Expiring Accounts", href: "/dashboards/expiring", permission: "dashboard_expiring" },
+          { title: "Finance Overview", href: "/dashboards/finance", permission: "dashboard_finance" },
+          { title: "Billing Overview", href: "/dashboards/billing", permission: "dashboard_billing" },
+          { title: "NAS & Sessions", href: "/dashboards/nas", permission: "dashboard_nas" },
+          { title: "Tickets Overview", href: "/dashboards/tickets", permission: "dashboard_tickets" },
+          { title: "Tasks Overview", href: "/dashboards/tasks", permission: "dashboard_tasks" },
+          { title: "System Health", href: "/dashboards/system-information", permission: "dashboard_system_info" },
         ],
       },
     ],
@@ -211,10 +169,116 @@ const menuCategories: MenuCategory[] = [
     ],
   },
   {
-    category: "Sales & Marketing",
+    category: "Network & Optical Plant",
     items: [
       {
-        title: "Leads",
+        title: "NOC & Operations",
+        icon: Activity,
+        permission: ["dashboard_view", "devices_view", "olt_read"],
+        submenu: [
+          { title: "NOC Dashboard", href: "/noc/dashboard", permission: ["dashboard_view", "devices_view", "olt_read"] },
+          { title: "NOC Overview", href: "/noc", permission: ["dashboard_view", "devices_view", "olt_read"] },
+          { title: "NOC Live Topology", href: "/network/topology", permission: ["dashboard_view", "devices_view", "olt_read"] },
+          { title: "Network Monitoring", href: "/monitoring/dashboard", permission: ["dashboard_view", "devices_view", "olt_read"] },
+          { title: "Monitoring Overview", href: "/monitoring", permission: ["dashboard_view", "devices_view", "olt_read"] },
+          { title: "Technical Dashboard", href: "/technical-dashboard", permission: ["dashboard_view", "devices_view", "olt_read"] },
+          { title: "Network Topology", href: "/networking/topology", permission: ["dashboard_view", "devices_view", "olt_read"] },
+          { title: "ONT Signal & Outages", href: "/network/ont-analytics", permission: ["olt_read", "devices_view", "dashboard_view"] },
+        ],
+      },
+      {
+        title: "Fiber GIS & PON",
+        icon: Cable,
+        permission: "olt_read",
+        submenu: [
+          { title: "Fiber GIS Map", href: "/fiber/map", permission: "olt_read" },
+          { title: "OLT Management", href: "/fiber/olt", permission: "olt_read" },
+          { title: "ONU / ONT Inventory", href: "/network/onts", permission: "olt_read" },
+          { title: "ONUs", href: "/network/onus", permission: "olt_read" },
+          { title: "Discovered ONUs", href: "/network/discovered-onus", permission: "olt_read" },
+          { title: "Splitter Management", href: "/fiber/splitter", permission: "olt_read" },
+          { title: "Nearby Splitters", href: "/fiber/splitters/nearby", permission: "tasks_read_self" },
+          { title: "Fiber Networks", href: "/fiber/networks", permission: "olt_read" },
+          { title: "Fiber Service", href: "/fiber/service", permission: "olt_read" },
+        ],
+      },
+      {
+        title: "Hardware & Fleet",
+        icon: Router,
+        permission: ["devices_view", "olt_read", "nas_read"],
+        submenu: [
+          { title: "All Managed Devices", href: "/device-management/all", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "MikroTik Routers", href: "/device-management/mikrotik", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "Cisco Switches & Routers", href: "/device-management/cisco", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "Huawei OLTs", href: "/device-management/huawei-olt", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "Nokia OLTs", href: "/device-management/nokia-olt", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "Nokia BNG", href: "/device-management/nokia-bng", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "BDCOM OLTs", href: "/device-management/bdcom", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "C-DATA OLTs", href: "/device-management/cdata", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "VSOL OLTs", href: "/device-management/vsol", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "Juniper Switches", href: "/device-management/juniper-switch", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "Juniper BRAS", href: "/device-management/juniper-bras", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "FortiGate Firewalls", href: "/device-management/fortiget-firewall", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "Palo Alto Firewalls", href: "/device-management/alto-palo", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "Sophos Firewalls", href: "/device-management/sophos", permission: ["devices_view", "olt_read", "nas_read"] },
+          { title: "Linux Servers", href: "/device-management/linux-server", permission: ["devices_view", "olt_read", "nas_read"] },
+        ],
+      },
+      {
+        title: "Config Backups",
+        icon: HardDrive,
+        href: "/network/config-backups",
+        permission: ["olt_read", "devices_view", "settings_read"],
+      },
+      {
+        title: "OLT / Device Migration",
+        icon: ArrowRightLeft,
+        href: "/network/device-migration",
+        permission: ["olt_read", "devices_view"],
+      },
+      {
+        title: "TR-069 ACS",
+        icon: Radio,
+        permission: ["devices_view", "olt_read", "dashboard_view"],
+        submenu: [
+          { title: "ACS Devices & Proxy", href: "/tr069", permission: ["devices_view", "olt_read", "dashboard_view"] },
+          { title: "Presets & Profiles", href: "/tr069/presets", permission: ["devices_view", "olt_read", "dashboard_view"] },
+          { title: "Provisions", href: "/tr069/provisions", permission: ["devices_view", "olt_read", "dashboard_view"] },
+          { title: "Firmware Engine", href: "/tr069/files", permission: ["devices_view", "olt_read", "dashboard_view"] },
+          { title: "Virtual Parameters", href: "/tr069/virtual-parameters", permission: ["devices_view", "olt_read", "dashboard_view"] },
+          { title: "Virtual Hosts", href: "/tr069/virtual-hosts", permission: ["devices_view", "olt_read", "dashboard_view"] },
+          { title: "ACS Configuration", href: "/tr069/config", permission: ["devices_view", "olt_read", "dashboard_view"] },
+          { title: "ACS Users", href: "/tr069/users", permission: ["devices_view", "olt_read", "dashboard_view"] },
+          { title: "ACS Permissions", href: "/tr069/permissions", permission: ["devices_view", "olt_read", "dashboard_view"] },
+        ],
+      },
+      {
+        title: "NAS & RADIUS",
+        icon: Server,
+        permission: ["nas_read", "radius_disconnect", "customer_read", "dashboard_view"],
+        submenu: [
+          { title: "Live Active Sessions", href: "/radius/sessions", permission: ["customer_read", "radius_disconnect", "nas_read", "dashboard_view"] },
+          { title: "Session Control", href: "/radius/disconnect", permission: ["radius_disconnect", "customer_read"] },
+          { title: "NAS Directory", href: "/nas", permission: "nas_read" },
+          { title: "Register NAS", href: "/nas/new", permission: "nas_create" },
+        ],
+      },
+    ],
+  },
+  {
+    category: "Subscribers & Growth",
+    items: [
+      {
+        title: "Subscribers",
+        icon: Users,
+        permission: "customer_read",
+        submenu: [
+          { title: "Customer Directory", href: "/customers/all", permission: "customers_list" },
+          { title: "New Subscriber", href: "/customers/new", permission: "customers_create" },
+        ],
+      },
+      {
+        title: "CRM & Leads",
         icon: UserPlus,
         permission: "lead_read",
         submenu: [
@@ -230,12 +294,10 @@ const menuCategories: MenuCategory[] = [
         ],
       },
       {
-        title: "Existing ISP",
+        title: "Competitor ISPs",
         icon: RefreshCw,
+        href: "/existing-isp",
         permission: "existingisp_read",
-        submenu: [
-          { title: "Existing ISP", href: "/existing-isp", permission: "existingisp_read" },
-        ],
       },
       {
         title: "SMS Campaigns",
@@ -246,186 +308,27 @@ const menuCategories: MenuCategory[] = [
     ],
   },
   {
-    category: "Network Infrastructure",
+    category: "Finance & Billing",
     items: [
       {
-        title: "NAS",
-        icon: Server,
-        permission: "nas_read",
-        submenu: [
-          { title: "NAS Directory", href: "/nas", permission: "nas_read" },
-          { title: "Register NAS", href: "/nas/new", permission: "nas_create" },
-        ],
-      },
-      {
-        title: "Devices",
-        icon: Router,
-        permission: ["devices_view", "olt_read", "nas_read"],
-        submenu: [
-          { title: "Device Inventory", href: "/device-management/all", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "MikroTik Management", href: "/device-management/mikrotik", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "Cisco Network Devices", href: "/device-management/cisco", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "Huawei OLTs", href: "/device-management/huawei-olt", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "Nokia BNG", href: "/device-management/nokia-bng", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "BDCOM OLTs", href: "/device-management/bdcom", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "C-DATA OLTs", href: "/device-management/cdata", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "VSOL", href: "/device-management/vsol", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "Nokia OLTs", href: "/device-management/nokia-olt", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "FortiGate Firewall", href: "/device-management/fortiget-firewall", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "Palo Alto Networks", href: "/device-management/alto-palo", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "Sophos Firewalls", href: "/device-management/sophos", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "Linux Servers", href: "/device-management/linux-server", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "Juniper Switches", href: "/device-management/juniper-switch", permission: ["devices_view", "olt_read", "nas_read"] },
-          { title: "Juniper BRAS", href: "/device-management/juniper-bras", permission: ["devices_view", "olt_read", "nas_read"] },
-        ],
-      },
-      {
-        title: "Session Control",
-        icon: Server,
-        href: "/radius/disconnect",
-        permission: "radius_disconnect",
-      },
-    ],
-  },
-  {
-    category: "Access Networks",
-    items: [
-      {
-        title: "Network Ops",
-        icon: Activity,
-        permission: ["dashboard_view", "devices_view", "olt_read"],
-        submenu: [
-          { title: "Network Monitoring", href: "/monitoring/dashboard", permission: ["dashboard_view", "devices_view", "olt_read"] },
-          { title: "Monitoring Overview", href: "/monitoring", permission: ["dashboard_view", "devices_view", "olt_read"] },
-          { title: "NOC Dashboard", href: "/noc/dashboard", permission: ["dashboard_view", "devices_view", "olt_read"] },
-          { title: "NOC Overview", href: "/noc", permission: ["dashboard_view", "devices_view", "olt_read"] },
-          { title: "Technical Dashboard", href: "/technical-dashboard", permission: ["dashboard_view", "devices_view", "olt_read"] },
-          { title: "Network Topology", href: "/networking/topology", permission: ["dashboard_view", "devices_view", "olt_read"] },
-          { title: "ONU / ONT Inventory", href: "/network/onts", permission: "olt_read" },
-          { title: "ONUs", href: "/network/onus", permission: "olt_read" },
-          { title: "Discovered ONUs", href: "/network/discovered-onus", permission: "olt_read" },
-        ],
-      },
-      {
-        title: "Fiber",
-        icon: Cable,
-        permission: "olt_read",
-        submenu: [
-          { title: "Fiber Networks", href: "/fiber/networks", permission: "olt_read" },
-          { title: "Fiber Map", href: "/fiber/map", permission: "olt_read" },
-          { title: "Fiber Service", href: "/fiber/service", permission: "olt_read" },
-          { title: "OLT Management", href: "/fiber/olt", permission: "olt_read" },
-          { title: "Splitter Management", href: "/fiber/splitter", permission: "olt_read" },
-          { title: "ONU / ONT Inventory", href: "/network/onts", permission: "olt_read" },
-          { title: "Get Splitters", href: "/fiber/splitters/nearby", permission: "tasks_read_self" },
-        ],
-      },
-      {
-        title: "Inventory",
-        icon: Package,
-        permission: "inventory_read",
-        submenu: [
-          { title: "Inventory Assignments", href: "/inventory", permission: "inventory_manage" },
-          { title: "Add Stock Item", href: "/inventory/add", permission: "inventory_manage" },
-          { title: "Bulk Inventory", href: "/inventory/bulk", permission: "bulk_inventory_read" },
-          { title: "Bulk Assignments", href: "/inventory/bulk/assignments", permission: "bulk_inventory_read" },
-          { title: "Warehouses", href: "/inventory/warehouses", permission: "inventory_read" },
-          { title: "Requisitions", href: "/inventory/requisitions", permission: "inventory_read" },
-          { title: "Delivery Challans", href: "/inventory/challans", permission: "inventory_read" },
-          { title: "Stock Reconciliation", href: "/inventory/reconciliation", permission: "inventory_read" },
-          { title: "Branch Quantities", href: "/inventory/branch-quantities", permission: "inventory_read" },
-          { title: "Import Inventory", href: "/inventory/import", permission: "inventory_manage" },
-          { title: "Device Lifecycle", href: "/inventory/lifecycle", permission: "inventory_read" },
-          { title: "Vendors", href: "/vendors", permission: "settings_read" },
-        ],
-      },
-      {
-        title: "TR-069 ACS",
-        icon: Router,
-        permission: ["devices_view", "olt_read", "dashboard_view"],
-        submenu: [
-          { title: "ACS Dashboard", href: "/tr069", permission: ["devices_view", "olt_read", "dashboard_view"] },
-          { title: "Presets & Profiles", href: "/tr069/presets", permission: ["devices_view", "olt_read", "dashboard_view"] },
-          { title: "Provisions", href: "/tr069/provisions", permission: ["devices_view", "olt_read", "dashboard_view"] },
-          { title: "Firmware Files", href: "/tr069/files", permission: ["devices_view", "olt_read", "dashboard_view"] },
-          { title: "Virtual Parameters", href: "/tr069/virtual-parameters", permission: ["devices_view", "olt_read", "dashboard_view"] },
-          { title: "Virtual Hosts", href: "/tr069/virtual-hosts", permission: ["devices_view", "olt_read", "dashboard_view"] },
-          { title: "ACS Configuration", href: "/tr069/config", permission: ["devices_view", "olt_read", "dashboard_view"] },
-          { title: "ACS Users", href: "/tr069/users", permission: ["devices_view", "olt_read", "dashboard_view"] },
-          { title: "ACS Permissions", href: "/tr069/permissions", permission: ["devices_view", "olt_read", "dashboard_view"] },
-        ],
-      },
-      {
-        title: "Drum Management",
-        icon: Cable,
-        permission: "drums_read",
-        submenu: [
-          { title: "Drums", href: "/drums", permission: "drums_read" },
-          { title: "Drum Assignments", href: "/drums/assignments", permission: "drums_read" },
-        ],
-      },
-    ],
-  },
-  {
-    category: "Services",
-    items: [
-      {
-        title: "Integrations / 3rd Party Services",
-        icon: ListChecks,
-        permission: "services_read",
-        submenu: [
-          { title: "Service Catalog", href: "/services", permission: "services_read" },
-          { title: "Service Settings", href: "/services/settings", permission: "services_manage" },
-          { title: "Register Service", href: "/services/add", permission: "services_manage" },
-          { title: "NetTV Service", href: "/nettv", permission: "services_read" },
-          { title: "Tshul Accounting", href: "/tshul", permission: "services_read" },
-          { title: "Nepurix Accounting", href: "/nepurix", permission: "services_read" },
-          { title: "RADIUS Service", href: "/radius", permission: "services_read" },
-          { title: "Payment Gateways", href: "/services/payment-gateways", permission: "services_read" },
-          { title: "eSewa Transactions", href: "/services/esewa", permission: "services_read" },
-          { title: "Khalti Transactions", href: "/services/khalti", permission: "services_read" },
-          { title: "NEPALPAY QR Transactions", href: "/services/nepalpay", permission: "services_read" },
-          { title: "External Payment Setup", href: "/services/externalpayment", permission: "services_read" },
-          { title: "External Payment API", href: "/externalpayment", permission: "services_read" },
-          { title: "Aakash SMS Setup", href: "/services/aakashsms", permission: "services_read" },
-          { title: "Kashtrix SMS Gateway", href: "/services/kashtrix-sms-gateway", permission: "services_read" },
-          { title: "WhatsApp Service", href: "/services/whatsapp", permission: "services_read" },
-          { title: "VoIP / PBX Service", href: "/voip", permission: ["services_read", "asterisk_read", "nav_yeastar"] },
-          { title: "Yeastar PBX", href: "/yeaster", permission: "nav_yeastar" },
-          { title: "Asterisk PBX", href: "/asterisk", permission: "asterisk_read" },
-        ],
-      },
-      {
-        title: "External Payment API Requests",
-        icon: Globe,
-        href: "/externalpayment",
-        permission: "services_read",
-      },
-    ],
-  },
-  {
-    category: "Finance",
-    items: [
-      {
-        title: "Billing",
+        title: "Billing & Wallets",
         icon: Receipt,
         permission: "billing_read",
         submenu: [
           { title: "Accounting Dashboard", href: "/accounting", permission: "billing_read" },
+          { title: "Invoices", href: "/finance/invoices", permission: ["billing_read", "billing_read_self"] },
+          { title: "Recharge", href: "/finance/recharge", permission: "billing_read_self" },
+          { title: "Renewals", href: "/finance/renew", permission: "billing_read_self" },
+          { title: "Invoice Ranges", href: "/finance/invoice-ranges", permission: "billing_update" },
           { title: "Prepaid Wallets", href: "/finance/wallet", permission: ["billing_read", "wallet_view"] },
           { title: "Company Wallet", href: "/finance/wallet/company", permission: ["billing_read", "wallet_view"] },
           { title: "Organization Wallets", href: "/finance/wallet/organizations", permission: ["billing_read", "wallet_view"] },
           { title: "Branch Wallets", href: "/finance/wallet/branches", permission: ["billing_read", "wallet_view"] },
           { title: "Wallet Transactions", href: "/finance/wallet/transactions", permission: ["billing_read", "wallet_view"] },
-          { title: "Invoices", href: "/finance/invoices", permission: ["billing_read", "billing_read_self"] },
-          { title: "Invoice Ranges", href: "/finance/invoice-ranges", permission: "billing_update" },
-          { title: "Recharge", href: "/finance/recharge", permission: "billing_read_self" },
-          { title: "Renewals", href: "/finance/renew", permission: "billing_read_self" },
-          { title: "Branch Requests", href: "/finance/requests", permission: "billing_read" },
         ],
       },
       {
-        title: "Resellers",
+        title: "Reseller Network",
         icon: Building2,
         permission: "branch_read",
         submenu: [
@@ -436,43 +339,160 @@ const menuCategories: MenuCategory[] = [
     ],
   },
   {
-    category: "Operations",
+    category: "Supply Chain & Field",
     items: [
       {
-        title: "Tasks",
-        icon: ListChecks,
-        permission: "tasks_manage",
+        title: "Inventory",
+        icon: Package,
+        permission: "inventory_read",
         submenu: [
-          { title: "Tasks", href: "/tasks", permission: "tasks_manage" },
+          { title: "Inventory Assignments", href: "/inventory", permission: "inventory_manage" },
+          { title: "Add Stock Item", href: "/inventory/add", permission: "inventory_manage" },
+          { title: "Warehouses", href: "/inventory/warehouses", permission: "inventory_read" },
+          { title: "Bulk Inventory", href: "/inventory/bulk", permission: "bulk_inventory_read" },
+          { title: "Bulk Assignments", href: "/inventory/bulk/assignments", permission: "bulk_inventory_read" },
+          { title: "Requisitions", href: "/inventory/requisitions", permission: "inventory_read" },
+          { title: "Delivery Challans", href: "/inventory/challans", permission: "inventory_read" },
+          { title: "Stock Requisition", href: "/inventory/stock-requisition", permission: ["nav_inventory_requisition", "nav_finance_requests", "inventory_read", "billing_read"] },
+          { title: "Stock Out", href: "/inventory/stock-out", permission: ["nav_inventory_stock_out", "inventory_manage"] },
+          { title: "Stock Receive", href: "/inventory/stock-receive", permission: ["nav_inventory_stock_receive", "inventory_read"] },
+          { title: "Stock Reconciliation", href: "/inventory/reconciliation", permission: "inventory_read" },
+          { title: "Branch Quantities", href: "/inventory/branch-quantities", permission: "inventory_read" },
+          { title: "Import Inventory", href: "/inventory/import", permission: "inventory_manage" },
+          { title: "Device Lifecycle", href: "/inventory/lifecycle", permission: "inventory_read" },
+          { title: "Vendors", href: "/vendors", permission: "settings_read" },
         ],
       },
       {
-        title: "Field Staff GPS",
+        title: "Fiber Drums",
+        icon: Cable,
+        permission: "drums_read",
+        submenu: [
+          { title: "Drum Inventory", href: "/drums", permission: "drums_read" },
+          { title: "Drum Assignments", href: "/drums/assignments", permission: "drums_read" },
+        ],
+      },
+      {
+        title: "Field Operations",
         icon: Navigation,
-        permission: "branch_read",
-        href: "/admin/field-staff",
+        permission: ["tasks_manage", "branch_read"],
+        submenu: [
+          { title: "Tasks & Dispatch", href: "/tasks", permission: "tasks_manage" },
+          { title: "Field Staff Live GPS", href: "/admin/field-staff", permission: "branch_read" },
+        ],
       },
     ],
   },
   {
-    category: "Support",
+    category: "Integrations",
     items: [
       {
-        title: "Support Tickets",
+        title: "3rd-Party Services",
+        icon: ListChecks,
+        permission: "services_read",
+        submenu: [
+          { title: "Service Catalog", href: "/services", permission: "services_read" },
+          { title: "Service Settings", href: "/services/settings", permission: "services_manage" },
+          { title: "Register Service", href: "/services/add", permission: "services_manage" },
+          { title: "Payment Gateways", href: "/services/payment-gateways", permission: "services_read" },
+          { title: "eSewa Transactions", href: "/services/esewa", permission: "services_read" },
+          { title: "Khalti Transactions", href: "/services/khalti", permission: "services_read" },
+          { title: "NEPALPAY QR", href: "/services/nepalpay", permission: "services_read" },
+          { title: "External Payment Setup", href: "/services/externalpayment", permission: "services_read" },
+          { title: "RADIUS Service", href: "/radius", permission: "services_read" },
+          { title: "IPTV Dashboard", href: "/iptv", permission: "services_read" },
+          { title: "Tshul Accounting", href: "/tshul", permission: "services_read" },
+          { title: "Nepurix Accounting", href: "/nepurix", permission: "services_read" },
+          { title: "Kashtrix SMS Gateway", href: "/services/kashtrix-sms-gateway", permission: "services_read" },
+          { title: "Aakash SMS Setup", href: "/services/aakashsms", permission: "services_read" },
+          { title: "WhatsApp Cloud", href: "/services/whatsapp", permission: "services_read" },
+          { title: "VoIP / PBX Hub", href: "/voip", permission: ["services_read", "asterisk_read", "nav_yeastar"] },
+          { title: "Yeastar PBX", href: "/yeaster", permission: "nav_yeastar" },
+          { title: "Asterisk PBX", href: "/asterisk", permission: "asterisk_read" },
+        ],
+      },
+    ],
+  },
+  {
+    category: "Support & Comms",
+    items: [
+      {
+        title: "Helpdesk & Forum",
         icon: HelpCircle,
-        permission: "tickets_manage",
+        permission: ["tickets_manage", "nav_support_software_forum"],
         submenu: [
           { title: "Ticket Queue", href: "/tickets", permission: "tickets_manage" },
           { title: "Open Ticket", href: "/tickets/create", permission: "tickets_create" },
+          { title: "Software Support Forum", href: "/support/software-forum", permission: "nav_support_software_forum" },
+        ],
+      },
+      {
+        title: "Communications",
+        icon: MessageSquare,
+        permission: "dashboard_view",
+        submenu: [
+          { title: "Internal Messaging", href: "/messages", permission: "dashboard_view" },
+          { title: "Webmail", href: "/mail", permission: "dashboard_view" },
+          { title: "Mail & SMS Templates", href: "/mail/templates", permission: "settings_read" },
+          { title: "Notifications", href: "/notifications", permission: "dashboard_view" },
+          { title: "Notices", href: "/notices", permission: "dashboard_view" },
+          { title: "Push Notifications", href: "/notifications/push", permission: "dashboard_view" },
         ],
       },
     ],
   },
   {
-    category: "System",
+    category: "AI & Administration",
     items: [
       {
-        title: "Settings",
+        title: "AI Workforce",
+        icon: Bot,
+        permission: "dashboard_view",
+        submenu: [
+          { title: "Virtual Workgroup Office", href: "/ai-agents/workforce", permission: "dashboard_view" },
+          { title: "AI Dashboard", href: "/ai-agents", permission: "dashboard_view" },
+          { title: "AI Chat", href: "/ai-agents/chat", permission: "dashboard_view" },
+          { title: "Agent Directory", href: "/ai-agents/directory", permission: "dashboard_view" },
+          { title: "Create AI Agent", href: "/ai-agents/create", permission: "dashboard_view" },
+          { title: "Conversations", href: "/ai-agents/conversations", permission: "dashboard_view" },
+          { title: "Agent Tasks", href: "/ai-agents/tasks", permission: "dashboard_view" },
+          { title: "Approvals", href: "/ai-agents/approvals", permission: "dashboard_view" },
+          { title: "Knowledge Base", href: "/ai-agents/knowledge", permission: "dashboard_view" },
+          { title: "Tools & Integrations", href: "/ai-agents/tools", permission: "dashboard_view" },
+          { title: "Activity Feed", href: "/ai-agents/activity", permission: "dashboard_view" },
+          { title: "Analytics", href: "/ai-agents/analytics", permission: "dashboard_view" },
+          { title: "Usage & Cost", href: "/ai-agents/usage", permission: "dashboard_view" },
+          { title: "AI Audit Logs", href: "/ai-agents/audit-logs", permission: "dashboard_view" },
+          { title: "Permissions", href: "/ai-agents/permissions", permission: "dashboard_view" },
+          { title: "Versions", href: "/ai-agents/versions", permission: "dashboard_view" },
+          { title: "AI Settings", href: "/ai-agents/settings", permission: "settings_read" },
+        ],
+      },
+      {
+        title: "Organization & Access",
+        icon: Shield,
+        permission: ["users_read", "roles_read", "branches_read", "departments_read", "membership_read"],
+        submenu: [
+          { title: "User Accounts", href: "/admin/users", permission: "users_read" },
+          { title: "Roles & Permissions", href: "/admin/roles", permission: "roles_read" },
+          { title: "Branches", href: "/branch", permission: "branches_read" },
+          { title: "Departments", href: "/department", permission: "departments_read" },
+          { title: "Membership Plans", href: "/membership", permission: "membership_read" },
+          { title: "Access Audit Trail", href: "/admin/audit-log", permission: "audit_log_read" },
+        ],
+      },
+      {
+        title: "Reports",
+        icon: FileText,
+        permission: "reports_read",
+        submenu: [
+          { title: "Report Center", href: "/reports", permission: "reports_read" },
+          { title: "Billing Invoices Report", href: "/reports/invoices", permission: "reports_read" },
+          { title: "Collection & Recharge", href: "/reports/collection", permission: "reports_read" },
+        ],
+      },
+      {
+        title: "System Settings",
         icon: Settings,
         permission: "settings_read",
         submenu: [
@@ -484,65 +504,12 @@ const menuCategories: MenuCategory[] = [
           { title: "RADIUS IP Pools", href: "/settings/radius-pools", permission: "settings_read" },
           { title: "API Tokens", href: "/settings/api-tokens", permission: "settings_read" },
           { title: "MCP Settings", href: "/settings/mcp", permission: "settings_read" },
-          { title: "System Backups", href: "/settings/backups", permission: "settings_read" },
+          { title: "Database Backups", href: "/settings/backups", permission: "settings_read" },
           { title: "Theme Studio", href: "/settings/theme", permission: "settings_read" },
           { title: "Secure Settings", href: "/secure-settings", permission: "settings_read" },
           { title: "License Generator", href: "/license-generator", permission: "settings_read" },
           { title: "Data Import Hub", href: "/import", permission: "settings_read" },
           { title: "Temp Collection Import", href: "/import/temp-collection", permission: "settings_read" },
-        ],
-      },
-      {
-        title: "Reports",
-        icon: FileText,
-        permission: "reports_read",
-        submenu: [
-          { title: "Report Center", href: "/reports", permission: "reports_read" },
-          { title: "Billing Invoices Report", href: "/reports/invoices", permission: "reports_read" },
-          { title: "Collection & Recharge Report", href: "/reports/collection", permission: "reports_read" },
-        ],
-      },
-      {
-        title: "Audit Logs",
-        icon: Shield,
-        permission: "audit_log_read",
-        href: "/admin/audit-log",
-      },
-      {
-        title: "AI Agents",
-        icon: Bot,
-        permission: "dashboard_view",
-        submenu: [
-          { title: "Virtual Workgroup Office", href: "/ai-agents/workforce", permission: "dashboard_view" },
-          { title: "Dashboard", href: "/ai-agents", permission: "dashboard_view" },
-          { title: "Agent Directory", href: "/ai-agents/directory", permission: "dashboard_view" },
-          { title: "Create AI Agent", href: "/ai-agents/create", permission: "dashboard_view" },
-          { title: "AI Chat", href: "/ai-agents/chat", permission: "dashboard_view" },
-          { title: "Conversations", href: "/ai-agents/conversations", permission: "dashboard_view" },
-          { title: "Tasks", href: "/ai-agents/tasks", permission: "dashboard_view" },
-          { title: "Approvals", href: "/ai-agents/approvals", permission: "dashboard_view" },
-          { title: "Knowledge Base", href: "/ai-agents/knowledge", permission: "dashboard_view" },
-          { title: "Tools & Integrations", href: "/ai-agents/tools", permission: "dashboard_view" },
-          { title: "Activity", href: "/ai-agents/activity", permission: "dashboard_view" },
-          { title: "Analytics", href: "/ai-agents/analytics", permission: "dashboard_view" },
-          { title: "Usage & Cost", href: "/ai-agents/usage", permission: "dashboard_view" },
-          { title: "AI Audit Logs", href: "/ai-agents/audit-logs", permission: "dashboard_view" },
-          { title: "Permissions", href: "/ai-agents/permissions", permission: "dashboard_view" },
-          { title: "Versions", href: "/ai-agents/versions", permission: "dashboard_view" },
-          { title: "Settings", href: "/ai-agents/settings", permission: "settings_read" },
-        ],
-      },
-      {
-        title: "Communications",
-        icon: MessageSquare,
-        permission: "dashboard_view",
-        submenu: [
-          { title: "Messaging", href: "/messages", permission: "dashboard_view" },
-          { title: "Webmail", href: "/mail", permission: "dashboard_view" },
-          { title: "Mail & SMS Templates", href: "/mail/templates", permission: "settings_read" },
-          { title: "Notifications", href: "/notifications", permission: "dashboard_view" },
-          { title: "Notices", href: "/notices", permission: "dashboard_view" },
-          { title: "Push Notifications", href: "/notifications/push", permission: "dashboard_view" },
         ],
       },
     ],
@@ -585,7 +552,8 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
   const [showTooltip, setShowTooltip] = useState(true)
   const [brand] = useState<string>("Kashtrix")
   const [sidebarBranding, setSidebarBranding] = useState<SidebarBranding>({})
-  const { user, hasPermission } = useAuth()
+  const { user, hasPermission, isPlatformSuperAdmin } = useAuth()
+  const { isMenuHidden, isSubmenuHidden, getMenuLabel, getSubmenuLabel } = usePlatformCustomization()
 
   const filteredMenuCategories = useMemo(() => {
     const roleName = typeof user?.role === 'string' ? user.role : (user?.role?.name || '');
@@ -635,34 +603,83 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
           }))
       : menuCategories;
 
-    return roleMenuCategories.map(category => ({
+    const baseFiltered = roleMenuCategories.map(category => ({
       ...category,
       items: (category.category === "Customer Portal" && !isCustomer ? [] : category.items).map(item => {
         if (item.title === "Inventory" && !canSeeInventory) return null
+        if (!isPlatformSuperAdmin && isMenuHidden(item.title)) return null
+        if (!isPlatformSuperAdmin && item.href && isSubmenuHidden(item.href)) return null
+
+        const resolvedTitle = getMenuLabel(item.title)
         if (item.submenu) {
-          const filteredSubmenu = item.submenu.filter(sub => {
-            const isCustomerView = sub.href.startsWith("/customer/")
-            if (isCustomerView && !isCustomer) return false;
-            if (!isCustomerView && isCustomer) return false;
-            return canAccess(sub.permission)
-          })
+          const filteredSubmenu = item.submenu
+            .filter(sub => {
+              const isCustomerView = sub.href.startsWith("/customer/")
+              if (isCustomerView && !isCustomer) return false;
+              if (!isCustomerView && isCustomer) return false;
+              if (!isPlatformSuperAdmin && isSubmenuHidden(sub.href)) return false;
+              return canAccess(sub.permission)
+            })
+            .map(sub => ({
+              ...sub,
+              title: getSubmenuLabel(sub.href, sub.title),
+            }))
           const hasParentAccess = canAccess(item.permission)
           const hasSubmenuAccess = filteredSubmenu.length > 0
 
           if (!hasParentAccess && !hasSubmenuAccess) return null
           if (filteredSubmenu.length === 0 && !item.href) return null
 
-          return { ...item, submenu: filteredSubmenu }
+          return { ...item, title: resolvedTitle, submenu: filteredSubmenu }
         }
 
         const isCustomerPortalItem = item.href?.startsWith("/customer/")
         if (isCustomerPortalItem && !isCustomer) return null
         if (!isCustomerPortalItem && isCustomer) return null
         if (!canAccess(item.permission)) return null
-        return item
+        return { ...item, title: resolvedTitle }
       }).filter((item): item is MenuItem => item !== null)
     })).filter(category => category.items.length > 0)
-  }, [user, hasPermission])
+
+    if (isPlatformSuperAdmin) {
+      baseFiltered.push({
+        category: "Software Team",
+        items: [
+          {
+            title: "Support Dashboard",
+            icon: MessageSquare,
+            href: "/super-admin/software-support",
+          },
+          {
+            title: "Platform Setup",
+            icon: Crown,
+            href: "/super-admin/customization",
+          },
+          {
+            title: "Dynamic Report Builder",
+            icon: Activity,
+            href: "/super-admin/dynamic-reports",
+          },
+          {
+            title: "Dynamic Custom Reports",
+            icon: FileText,
+            href: "/reports/custom",
+          },
+          {
+            title: "Support Email Setup",
+            icon: Mail,
+            href: "/super-admin/software-email",
+          },
+          {
+            title: "License Generator",
+            icon: KeyRound,
+            href: "/license-generator",
+          },
+        ],
+      })
+    }
+    return baseFiltered
+  }, [user, hasPermission, isPlatformSuperAdmin, isMenuHidden, isSubmenuHidden, getMenuLabel, getSubmenuLabel])
 
   // Check for dark mode
   useEffect(() => {
@@ -672,13 +689,20 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
     // Set up observer for theme changes
     const observer = new MutationObserver((mutations) => {
       mutations.forEach((mutation) => {
-        if (mutation.attributeName === "class") {
-          setIsDarkMode(document.documentElement.classList.contains("dark"))
+        if (mutation.attributeName === "class" || mutation.attributeName === "data-ui-style") {
+          const uiStyle = document.documentElement.dataset.uiStyle || ""
+          const hasDarkSidebar = ["skote", "oneui", "velzon", "metronic", "adminlte", "cyber"].includes(uiStyle)
+          setIsDarkMode(document.documentElement.classList.contains("dark") || hasDarkSidebar)
         }
       })
     })
 
-    observer.observe(document.documentElement, { attributes: true })
+    const initialStyle = document.documentElement.dataset.uiStyle || ""
+    if (["skote", "oneui", "velzon", "metronic", "adminlte", "cyber"].includes(initialStyle)) {
+      setIsDarkMode(true)
+    }
+
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-ui-style"] })
     return () => observer.disconnect()
   }, [])
 
@@ -727,17 +751,22 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
 
 
   const brandInitials = useMemo(() => getBrandInitials(brand), [brand]);
-  const activeLogoUrl = useMemo(() => {
-    const logoPath = open
-      ? isDarkMode
-        ? sidebarBranding.sidebarLogoExpandedDarkUrl
-        : sidebarBranding.sidebarLogoExpandedLightUrl
-      : isDarkMode
-        ? sidebarBranding.sidebarLogoCollapsedDarkUrl
-        : sidebarBranding.sidebarLogoCollapsedLightUrl;
+  const activeLogoMeta = useMemo(() => {
+    const preferredDark = open
+      ? sidebarBranding.sidebarLogoExpandedDarkUrl
+      : sidebarBranding.sidebarLogoCollapsedDarkUrl
+    const preferredLight = open
+      ? sidebarBranding.sidebarLogoExpandedLightUrl
+      : sidebarBranding.sidebarLogoCollapsedLightUrl
 
-    return buildApiAssetUrl(logoPath);
+    if (isDarkMode) {
+      if (preferredDark) return { url: buildApiAssetUrl(preferredDark), needsInvert: false }
+      if (preferredLight) return { url: buildApiAssetUrl(preferredLight), needsInvert: true }
+      return { url: "", needsInvert: false }
+    }
+    return { url: buildApiAssetUrl(preferredLight || preferredDark), needsInvert: false }
   }, [isDarkMode, open, sidebarBranding]);
+  const activeLogoUrl = activeLogoMeta.url;
 
 
   // Add keyboard shortcut (Cmd/Ctrl + B)
@@ -869,11 +898,11 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
         className={cn(
           "kashtrix-sidebar fixed inset-y-0 left-0 z-50 flex w-[286px] flex-col border-r border-[hsl(var(--sidebar-border))] bg-[hsl(var(--sidebar-background))] text-[hsl(var(--sidebar-foreground))] transition-[width,transform] duration-200 ease-out",
           open ? "translate-x-0" : "-translate-x-full",
-          "md:relative md:z-0 md:translate-x-0",
+          "md:relative md:inset-y-auto md:left-auto md:z-0 md:h-full md:shrink-0 md:translate-x-0 md:overflow-hidden",
           !open ? "md:w-[68px]" : "md:w-[286px]",
         )}
       >
-        <div className={cn("h-full flex flex-col", !open && "md:items-center")}>
+        <div className={cn("h-full min-h-0 flex flex-col", !open && "md:items-center")}>
           {/* Sidebar header */}
           <div
             className={cn(
@@ -886,14 +915,15 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
                 src={activeLogoUrl}
                 alt={brand}
                 className={cn(
-                  "block object-contain",
-                  open ? "h-8 max-w-[174px]" : "h-8 w-8"
+                  "block object-contain transition-all",
+                  open ? "h-8 max-w-[174px]" : "h-8 w-8",
+                  activeLogoMeta.needsInvert && "brightness-0 invert opacity-95"
                 )}
               />
             ) : open ? (
-              <BrandLogo variant="wide" priority className="h-8 max-w-[184px]" />
+              <BrandLogo variant="wide" priority className={cn("h-8 max-w-[184px]", isDarkMode && "brightness-0 invert")} />
             ) : (
-              <BrandLogo variant="icon" priority className="h-8 w-9" />
+              <BrandLogo variant="icon" priority className={cn("h-8 w-9", isDarkMode && "brightness-0 invert")} />
             )}
             {open && (
               <Button
@@ -909,7 +939,7 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
           </div>
 
           {/* Sidebar content */}
-          <div className={cn("flex-1 overflow-y-auto overflow-x-hidden py-3 scrollbar-thin", open ? "px-2.5" : "px-0")}>
+          <div className={cn("flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain py-3 scrollbar-thin", open ? "px-2.5" : "px-0")}>
             <nav className="grid" aria-label="Main navigation">
               {filteredMenuCategories &&
                 filteredMenuCategories.map((category, categoryIndex) => (

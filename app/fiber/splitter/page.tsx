@@ -1,6 +1,12 @@
-// app/splitter/page.tsx
+"use client"
+
+import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { SplitterDashboard } from "@/components/fiber/splitter-dashboard"
 
 export default function SplitterPage() {
-  return <SplitterDashboard />
+  return (
+    <DashboardLayout>
+      <SplitterDashboard />
+    </DashboardLayout>
+  )
 }

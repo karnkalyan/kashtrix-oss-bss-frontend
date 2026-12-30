@@ -37,6 +37,7 @@ const CardTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
+    data-ui="card-title"
     className={cn(
       "font-heading text-sm font-semibold leading-tight tracking-[-0.01em]",
       className

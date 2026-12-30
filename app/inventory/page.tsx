@@ -10,6 +10,7 @@ export default function InventoryPage() {
           title="Inventory Management" 
           description="Track stock levels and device lifecycle across branches."
           actions={[
+             { label: "Items Used Records", href: "/inventory/usage-records", variant: "outline" },
              { label: "Bulk Import", href: "/inventory/import", variant: "outline" },
              { label: "New Item", href: "/inventory/add" }
           ]}

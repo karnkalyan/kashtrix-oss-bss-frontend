@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { apiRequest } from "@/lib/api";
 import { toast } from "react-hot-toast";
 import { Settings, Trash, Plus, RefreshCw, Layers, CheckCircle } from "lucide-react";
+import { GlobalBootstrapPanel } from "@/components/tr069/global-bootstrap-panel";
 
 interface Preset {
   _id: string;
@@ -121,9 +122,11 @@ export default function PresetsPage() {
     <DashboardLayout>
       <div className="space-y-6 p-1">
         <div>
-          <h2 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100">Presets</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">Define presets to run scripts or configure devices based on preconditions</p>
+          <h2 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100">Presets &amp; Global ONT Bootstrap</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">Configure zero-touch ONT WAN PPPoE auto-provisioning on 0 BOOTSTRAP and manage ACS presets</p>
         </div>
+
+        <GlobalBootstrapPanel onPresetInstalled={fetchPresets} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-4 space-y-4">

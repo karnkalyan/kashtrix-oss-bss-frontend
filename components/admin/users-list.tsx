@@ -1,7 +1,8 @@
   "use client"
 
-  import { useState } from "react"
+  import { useState, useEffect, useMemo } from "react"
   import { DataTable } from "@/components/ui/data-table"
+  import { Pagination } from "@/components/ui/table"
   import type { User } from "@/components/admin/user-management"
   import { Button } from "@/components/ui/button"
   import { Input } from "@/components/ui/input"
@@ -39,6 +40,8 @@
     buildAvatarUrl,
   }: UsersListProps) {
     const [searchTerm, setSearchTerm] = useState("")
+    const [currentPage, setCurrentPage] = useState(1)
+    const [itemsPerPage, setItemsPerPage] = useState(20)
     const term = searchTerm.toLowerCase()
 
     const roleToLabel = (value: any) => {
@@ -71,6 +74,15 @@
       const extMatch = user.yeastarExt?.toLowerCase().includes(term) ?? false
       return nameMatch || emailMatch || roleMatch || deptMatch || branchMatch || extMatch
     })
+
+    useEffect(() => {
+      setCurrentPage(1)
+    }, [searchTerm, users.length])
+
+    const paginatedUsers = useMemo(() => {
+      const start = (currentPage - 1) * itemsPerPage
+      return filteredUsers.slice(start, start + itemsPerPage)
+    }, [filteredUsers, currentPage, itemsPerPage])
     
 
     const getInitials = (name: string) =>
@@ -223,7 +235,7 @@
           </div>
         </div>
         <DataTable
-          data={filteredUsers}
+          data={paginatedUsers}
           columns={columns}
           emptyState={
             <div className="flex flex-col items-center justify-center p-8 text-center">
@@ -231,6 +243,19 @@
               <p className="text-sm text-muted-foreground/70 dark:text-slate-500">Try adjusting your search terms</p>
             </div>
           }
+        />
+        <Pagination
+          totalItems={filteredUsers.length}
+          itemsPerPage={itemsPerPage}
+          currentPage={currentPage}
+          onPageChange={setCurrentPage}
+          onItemsPerPageChange={(size) => {
+            setItemsPerPage(size)
+            setCurrentPage(1)
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+          showPageSizeSelector
+          showItemCount
         />
       </div>
     )

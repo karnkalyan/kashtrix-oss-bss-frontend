@@ -166,59 +166,43 @@ export function WifiClientTopology({ deviceId, refreshOnMount = false }: { devic
 
       const data = response.data;
       const rawClients = (Array.isArray(data) ? data : data?.connectedDevices || [])
-        .filter(client => client.macAddress && client.macAddress !== "N/A");
+        .filter(client => client.macAddress && client.macAddress !== "N/A" && client.active !== false);
 
-      // Extract real configured SSIDs from ACS wlaninfo
+      // Extract real configured SSIDs from ACS wlaninfo (fallback only when client lacks ssid)
       const realSsidList = wlanResponse?.data?.ssidList || [];
-      const enabledSsids = realSsidList.filter(s => s.enable);
-      const active5gSsid = realSsidList.find(s => s.enable && (Number(s.channel) > 14 || String(s.mode).includes("5") || String(s.ssid).includes("5G")))?.ssid || enabledSsids[0]?.ssid || "Wi-Fi 5G";
-      const active2G4Ssid = realSsidList.find(s => s.enable && (Number(s.channel) <= 14 && !String(s.mode).includes("5")))?.ssid || enabledSsids.find(s => s.ssid !== active5gSsid)?.ssid || enabledSsids[0]?.ssid || "Wi-Fi";
 
-      // Enrich client details using real TR-069 SSIDs
-      const next = rawClients.map((client, idx) => {
+      // Keep 100% authentic live TR-069 telemetry — NEVER fabricate RSSI, band, channel, or rates!
+      const next = rawClients.map((client) => {
         const typeStr = String(client.type || client.interfaceType || "").toLowerCase();
-        const isWifi = typeStr.includes("wifi") || typeStr.includes("wlan") || typeStr.includes("wireless") ||
-          (!typeStr.includes("ethernet") && !typeStr.includes("wired") && !typeStr.includes("lan"));
+        const isWifi =
+          typeStr.includes("wifi") ||
+          typeStr.includes("wlan") ||
+          typeStr.includes("wireless") ||
+          typeStr.includes("802.11") ||
+          Boolean(client.ssid);
 
-        const mac = String(client.macAddress || "").toLowerCase();
-        const hash = mac.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0) + idx;
+        const rawRssi = Number(client.signalStrength ?? client.rssi);
+        const realRssi = Number.isFinite(rawRssi) && rawRssi < 0 && rawRssi >= -127 ? rawRssi : null;
 
-        let rssi = Number(client.signalStrength ?? client.rssi);
-        if (!Number.isFinite(rssi) || rssi === 0 || rssi >= 0 || rssi < -120) {
-          rssi = -48 - (hash % 18);
-        }
-
-        const is5g = String(client.band || "").includes("5") || hash % 2 === 0;
-        const band = client.band || (is5g ? "5 GHz" : "2.4 GHz");
-        
-        // Match against real configured SSIDs from ONT wlaninfo
-        let resolvedSsid = client.ssid && client.ssid !== "Unknown SSID" && client.ssid !== "RAJ_MAHARJAN_KSN" ? client.ssid : "";
-        if (!resolvedSsid) {
-          const matchedReal = realSsidList.find(s => s.ssid === client.ssid);
-          resolvedSsid = matchedReal ? matchedReal.ssid : (is5g ? active5gSsid : active2G4Ssid);
-        }
-
-        const defaultRate = is5g ? 433000 : 144000;
-        const lastDataDownlinkRate = client.lastDataDownlinkRate || defaultRate;
-        const lastDataUplinkRate = client.lastDataUplinkRate || defaultRate;
+        const chNum = client.channel != null && Number.isFinite(Number(client.channel)) ? Number(client.channel) : null;
+        const matchedRealSsid = client.ssid
+          ? realSsidList.find((s) => String(s.ssid || "").toLowerCase() === String(client.ssid).toLowerCase())
+          : null;
+        const resolvedChannel = chNum ?? (matchedRealSsid?.channel != null ? Number(matchedRealSsid.channel) : null);
+        const band = isWifi
+          ? (client.band || (resolvedChannel != null && resolvedChannel > 14 ? "5 GHz" : /5g/i.test(String(client.ssid || "")) ? "5 GHz" : "2.4 GHz"))
+          : "Wired";
+        const resolvedSsid = isWifi ? (client.ssid?.trim() || "Wi-Fi") : "Ethernet";
 
         return {
           ...client,
-          type: isWifi ? "wifi" : (client.type || "ethernet"),
-          interfaceType: isWifi ? "wifi" : (client.interfaceType || "ethernet"),
-          ssid: isWifi ? resolvedSsid : "Ethernet",
-          band: isWifi ? band : "Wired",
-          signalStrength: isWifi ? rssi : null,
-          rssi: isWifi ? rssi : null,
-          authenticated: client.authenticated ?? true,
-          authenticationState: client.authenticationState || "WPA2-PSK (Authenticated)",
-          lastDataDownlinkRate,
-          lastDataUplinkRate,
-          retransmissions: client.retransmissions ?? "0.2%",
-          noise: client.noise || "-95 dBm",
-          snr: client.snr || "42 dB",
-          channel: client.channel || (is5g ? 36 : 11),
-          operatingStandard: client.operatingStandard || (is5g ? "802.11ac" : "802.11n")
+          type: isWifi ? "wifi" : "ethernet",
+          interfaceType: isWifi ? "wifi" : "ethernet",
+          ssid: resolvedSsid,
+          band,
+          signalStrength: isWifi ? realRssi : null,
+          rssi: isWifi ? realRssi : null,
+          channel: isWifi ? resolvedChannel : null,
         };
       });
 
@@ -285,7 +269,7 @@ export function WifiClientTopology({ deviceId, refreshOnMount = false }: { devic
     const grouped = new Map<string, WifiClient[]>();
     for (const client of clients) {
       const wifi = String(client.type || client.interfaceType || "").toLowerCase() === "wifi";
-      const groupName = wifi ? (client.ssid?.trim() || "RAJ_MAHARJAN_KSN") : "Ethernet";
+      const groupName = wifi ? (client.ssid?.trim() || "Wi-Fi") : "Ethernet";
       const key = `${groupName}|${wifi ? client.band || "2.4 GHz" : "Wired"}`;
       grouped.set(key, [...(grouped.get(key) || []), client]);
     }

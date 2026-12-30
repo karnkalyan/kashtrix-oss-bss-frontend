@@ -10,6 +10,8 @@ export type Option = {
   label?: string
   icon?: React.ReactNode
   description?: string
+  keywords?: string
+  searchOnly?: boolean
 }
 
 
@@ -60,14 +62,21 @@ export function SearchableSelect({
 
   const filteredOptions = React.useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
+    const compactQuery = query.replace(/[^a-z0-9]/g, "")
     
     const matches = query
-      ? options.filter(option =>
-          (option.label && option.label.toLowerCase().includes(query)) ||
-          (option.value && option.value.toLowerCase().includes(query)) ||
-          (option.description && option.description.toLowerCase().includes(query))
-        )
-      : options;
+      ? options.filter(option => {
+          if (option.label && option.label.toLowerCase().includes(query)) return true
+          if (option.value && option.value.toLowerCase().includes(query)) return true
+          if (option.description && option.description.toLowerCase().includes(query)) return true
+          if (option.keywords) {
+            const kw = option.keywords.toLowerCase()
+            if (kw.includes(query)) return true
+            if (compactQuery.length >= 3 && kw.replace(/[^a-z0-9]/g, "").includes(compactQuery)) return true
+          }
+          return false
+        })
+      : options.filter(option => !option.searchOnly || selectedValues.includes(option.value));
 
     const capped: Option[] = []
     const added = new Set<string>()

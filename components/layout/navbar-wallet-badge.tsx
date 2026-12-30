@@ -164,7 +164,7 @@ export function NavbarWalletBadge() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex items-center gap-1.5 sm:gap-2 h-9 px-2.5 sm:px-3 rounded-full border border-border/60 bg-background/60 hover:bg-background/90 hover:border-primary/40 transition-all text-xs font-medium shadow-sm cursor-pointer shrink-0"
+          className="flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-border/60 bg-background/70 hover:bg-background/95 hover:border-primary/40 transition-all text-[11px] font-medium shadow-sm cursor-pointer shrink-0 whitespace-nowrap"
           title="Organization & Branch Remaining Wallet Balance (Click for breakdown)"
         >
           <Wallet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />

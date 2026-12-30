@@ -1,13 +1,12 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { Search, X, SlidersHorizontal, RotateCcw } from "lucide-react"
+import { Search, X, SlidersHorizontal, RotateCcw, Filter, ChevronDown } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Badge } from "@/components/ui/badge"
-import { CardContainer } from "@/components/ui/card-container"
 import { apiRequest } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
 
@@ -302,143 +301,264 @@ export function CustomerFilters({
   ]
 
   return (
-    <CardContainer title="" gradientColor="#3B82F6" forceDarkMode={false}>
-      <div className="relative z-10 rounded-lg border p-4 shadow-sm theme-critical bg-gradient-to-b from-white to-gray-50 border-gray-200 dark:from-slate-800 dark:to-slate-900 dark:border-slate-700">
-        <div className="flex flex-col gap-3 p-4 xl:flex-row xl:items-center xl:justify-between relative z-10">
-          {/* Search Input */}
-          <div className="relative w-full xl:min-w-[260px] xl:flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search name, ID, phone, address, username, MAC..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="pl-9 pr-8 bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={handleSearchClear}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                aria-label="Clear search"
-              >
-                <X className="h-4 w-4" />
-              </button>
+    <div className="rounded-2xl border border-violet-200/70 bg-white/95 p-4 shadow-[0_8px_28px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Filter className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Search &amp; Filter</h2>
+        </div>
+        {hasAnyActiveFilter && (
+          <span className="rounded-full bg-violet-500/10 px-2.5 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
+            Active Filters Applied
+          </span>
+        )}
+      </div>
+
+      {/* Primary Inputs & Selects Row */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-12">
+        {/* Search Input */}
+        <div className="relative xl:col-span-3">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            placeholder="Search name, ID, phone, address..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="h-9 rounded-xl border-violet-200/80 bg-white pl-9 pr-8 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={handleSearchClear}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              aria-label="Clear search"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Exact Username */}
+        <div className="relative xl:col-span-2">
+          <Input
+            placeholder="Exact Username..."
+            value={exactUsernameInput}
+            onChange={(e) => setExactUsernameInput(e.target.value)}
+            className="h-9 rounded-xl border-violet-200/80 bg-white pr-8 font-mono text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            title="Search strictly by exact RADIUS username"
+          />
+          {exactUsernameInput && (
+            <button
+              type="button"
+              onClick={handleExactUsernameClear}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              aria-label="Clear exact username"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Address / Area */}
+        <div className="xl:col-span-2">
+          <Input
+            placeholder="Filter by address / area..."
+            value={currentFilters.area || ""}
+            onChange={(e) => handleFieldChange("area" as any, e.target.value)}
+            className="h-9 rounded-xl border-violet-200/80 bg-white text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+          />
+        </div>
+
+        {/* Status Dropdown */}
+        <div className="xl:col-span-1">
+          <Select value={currentFilters.status} onValueChange={(val) => handleFieldChange("status", val)}>
+            <SelectTrigger className="h-9 rounded-xl border-violet-200/80 bg-white text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+              <SelectValue placeholder="All Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="trial">Trial</SelectItem>
+              <SelectItem value="suspended">Suspended</SelectItem>
+              <SelectItem value="inactive">Inactive</SelectItem>
+              {(isAdminUser || hasPermission("customer_restore")) && (
+                <SelectItem value="deleted">Deleted</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Online / Offline Dropdown */}
+        <div className="xl:col-span-1">
+          <Select value={currentFilters.onlineStatus} onValueChange={(val) => handleFieldChange("onlineStatus", val)}>
+            <SelectTrigger className="h-9 rounded-xl border-violet-200/80 bg-white text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+              <SelectValue placeholder="All (Online/Offline)" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All (Online/Offline)</SelectItem>
+              <SelectItem value="online">Online Only</SelectItem>
+              <SelectItem value="offline">Offline Only</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Expiry Filter Dropdown */}
+        <div className="xl:col-span-1">
+          <Select value={currentFilters.expiryFilter || "all"} onValueChange={(val) => handleFieldChange("expiryFilter", val)}>
+            <SelectTrigger className="h-9 rounded-xl border-violet-200/80 bg-white text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+              <SelectValue placeholder="All Expiry" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Expiry</SelectItem>
+              <SelectItem value="expiring_today">Expiring Today</SelectItem>
+              <SelectItem value="expiring_tomorrow">Expiring Tomorrow</SelectItem>
+              <SelectItem value="expiring_soon">Expiring Soon (3d)</SelectItem>
+              <SelectItem value="expiring_7_days">Expiring in 7 Days</SelectItem>
+              <SelectItem value="expired">Expired</SelectItem>
+              <SelectItem value="free">Free Customers</SelectItem>
+              <SelectItem value="new_range">New Customers</SelectItem>
+              <SelectItem value="renewed_range">Renewed Customers</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Plan Searchable Dropdown */}
+        <div className="xl:col-span-1">
+          <SearchableSelect
+            options={uniquePlanOptions}
+            value={currentFilters.planId || "all"}
+            onValueChange={(val) => {
+              const nextPlanId = String(val || "all")
+              notifyChange({
+                ...currentFilters,
+                planId: nextPlanId,
+                packageId: "all",
+                duration: "all",
+              })
+            }}
+            placeholder="All Plans"
+          />
+        </div>
+
+        {/* More Filters Toggle */}
+        <div className="xl:col-span-1">
+          <Button
+            type="button"
+            variant={showAdvanced || advancedFilterCount > 0 ? "default" : "outline"}
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            className={`h-9 w-full rounded-xl text-xs font-semibold gap-1 ${
+              showAdvanced || advancedFilterCount > 0
+                ? "bg-violet-600 text-white hover:bg-violet-700"
+                : "border-violet-200/80 bg-violet-50/50 text-violet-700 hover:bg-violet-100/70 dark:border-slate-700 dark:bg-slate-800 dark:text-violet-300"
+            }`}
+          >
+            <span className="truncate">More Filters</span>
+            {advancedFilterCount > 0 ? (
+              <Badge variant="secondary" className="h-4 min-w-[16px] rounded-full px-1 text-[10px]">
+                {advancedFilterCount}
+              </Badge>
+            ) : (
+              <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${showAdvanced ? "rotate-180" : ""}`} />
             )}
-          </div>
-          {/* Exact Username Search */}
-          <div className="relative w-full sm:w-[200px]">
-            <Input
-              placeholder="Exact username..."
-              value={exactUsernameInput}
-              onChange={(e) => setExactUsernameInput(e.target.value)}
-              className="pr-8 bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white font-mono text-sm"
-              title="Search strictly by exact RADIUS username"
-            />
-            {exactUsernameInput && (
-              <button
-                type="button"
-                onClick={handleExactUsernameClear}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                aria-label="Clear exact username"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-          <div className="w-full sm:w-[190px]">
-            <Input
-              placeholder="Filter by address / area..."
-              value={currentFilters.area || ""}
-              onChange={(e) => handleFieldChange("area" as any, e.target.value)}
-              className="bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white"
-            />
-          </div>
+          </Button>
+        </div>
+      </div>
 
-          {/* Quick Filters */}
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Status Dropdown */}
-            <Select
-              value={currentFilters.status}
-              onValueChange={(val) => handleFieldChange("status", val)}
+      {/* Quick Pills + Search / Reset Action Bar */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-violet-100/70 pt-3 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { key: "all", label: "All Plans", active: currentFilters.connectionType === "all" && currentFilters.expiryFilter === "all", onClick: () => notifyChange({ ...currentFilters, connectionType: "all", expiryFilter: "all" }) },
+            { key: "fiber", label: "Fiber", active: currentFilters.connectionType === "fiber", onClick: () => handleFieldChange("connectionType", currentFilters.connectionType === "fiber" ? "all" : "fiber") },
+            { key: "pppoe", label: "PPPoE", active: currentFilters.connectionType === "pppoe", onClick: () => handleFieldChange("connectionType", currentFilters.connectionType === "pppoe" ? "all" : "pppoe") },
+            { key: "hotspot", label: "Hotspot", active: currentFilters.connectionType === "hotspot", onClick: () => handleFieldChange("connectionType", currentFilters.connectionType === "hotspot" ? "all" : "hotspot") },
+            { key: "expiring_soon", label: "Expiring Soon", active: currentFilters.expiryFilter === "expiring_soon", onClick: () => handleFieldChange("expiryFilter", currentFilters.expiryFilter === "expiring_soon" ? "all" : "expiring_soon") },
+          ].map((pill) => (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={pill.onClick}
+              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-all ${
+                pill.active
+                  ? "bg-gradient-to-r from-[#5b3ff2] to-[#7c3aed] text-white shadow-xs"
+                  : "border border-violet-200/70 bg-violet-50/50 text-slate-700 hover:bg-violet-100/70 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+              }`}
             >
-              <SelectTrigger className="w-[140px] bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent className="bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="trial">Trial</SelectItem>
-                <SelectItem value="suspended">Suspended</SelectItem>
-                <SelectItem value="inactive">Inactive</SelectItem>
-                {(isAdminUser || hasPermission("customer_restore")) && (
-                  <SelectItem value="deleted">Deleted</SelectItem>
-                )}
-              </SelectContent>
-            </Select>
+              {pill.label}
+            </button>
+          ))}
+        </div>
 
-            {/* Online/Offline Dropdown */}
-            <Select
-              value={currentFilters.onlineStatus}
-              onValueChange={(val) => handleFieldChange("onlineStatus", val)}
-            >
-              <SelectTrigger className="w-[155px] bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
-                <SelectValue placeholder="Online / Offline" />
-              </SelectTrigger>
-              <SelectContent className="bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
-                <SelectItem value="all">All (Online/Offline)</SelectItem>
-                <SelectItem value="online">Online Only</SelectItem>
-                <SelectItem value="offline">Offline Only</SelectItem>
-              </SelectContent>
-            </Select>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() =>
+              notifyChange({
+                ...currentFilters,
+                search: searchInput,
+                exactUsername: exactUsernameInput,
+              })
+            }
+            className="h-8 rounded-xl bg-gradient-to-r from-[#5b3ff2] to-[#7c3aed] px-4 text-xs font-bold text-white shadow-sm hover:opacity-95"
+          >
+            <Search className="mr-1.5 h-3.5 w-3.5" /> Search
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleResetAll}
+            className="h-8 rounded-xl border-violet-200/80 px-3.5 text-xs font-semibold text-slate-700 hover:bg-violet-50 dark:border-slate-700 dark:text-slate-200"
+          >
+            <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Reset
+          </Button>
+        </div>
+      </div>
 
-            {/* Expiry / Cohort Filter Dropdown */}
-            <Select
-              value={currentFilters.expiryFilter || "all"}
-              onValueChange={(val) => handleFieldChange("expiryFilter", val)}
-            >
-              <SelectTrigger className="w-[185px] bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
-                <SelectValue placeholder="All Expiry" />
-              </SelectTrigger>
-              <SelectContent className="bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
-                <SelectItem value="all">All Expiry</SelectItem>
-                <SelectItem value="expiring_today">Expiring Today</SelectItem>
-                <SelectItem value="expiring_tomorrow">Expiring Tomorrow</SelectItem>
-                <SelectItem value="expiring_soon">Expiring Soon (Next 3 Days)</SelectItem>
-                <SelectItem value="expiring_7_days">Expiring in 7 Days</SelectItem>
-                <SelectItem value="expired">Expired</SelectItem>
-                <SelectItem value="free">Free Customers</SelectItem>
-                <SelectItem value="new_range">New Customers</SelectItem>
-                <SelectItem value="renewed_range">Renewed Customers</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* Unique Plan Searchable Dropdown */}
-            <div className="w-[180px]">
+      {/* Collapsible Advanced Filters Section */}
+      {showAdvanced && (
+        <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-violet-100/80 pt-3 dark:border-slate-800">
+          {/* Organization Searchable Filter */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Organization:</span>
+            <div className="w-[200px]">
               <SearchableSelect
-                options={uniquePlanOptions}
-                value={currentFilters.planId || "all"}
+                options={organizationOptions}
+                value={currentFilters.organizationId}
                 onValueChange={(val) => {
-                  const nextPlanId = String(val || "all")
+                  const nextOrg = String(val || "all")
                   notifyChange({
                     ...currentFilters,
-                    planId: nextPlanId,
-                    packageId: "all",
-                    duration: "all",
+                    organizationId: nextOrg,
+                    branchId: "all",
                   })
                 }}
-                placeholder="All Plans"
+                placeholder="All Organizations"
               />
             </div>
+          </div>
 
-            {/* Available Package Duration Dropdown */}
-            <Select
-              value={currentFilters.duration || "all"}
-              onValueChange={(val) => handleFieldChange("duration", val)}
-            >
-              <SelectTrigger className="w-[155px] bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
+          {/* Branch Searchable Filter */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Branch:</span>
+            <div className="w-[200px]">
+              <SearchableSelect
+                options={branchOptions}
+                value={currentFilters.branchId}
+                onValueChange={(val) => handleFieldChange("branchId", String(val || "all"))}
+                placeholder="All Branches"
+              />
+            </div>
+          </div>
+
+          {/* Package Duration Filter */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Duration:</span>
+            <Select value={currentFilters.duration || "all"} onValueChange={(val) => handleFieldChange("duration", val)}>
+              <SelectTrigger className="h-8 w-[150px] rounded-lg border-violet-200/80 bg-white text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white">
                 <SelectValue placeholder="All Durations" />
               </SelectTrigger>
-              <SelectContent className="bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
+              <SelectContent>
                 {durationOptions.map((opt) => (
                   <SelectItem key={opt.value} value={opt.value}>
                     {opt.label}
@@ -446,117 +566,44 @@ export function CustomerFilters({
                 ))}
               </SelectContent>
             </Select>
+          </div>
 
-            {/* Advanced Filters Toggle */}
+          {/* Connection Type Filter */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Connection:</span>
+            <Select value={currentFilters.connectionType} onValueChange={(val) => handleFieldChange("connectionType", val)}>
+              <SelectTrigger className="h-8 w-[140px] rounded-lg border-violet-200/80 bg-white text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+                <SelectValue placeholder="All Types" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="fiber">Fiber</SelectItem>
+                <SelectItem value="pppoe">PPPoE</SelectItem>
+                <SelectItem value="hotspot">Hotspot</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {advancedFilterCount > 0 && (
             <Button
-              variant={showAdvanced || advancedFilterCount > 0 ? "default" : "outline"}
-              onClick={() => setShowAdvanced((prev) => !prev)}
-              className="gap-2 border-gray-200 dark:border-slate-700"
+              variant="ghost"
+              size="sm"
+              className="h-8 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                notifyChange({
+                  ...currentFilters,
+                  organizationId: "all",
+                  branchId: "all",
+                  connectionType: "all",
+                  duration: "all",
+                })
+              }}
             >
-              <SlidersHorizontal className="h-4 w-4" />
-              <span>Filters</span>
-              {advancedFilterCount > 0 && (
-                <Badge
-                  variant="secondary"
-                  className="ml-1 h-5 px-1.5 min-w-[18px] text-[10px] rounded-full"
-                >
-                  {advancedFilterCount}
-                </Badge>
-              )}
+              Clear Advanced
             </Button>
-
-            {/* Reset / Clear All Button */}
-            {hasAnyActiveFilter && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleResetAll}
-                className="text-xs text-muted-foreground hover:text-foreground gap-1.5"
-                title="Reset all filters"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset</span>
-              </Button>
-            )}
-          </div>
+          )}
         </div>
-
-        {/* Collapsible Advanced Filters Section */}
-        {showAdvanced && (
-          <div className="mt-3 pt-3 border-t border-gray-200 dark:border-slate-700 flex flex-wrap items-center gap-4 px-4 pb-2">
-            {/* Organization Searchable Filter */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">Organization:</span>
-              <div className="w-[200px]">
-                <SearchableSelect
-                  options={organizationOptions}
-                  value={currentFilters.organizationId}
-                  onValueChange={(val) => {
-                    const nextOrg = String(val || "all")
-                    notifyChange({
-                      ...currentFilters,
-                      organizationId: nextOrg,
-                      branchId: "all",
-                    })
-                  }}
-                  placeholder="All Organizations"
-                />
-              </div>
-            </div>
-
-            {/* Branch Searchable Filter (filtered by selected Organization) */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">Branch:</span>
-              <div className="w-[200px]">
-                <SearchableSelect
-                  options={branchOptions}
-                  value={currentFilters.branchId}
-                  onValueChange={(val) => handleFieldChange("branchId", String(val || "all"))}
-                  placeholder="All Branches"
-                />
-              </div>
-            </div>
-
-            {/* Connection Type Filter */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">Connection:</span>
-              <Select
-                value={currentFilters.connectionType}
-                onValueChange={(val) => handleFieldChange("connectionType", val)}
-              >
-                <SelectTrigger className="w-[150px] h-8 text-xs bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
-                  <SelectValue placeholder="All Types" />
-                </SelectTrigger>
-                <SelectContent className="bg-white border-gray-200 dark:bg-slate-800 dark:border-slate-700 dark:text-white">
-                  <SelectItem value="all">All Types</SelectItem>
-                  <SelectItem value="fiber">Fiber</SelectItem>
-                  <SelectItem value="pppoe">PPPoE</SelectItem>
-                  <SelectItem value="hotspot">Hotspot</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Reset Filters button inside expanded drawer */}
-            {advancedFilterCount > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                onClick={() => {
-                  notifyChange({
-                    ...currentFilters,
-                    organizationId: "all",
-                    branchId: "all",
-                    connectionType: "all",
-                  })
-                }}
-              >
-                Clear Advanced
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-    </CardContainer>
+      )}
+    </div>
   )
 }

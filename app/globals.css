@@ -113,17 +113,27 @@
   .card, .card-container, .glass-card, .glass { border: 1px solid hsl(var(--border)); background: hsl(var(--card)); color: hsl(var(--card-foreground)); border-radius: 16px; box-shadow: 0 1px 2px rgba(24,12,36,.04), 0 10px 30px rgba(74,27,122,.055); }
   .card:hover, .card-container:hover, .glass-card:hover { border-color: #cfc2dc; box-shadow: 0 2px 4px rgba(24,12,36,.04), 0 16px 38px rgba(74,27,122,.09); }
   /* Existing pages may still attach legacy gradient utilities to Card. Keep
-     every application card on the standard Kashtrix surface with readable foreground text. */
-  .card[class*="bg-gradient"], .card[class*="from-"], .dashboard-card[class*="bg-gradient"] { background: hsl(var(--card)) !important; background-image: none !important; color: hsl(var(--card-foreground)) !important; }
-  .card[class*="bg-gradient"] > .text-white, .card[class*="from-"] > .text-white, .dashboard-card[class*="bg-gradient"] > .text-white { color: hsl(var(--card-foreground)) !important; }
-  .card[class*="bg-gradient"] > [class*="text-white/"], .card[class*="from-"] > [class*="text-white/"], .dashboard-card[class*="bg-gradient"] > [class*="text-white/"] { color: hsl(var(--muted-foreground)) !important; }
-  .card > [class*="absolute"][class*="bg-gradient"] { display: none; }
-  .glass, .glass-card { backdrop-filter: none; }
+     every application card on the standard Kashtrix surface with readable foreground text
+     (bypassed when Simul OSS BSS template/style is active so Simul gradients render authentically). */
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card[class*="bg-gradient"],
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card[class*="from-"],
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .dashboard-card[class*="bg-gradient"] { background: hsl(var(--card)) !important; background-image: none !important; color: hsl(var(--card-foreground)) !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card[class*="bg-gradient"] .text-white:not([data-ui="badge"]):not(button):not([class*="bg-"]),
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card[class*="from-"] .text-white:not([data-ui="badge"]):not(button):not([class*="bg-"]),
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .dashboard-card[class*="bg-gradient"] .text-white:not([data-ui="badge"]):not(button):not([class*="bg-"]),
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card[class*="bg-gradient"].text-white,
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card[class*="from-"].text-white { color: hsl(var(--card-foreground)) !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card[class*="bg-gradient"] [class*="text-white/"],
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card[class*="from-"] [class*="text-white/"],
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .dashboard-card[class*="bg-gradient"] [class*="text-white/"] { color: hsl(var(--muted-foreground)) !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card > [class*="absolute"][class*="bg-gradient"] { display: none; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .glass,
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .glass-card { backdrop-filter: none; }
   .glass-navbar { background: color-mix(in srgb, hsl(var(--card)) 96%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid hsl(var(--border)); box-shadow: var(--shadow-sm); }
   .glass-sidebar { background: hsl(var(--sidebar-background)); border-right: 1px solid hsl(var(--sidebar-border)); }
-  .gradient-text { background: none; color: hsl(var(--primary)); }
-  .sidebar-icon { @apply relative flex size-5 shrink-0 items-center justify-center; background: transparent !important; box-shadow: none !important; }
-  .sidebar-icon svg { width: 18px !important; height: 18px !important; stroke-width: 1.75 !important; color: currentColor !important; filter: none !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .gradient-text { background: none; color: hsl(var(--primary)); }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .sidebar-icon { @apply relative flex size-5 shrink-0 items-center justify-center; background: transparent !important; box-shadow: none !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .sidebar-icon svg { width: 18px !important; height: 18px !important; stroke-width: 1.75 !important; color: currentColor !important; filter: none !important; }
   .kashtrix-sidebar .text-adaptive { color: hsl(var(--muted-foreground)) !important; }
   .kashtrix-sidebar .text-adaptive:hover { color: hsl(var(--sidebar-accent-foreground)) !important; background: hsl(var(--sidebar-accent)) !important; }
   .kashtrix-sidebar [aria-current="page"] { color: hsl(var(--sidebar-accent-foreground)) !important; background: hsl(var(--sidebar-accent)) !important; position: relative; }
@@ -172,15 +182,15 @@
 @keyframes chat-vibrate { 0%,90%,100% { transform: rotate(0); } 92% { transform: rotate(-7deg) scale(1.04); } 94% { transform: rotate(7deg) scale(1.04); } 96% { transform: rotate(-5deg); } 98% { transform: rotate(5deg); } }
 .animate-chat-vibrate { animation: chat-vibrate 2.8s ease-in-out infinite; }
 
-/* Keep card surfaces clean; allow buttons, badges, avatars, and modals to render gradients with readable contrast. */
-#main-content .card:where([class*="bg-gradient"], [class*="gradient-to-"]) { background-image: none !important; }
-#main-content [style*="gradient"] { background: hsl(var(--card)) !important; background-image: none !important; color: hsl(var(--card-foreground)) !important; }
-#main-content [style*="gradient"] .text-white { color: hsl(var(--card-foreground)) !important; }
-#main-content :where(.card, [class*="Card"], [class*="card"])::before,
-#main-content :where(.card, [class*="Card"], [class*="card"])::after { background-image: none !important; box-shadow: none !important; }
+/* Keep card surfaces clean on Kashtrix; allow Simul OSS BSS to render authentic gradients & corner glows. */
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content .card:where([class*="bg-gradient"], [class*="gradient-to-"]) { background-image: none !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content [style*="gradient"] { background: hsl(var(--card)) !important; background-image: none !important; color: hsl(var(--card-foreground)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content [style*="gradient"] .text-white:not([data-ui="badge"]):not(button):not([class*="bg-"]) { color: hsl(var(--card-foreground)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.card, [class*="Card"], [class*="card"])::before,
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.card, [class*="Card"], [class*="card"])::after { background-image: none !important; box-shadow: none !important; }
 
-/* Legacy decorative edge strips and glow layers are not part of the product UI. */
-#main-content :where(.card, [class*="card"]) > :where(.absolute.h-1, .absolute.w-1, [class*="blur-xl"], [class*="blur-2xl"], [class*="blur-3xl"]) { display: none !important; }
+/* Legacy decorative edge strips and glow layers (bypassed for Simul OSS BSS). */
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.card, [class*="card"]) > :where(.absolute.h-1, .absolute.w-1, [class*="blur-xl"], [class*="blur-2xl"], [class*="blur-3xl"]) { display: none !important; }
 
 @layer utilities {
   .text-balance { text-wrap: balance; }
@@ -189,19 +199,19 @@
   .animate-in { animation: kashtrix-in var(--motion-medium) cubic-bezier(.22,1,.36,1) both; }
 }
 
-/* Normalize legacy one-off brand colors across every existing page. */
-:where(.bg-blue-500,.bg-blue-600,.bg-green-500,.bg-green-600,.bg-emerald-500,.bg-indigo-500,.bg-violet-500,.bg-purple-500) { background-color: hsl(var(--primary)) !important; }
-:where(.text-blue-500,.text-blue-600,.text-green-500,.text-green-600,.text-emerald-500,.text-indigo-500,.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
-.dark :where(.text-blue-500,.text-blue-600,.text-green-500,.text-green-600,.text-emerald-500,.text-indigo-500,.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
-:where(.from-blue-500,.from-green-500,.from-emerald-500,.from-indigo-500,.from-violet-500,.from-purple-500) { --tw-gradient-from: hsl(var(--primary)) var(--tw-gradient-from-position) !important; --tw-gradient-to: hsl(var(--primary) / 0) var(--tw-gradient-to-position) !important; }
-:where(.to-blue-500,.to-green-500,.to-emerald-500,.to-indigo-500,.to-violet-500,.to-purple-500) { --tw-gradient-to: hsl(var(--accent)) var(--tw-gradient-to-position) !important; }
-:where(.bg-clip-text,.text-transparent) { background-image: none !important; color: hsl(var(--primary)) !important; }
-:where(.bg-blue-50,.bg-cyan-50,.bg-indigo-50,.bg-violet-50,.bg-purple-50,.bg-pink-50) { background-color: hsl(var(--secondary)) !important; }
-.dark :where(.dark\:bg-blue-900\/20,.dark\:bg-cyan-900\/20,.dark\:bg-indigo-900\/20,.dark\:bg-violet-900\/20,.dark\:bg-purple-900\/20,.dark\:bg-pink-900\/20) { background-color: hsl(var(--secondary)) !important; }
-:where(.shadow-xl,.shadow-2xl) { box-shadow: var(--shadow-md) !important; }
-:where(.drop-shadow-lg,.drop-shadow-xl,.drop-shadow-2xl) { filter: none !important; }
-.card :where(.rounded-2xl,.rounded-3xl) { border-radius: var(--radius-lg) !important; }
-.card :where(.text-4xl,.text-5xl,.text-6xl,.text-7xl) { font-size: 2rem !important; line-height: 1.15 !important; }
+/* Normalize legacy one-off brand colors across every existing page (bypassed when Simul OSS BSS is active). */
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.bg-blue-500,.bg-blue-600,.bg-green-500,.bg-green-600,.bg-emerald-500,.bg-indigo-500,.bg-violet-500,.bg-purple-500) { background-color: hsl(var(--primary)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.text-blue-500,.text-blue-600,.text-green-500,.text-green-600,.text-emerald-500,.text-indigo-500,.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
+html.dark:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.text-blue-500,.text-blue-600,.text-green-500,.text-green-600,.text-emerald-500,.text-indigo-500,.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.from-blue-500,.from-green-500,.from-emerald-500,.from-indigo-500,.from-violet-500,.from-purple-500) { --tw-gradient-from: hsl(var(--primary)) var(--tw-gradient-from-position) !important; --tw-gradient-to: hsl(var(--primary) / 0) var(--tw-gradient-to-position) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.to-blue-500,.to-green-500,.to-emerald-500,.to-indigo-500,.to-violet-500,.to-purple-500) { --tw-gradient-to: hsl(var(--accent)) var(--tw-gradient-to-position) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.bg-clip-text,.text-transparent) { background-image: none !important; color: hsl(var(--primary)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.bg-blue-50,.bg-cyan-50,.bg-indigo-50,.bg-violet-50,.bg-purple-50,.bg-pink-50) { background-color: hsl(var(--secondary)) !important; }
+html.dark:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.dark\:bg-blue-900\/20,.dark\:bg-cyan-900\/20,.dark\:bg-indigo-900\/20,.dark\:bg-violet-900\/20,.dark\:bg-purple-900\/20,.dark\:bg-pink-900\/20) { background-color: hsl(var(--secondary)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.shadow-xl,.shadow-2xl) { box-shadow: var(--shadow-md) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.drop-shadow-lg,.drop-shadow-xl,.drop-shadow-2xl) { filter: none !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card :where(.rounded-2xl,.rounded-3xl) { border-radius: var(--radius-lg) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .card :where(.text-4xl,.text-5xl,.text-6xl,.text-7xl) { font-size: 2rem !important; line-height: 1.15 !important; }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: hsl(var(--muted)); }
@@ -296,74 +306,73 @@
 }
 
 @layer components {
-  .glass-navbar {
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .glass-navbar {
     height: 58px;
     border-bottom: 1px solid hsl(var(--border));
     background: hsl(var(--card) / .97) !important;
     box-shadow: none !important;
     backdrop-filter: blur(10px);
   }
-  html:not(.dark) .glass-navbar { background: hsl(var(--card) / .96) !important; }
-  .kashtrix-sidebar { box-shadow: none !important; }
-  .card, .card-container, .glass-card, .glass {
+  html:not(.dark):not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .glass-navbar { background: hsl(var(--card) / .96) !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .kashtrix-sidebar { box-shadow: none !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.card, .card-container, .glass-card, .glass):not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-sky-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]):not([class*="bg-teal-"]):not([class*="bg-cyan-"]):not([class*="bg-slate-"]):not([class*="bg-indigo-"]):not([class*="bg-amber-"]):not([class*="bg-orange-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-violet-"]):not([class*="bg-green-"]):not([class*="bg-pink-"]) {
     border-radius: 10px !important;
     border-color: hsl(var(--border)) !important;
     background: hsl(var(--card));
     box-shadow: 0 2px 5px rgb(31 20 43 / .05), 0 14px 34px rgb(31 20 43 / .075) !important;
     transition: transform 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out, background-color 180ms ease-out;
   }
-  .card:hover, .card-container:hover, .glass-card:hover {
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) :where(.card:hover, .card-container:hover, .glass-card:hover) {
     border-color: hsl(var(--border-strong)) !important;
     box-shadow: 0 4px 10px rgb(31 20 43 / .07), 0 20px 46px rgb(31 20 43 / .12) !important;
     transform: translateY(-1px);
   }
   .page-container, .dashboard-container { padding: 24px !important; }
-  .app-page-frame { background: hsl(var(--background)) !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .app-page-frame { background: hsl(var(--background)) !important; }
   .app-page-frame > * { padding: 24px !important; }
-  .page-background { background: hsl(var(--background)) !important; }
-  .sidebar-icon { color: hsl(var(--muted-foreground)) !important; }
-  .sidebar-icon-active { color: hsl(var(--primary)) !important; }
-
-  /* Sidebar icon palette. Colored is the default; Theme Studio can switch it at runtime. */
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-dashboard { color: #3b82f6 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-ai { color: #e11d72 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-management { color: #8b5cf6 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-marketing { color: #14b8a6 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-services { color: #22c55e !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-finance { color: #f59e0b !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-support { color: #ef4444 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-analytics { color: #06b6d4 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-infrastructure { color: #6366f1 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-resources { color: #ec4899 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-voip { color: #f43f5e !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-communication { color: #a855f7 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-operations { color: #f97316 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-registration { color: #84cc16 !important; }
-  :root:not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-system { color: #64748b !important; }
-  :root[data-sidebar-icons="theme"] .sidebar-icon { color: hsl(var(--sidebar-primary)) !important; }
-  :root[data-sidebar-icons="monochrome"] .sidebar-icon { color: hsl(var(--sidebar-foreground) / .72) !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .page-background { background: hsl(var(--background)) !important; }
+  /* Sidebar icon palette (bypassed for Simul OSS BSS which uses colored gradient icon tiles). */
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .sidebar-icon { color: hsl(var(--muted-foreground)) !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .sidebar-icon-active { color: hsl(var(--primary)) !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-dashboard { color: #3b82f6 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-ai { color: #e11d72 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-management { color: #8b5cf6 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-marketing { color: #14b8a6 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-services { color: #22c55e !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-finance { color: #f59e0b !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-support { color: #ef4444 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-analytics { color: #06b6d4 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-infrastructure { color: #6366f1 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-resources { color: #ec4899 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-voip { color: #f43f5e !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-communication { color: #a855f7 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-operations { color: #f97316 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-registration { color: #84cc16 !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]):not([data-sidebar-icons="theme"]):not([data-sidebar-icons="monochrome"]) .sidebar-icon-system { color: #64748b !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"])[data-sidebar-icons="theme"] .sidebar-icon { color: hsl(var(--sidebar-primary)) !important; }
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"])[data-sidebar-icons="monochrome"] .sidebar-icon { color: hsl(var(--sidebar-foreground) / .72) !important; }
   .submenu-bullet { background: hsl(var(--border-strong)) !important; }
   .submenu-item[aria-current="page"] .submenu-bullet { background: hsl(var(--primary)) !important; }
   .data-value, [data-kpi], code, pre, kbd, samp { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
 }
 
-/* Page-wide compatibility for legacy Tailwind colors and decorative cards. */
-#main-content :where(.bg-white, [class*="bg-slate-"], [class*="bg-gray-"], [class*="dark:bg-slate-"], [class*="dark:bg-gray-"]) {
+/* Page-wide compatibility for legacy Tailwind colors and decorative cards (bypassed for Simul OSS BSS). */
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.bg-white, [class*="bg-slate-"], [class*="bg-gray-"], [class*="dark:bg-slate-"], [class*="dark:bg-gray-"]):not(.text-white) {
   background-color: hsl(var(--card)) !important;
 }
-#main-content :where([class*="text-slate-9"], [class*="text-gray-9"], [class*="text-slate-8"], [class*="text-gray-8"]) {
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where([class*="text-slate-9"], [class*="text-gray-9"], [class*="text-slate-8"], [class*="text-gray-8"]) {
   color: hsl(var(--foreground)) !important;
 }
-#main-content :where([class*="text-slate-7"], [class*="text-gray-7"], [class*="text-slate-6"], [class*="text-gray-6"], [class*="text-slate-5"], [class*="text-gray-5"]) {
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where([class*="text-slate-7"], [class*="text-gray-7"], [class*="text-slate-6"], [class*="text-gray-6"], [class*="text-slate-5"], [class*="text-gray-5"]) {
   color: hsl(var(--muted-foreground)) !important;
 }
-#main-content :where([class*="border-slate-"], [class*="border-gray-"]) { border-color: hsl(var(--border)) !important; }
-#main-content :where(.rounded-xl, .rounded-2xl, .rounded-3xl) { border-radius: 10px; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where([class*="border-slate-"], [class*="border-gray-"]) { border-color: hsl(var(--border)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.rounded-xl, .rounded-2xl, .rounded-3xl) { border-radius: 10px; }
 /* Shadows preserved for crisp widget & card depth */
-#main-content :where(.bg-blue-500,.bg-blue-600,.bg-green-500,.bg-green-600,.bg-emerald-500,.bg-indigo-500,.bg-violet-500,.bg-purple-500) { background-color: hsl(var(--primary)) !important; }
-#main-content :where(.text-blue-500,.text-blue-600,.text-indigo-500,.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
-#main-content :where(.text-green-500,.text-green-600,.text-emerald-500) { color: var(--status-success) !important; }
-#main-content :where(.text-red-500,.text-red-600) { color: var(--status-danger) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.bg-blue-500,.bg-blue-600,.bg-green-500,.bg-green-600,.bg-emerald-500,.bg-indigo-500,.bg-violet-500,.bg-purple-500) { background-color: hsl(var(--primary)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.text-blue-500,.text-blue-600,.text-indigo-500,.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.text-green-500,.text-green-600,.text-emerald-500) { color: var(--status-success) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.text-red-500,.text-red-600) { color: var(--status-danger) !important; }
 #main-content table { border-collapse: separate; border-spacing: 0; }
 #main-content thead { background: hsl(var(--muted)); }
 #main-content th { height: 42px; color: hsl(var(--muted-foreground)); font-family: var(--font-data); font-size: 10px; letter-spacing: .08em; }
@@ -598,12 +607,12 @@ html:not(.dark) .leaflet-popup-tip { background: #fff; color: #202a31; }
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
 }
-#main-content :where(.text-blue-500,.text-blue-600) { color: var(--status-info) !important; }
-#main-content :where(.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
-#main-content :where(.text-amber-500,.text-amber-600,.text-yellow-500) { color: var(--status-warning) !important; }
-#main-content :where(.bg-blue-500,.bg-blue-600) { background-color: var(--status-info) !important; }
-#main-content :where(.bg-green-500,.bg-green-600,.bg-emerald-500) { background-color: var(--status-success) !important; }
-#main-content :where(.bg-violet-500,.bg-purple-500) { background-color: hsl(var(--primary)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.text-blue-500,.text-blue-600) { color: var(--status-info) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.text-violet-500,.text-purple-500,.text-purple-600) { color: hsl(var(--primary)) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.text-amber-500,.text-amber-600,.text-yellow-500) { color: var(--status-warning) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.bg-blue-500,.bg-blue-600) { background-color: var(--status-info) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.bg-green-500,.bg-green-600,.bg-emerald-500) { background-color: var(--status-success) !important; }
+html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) #main-content :where(.bg-violet-500,.bg-purple-500) { background-color: hsl(var(--primary)) !important; }
 
 @media (max-width: 767px) {
   .page-container, .dashboard-container, .app-page-frame > * { padding: 16px !important; }
@@ -620,7 +629,7 @@ html:not(.dark) .leaflet-popup-tip { background: #fff; color: #202a31; }
     color: hsl(var(--foreground));
     backdrop-filter: blur(12px);
   }
-  .dark .glass-navbar {
+  html.dark:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .glass-navbar {
     background: #0E161F !important;
     border-bottom: 1px solid #2C333A !important;
     box-shadow: 0 4px 20px -8px rgba(0, 0, 0, 0.6) !important;
@@ -724,7 +733,7 @@ html:not(.dark) .leaflet-popup-tip { background: #fff; color: #202a31; }
   [data-ui="page-header"] {
     border-color: hsl(var(--border));
   }
-  .app-page-frame {
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) .app-page-frame {
     background:
       radial-gradient(circle at 100% 0%, hsl(var(--primary) / .035), transparent 22rem),
       hsl(var(--background)) !important;
@@ -752,7 +761,7 @@ html:not(.dark) .leaflet-popup-tip { background: #fff; color: #202a31; }
   [data-ui="card"]:has(> [data-ui="card-header"]) {
     overflow: clip;
   }
-  [data-ui="card"] > [data-ui="card-header"]:has(+ [data-ui="card-content"]) {
+  html:not([data-ui-template="simul-oss-bss"]):not([data-ui-style="simul-oss-bss"]) [data-ui="card"] > [data-ui="card-header"]:has(+ [data-ui="card-content"]) {
     border-bottom: 1px solid hsl(var(--border));
     background: color-mix(in srgb, hsl(var(--card)) 94%, hsl(var(--muted)));
   }
@@ -1616,4 +1625,132 @@ html:not(.dark) .leaflet-popup-tip { background: #fff; color: #202a31; }
 
 .animate-toast-progress {
   animation: toastProgress linear forwards;
+}
+
+/* =========================================================================
+   Kashtrix Customer Profile v2 — Cohesive Lavender / Indigo Surface System
+   Applies uniformly across ALL 13 customer profile tabs (Overview, Billing,
+   Devices, Usage, Realtime, Documents, Radius, NetTV, Accounting, Support,
+   Notes, Audit Logs, SMS Logs) in both Light & Dark themes.
+   ========================================================================= */
+.kashtrix-profile-v2 {
+  background: linear-gradient(180deg, rgba(245, 243, 255, 0.55) 0%, rgba(248, 250, 252, 0.3) 260px, transparent 520px);
+  border-radius: 1.25rem;
+}
+.dark .kashtrix-profile-v2 {
+  background: linear-gradient(180deg, rgba(49, 46, 129, 0.14) 0%, rgba(15, 23, 42, 0.08) 260px, transparent 520px);
+}
+.kashtrix-profile-v2 .app-profile-tabs {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid rgba(139, 92, 246, 0.18);
+  border-radius: 0.95rem !important;
+  padding: 0.35rem !important;
+  gap: 0.25rem;
+  box-shadow: 0 6px 22px -14px rgba(79, 46, 229, 0.22);
+}
+.dark .kashtrix-profile-v2 .app-profile-tabs {
+  background: rgba(15, 23, 42, 0.88) !important;
+  border-color: rgba(139, 92, 246, 0.22);
+}
+.kashtrix-profile-v2 .app-profile-tabs [role="tab"] {
+  border-radius: 0.7rem !important;
+  font-weight: 600;
+  font-size: 0.78rem;
+  padding: 0.52rem 0.95rem;
+  color: #475569;
+  transition: all 180ms ease;
+}
+.dark .kashtrix-profile-v2 .app-profile-tabs [role="tab"] {
+  color: #94a3b8;
+}
+.kashtrix-profile-v2 .app-profile-tabs [role="tab"]:hover {
+  color: #5b21b6;
+  background: rgba(124, 58, 237, 0.08);
+}
+.dark .kashtrix-profile-v2 .app-profile-tabs [role="tab"]:hover {
+  color: #e9d5ff;
+  background: rgba(124, 58, 237, 0.18);
+}
+.kashtrix-profile-v2 .app-profile-tabs [role="tab"][data-state="active"] {
+  background: linear-gradient(95deg, #5b3ff2 0%, #7c3aed 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px -6px rgba(91, 63, 242, 0.65);
+}
+.kashtrix-profile-v2 [data-ui="card"],
+.kashtrix-profile-v2 .card-container {
+  border-radius: 1rem !important;
+  border: 1px solid rgba(139, 92, 246, 0.16) !important;
+  background-color: rgba(255, 255, 255, 0.97) !important;
+  background-image: none !important;
+  box-shadow: 0 8px 28px -16px rgba(79, 46, 229, 0.18) !important;
+}
+.dark .kashtrix-profile-v2 [data-ui="card"],
+.dark .kashtrix-profile-v2 .card-container {
+  border-color: rgba(139, 92, 246, 0.2) !important;
+  background-color: rgba(15, 23, 42, 0.92) !important;
+  background-image: none !important;
+}
+.kashtrix-profile-v2 .card-container > [data-ui="card-header"],
+.kashtrix-profile-v2 .card-container > div:first-of-type {
+  background: linear-gradient(90deg, rgba(245, 243, 255, 0.72) 0%, rgba(255, 255, 255, 0.92) 100%);
+  border-color: rgba(139, 92, 246, 0.14) !important;
+  padding: 0.9rem 1.25rem !important;
+}
+.dark .kashtrix-profile-v2 .card-container > [data-ui="card-header"],
+.dark .kashtrix-profile-v2 .card-container > div:first-of-type {
+  background: linear-gradient(90deg, rgba(76, 29, 149, 0.22) 0%, rgba(15, 23, 42, 0.92) 100%);
+  border-color: rgba(139, 92, 246, 0.18) !important;
+}
+.kashtrix-profile-v2 .card-container [data-ui="card-title"],
+.kashtrix-profile-v2 .card-container h3 {
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.kashtrix-profile-v2 .card-container .card-container-glow {
+  display: none !important;
+}
+/* Nested tab bars inside Devices / ACS / Billing tabs */
+.kashtrix-profile-v2 [role="tablist"]:not(.app-profile-tabs) {
+  background: rgba(245, 243, 255, 0.85) !important;
+  border: 1px solid rgba(139, 92, 246, 0.16);
+  border-radius: 0.75rem !important;
+  padding: 0.25rem !important;
+}
+.dark .kashtrix-profile-v2 [role="tablist"]:not(.app-profile-tabs) {
+  background: rgba(30, 27, 75, 0.45) !important;
+  border-color: rgba(139, 92, 246, 0.2);
+}
+.kashtrix-profile-v2 [role="tablist"]:not(.app-profile-tabs) [role="tab"][data-state="active"] {
+  background: linear-gradient(95deg, #5b3ff2 0%, #7c3aed 100%) !important;
+  color: #ffffff !important;
+  border-radius: 0.55rem !important;
+  box-shadow: 0 4px 12px -4px rgba(91, 63, 242, 0.55);
+}
+/* Consistent table styling across all 13 profile tabs */
+.kashtrix-profile-v2 table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.kashtrix-profile-v2 table thead tr {
+  background: rgba(245, 243, 255, 0.92);
+}
+.dark .kashtrix-profile-v2 table thead tr {
+  background: rgba(49, 46, 129, 0.32);
+}
+.kashtrix-profile-v2 table thead th {
+  color: #4c1d95;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.dark .kashtrix-profile-v2 table thead th {
+  color: #c4b5fd;
+}
+.kashtrix-profile-v2 table tbody tr:hover {
+  background: rgba(124, 58, 237, 0.045);
+}
+.dark .kashtrix-profile-v2 table tbody tr:hover {
+  background: rgba(124, 58, 237, 0.12);
 }

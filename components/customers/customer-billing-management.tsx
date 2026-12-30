@@ -1,11 +1,12 @@
 "use client"
 
 import React, { useState } from "react"
-import { CardContainer } from "@/components/ui/card-container"
+import { ProfileSectionCard, ProfileDetailRow } from "@/components/customers/customer-profile-artwork"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { 
     Calendar, 
     Plus, 
@@ -52,6 +53,8 @@ export function CustomerBillingManagement({ customer, refreshCustomer, controlsO
     const [extendToDate, setExtendToDate] = useState("")
     const [extendType, setExtendType] = useState<"grace" | "special_grace" | "compensation" | "admin_extension" | "admin_set_expiry">("grace")
     const [setExpiryMode, setSetExpiryMode] = useState<"non_deductible" | "deductible">("non_deductible")
+    const [showPauseDialog, setShowPauseDialog] = useState(false)
+    const [pauseComment, setPauseComment] = useState("")
     const [configuredGraceDays, setConfiguredGraceDays] = useState(3)
     const [specialGraceMaxDays, setSpecialGraceMaxDays] = useState(10)
     const [graceAllowedBeforeExpiryDays, setGraceAllowedBeforeExpiryDays] = useState(0)
@@ -168,17 +171,48 @@ export function CustomerBillingManagement({ customer, refreshCustomer, controlsO
     }
 
     const handlePauseToggle = async () => {
+        if (!latestSub?.isPaused) {
+            setPauseComment("")
+            setShowPauseDialog(true)
+            return
+        }
         setLoading(true)
         try {
-            const action = latestSub?.isPaused ? 'play' : 'pause'
             await apiRequest("/billing/pause-play", {
                 method: "POST",
                 body: JSON.stringify({
                     customerId: customer.id,
-                    action
+                    action: 'play'
                 })
             })
-            toast({ title: "Success", description: `Subscription ${action === 'play' ? 'resumed' : 'paused'} successfully` })
+            toast({ title: "Success", description: "Subscription resumed successfully" })
+            await refreshCustomer()
+        } catch (error: any) {
+            toast({ title: "Error", description: error.message, variant: "destructive" })
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    const handleConfirmPause = async () => {
+        const trimmedComment = pauseComment.trim()
+        if (!trimmedComment) {
+            toast({ title: "Required", description: "Please enter a comment before pausing service", variant: "destructive" })
+            return
+        }
+        setLoading(true)
+        try {
+            await apiRequest("/billing/pause-play", {
+                method: "POST",
+                body: JSON.stringify({
+                    customerId: customer.id,
+                    action: 'pause',
+                    comment: trimmedComment
+                })
+            })
+            setShowPauseDialog(false)
+            setPauseComment("")
+            toast({ title: "Success", description: "Subscription paused successfully" })
             await refreshCustomer()
         } catch (error: any) {
             toast({ title: "Error", description: error.message, variant: "destructive" })
@@ -205,23 +239,43 @@ export function CustomerBillingManagement({ customer, refreshCustomer, controlsO
         (new Date(latestSub.planEnd).getTime() <= graceEligibleCutoffMs && Number(latestSub.graceDaysBalance || 0) === 0)
 
     return (
-        <div className="space-y-6">
-            <div className={`grid grid-cols-1 ${controlsOnly ? '' : 'md:grid-cols-3'} gap-6`}>
+        <div className="space-y-5">
+            <div className={`grid grid-cols-1 ${controlsOnly ? '' : 'md:grid-cols-3'} gap-4`}>
                 {/* Current Status Card */}
-                <CardContainer title="Subscription Controls" className="md:col-span-2">
-                    <div className="flex items-center justify-between p-4 mb-6 rounded-xl bg-slate-50 dark:bg-slate-800 border">
-                        <div className="flex items-center gap-4">
-                            <div className={`p-3 rounded-full ${!latestSub ? 'bg-slate-200 text-slate-600' : (latestSub.isPaused ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600')}`}>
-                                {!latestSub ? <AlertCircle className="h-6 w-6" /> : (latestSub.isPaused ? <Play className="h-6 w-6" /> : <Pause className="h-6 w-6" />)}
+                <ProfileSectionCard
+                    icon={<Clock className="h-4 w-4" />}
+                    title="Subscription Controls"
+                    subtitle="Pause, resume, grant grace, extend, or override expiration date"
+                    badge={!latestSub ? "NOT SET" : (latestSub.isTrial ? "TRIAL" : "PREPAID")}
+                    badgeTone={!latestSub || !latestSub.isActive ? "slate" : (latestSub.isPaused ? "amber" : "emerald")}
+                    className={controlsOnly ? "" : "md:col-span-2"}
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-3 p-4 mb-5 rounded-xl bg-gradient-to-r from-violet-50/70 via-white to-indigo-50/40 dark:from-slate-800/70 dark:to-slate-900 border border-violet-100/80 dark:border-slate-800">
+                        <div className="flex items-center gap-3.5">
+                            <div className={`p-3 rounded-full ring-4 ${!latestSub ? 'bg-slate-200/70 text-slate-600 ring-slate-200/40' : (latestSub.isPaused ? 'bg-amber-500/15 text-amber-600 ring-amber-500/15' : 'bg-emerald-500/15 text-emerald-600 ring-emerald-500/15')}`}>
+                                {!latestSub ? <AlertCircle className="h-5 w-5" /> : (latestSub.isPaused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />)}
                             </div>
                             <div>
-                                <div className="text-sm text-muted-foreground uppercase tracking-wider font-semibold">Current State</div>
-                                <div className="text-xl font-bold flex items-center gap-2">
+                                <div className="text-[11px] text-slate-500 uppercase tracking-wider font-semibold">Current State</div>
+                                <div className="text-lg font-extrabold flex items-center gap-2 text-slate-900 dark:text-white">
                                     {!latestSub ? "No Active Subscription" : (!latestSub.isActive ? "Inactive / Expired" : (latestSub.isPaused ? "Paused" : "Active"))}
                                     <Badge variant={!latestSub || !latestSub.isActive ? "secondary" : (latestSub.isPaused ? "warning" : "success")}>
                                         {!latestSub ? "NOT SET" : (latestSub.isTrial ? "TRIAL" : "PREPAID")}
                                     </Badge>
                                 </div>
+                                {latestSub?.isPaused && (latestSub.pauseReason || latestSub.pauseDate) && (
+                                    <div className="mt-2 text-xs rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2.5 py-1.5 text-amber-900 dark:text-amber-200 space-y-0.5">
+                                        {latestSub.pauseReason && (
+                                            <div>
+                                                <span className="font-semibold">Pause Comment:</span> {latestSub.pauseReason}
+                                            </div>
+                                        )}
+                                        <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                                            {latestSub.pauseDate ? `Paused on ${new Date(latestSub.pauseDate).toLocaleString()}` : ""}
+                                            {latestSub.pausedByName ? `${latestSub.pauseDate ? " · " : ""}By ${latestSub.pausedByName}` : ""}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                         {latestSub && (
@@ -237,6 +291,33 @@ export function CustomerBillingManagement({ customer, refreshCustomer, controlsO
                         </Button>
                         )}
                     </div>
+
+                    <Dialog open={showPauseDialog} onOpenChange={(open) => { setShowPauseDialog(open); if (!open) setPauseComment(""); }}>
+                        <DialogContent>
+                            <DialogHeader>
+                                <DialogTitle>Pause Service</DialogTitle>
+                                <DialogDescription>
+                                    Please enter a mandatory comment/reason for pausing this customer&apos;s subscription. It will be saved and displayed on their profile.
+                                </DialogDescription>
+                            </DialogHeader>
+                            <div className="space-y-3 py-2">
+                                <Label htmlFor="pause-comment">Pause Comment <span className="text-red-500">*</span></Label>
+                                <Textarea
+                                    id="pause-comment"
+                                    value={pauseComment}
+                                    onChange={(e) => setPauseComment(e.target.value)}
+                                    placeholder="e.g., Customer requested temporary vacation hold / relocation..."
+                                    rows={3}
+                                />
+                            </div>
+                            <DialogFooter>
+                                <Button variant="outline" onClick={() => setShowPauseDialog(false)} disabled={loading}>Cancel</Button>
+                                <Button onClick={handleConfirmPause} disabled={loading || !pauseComment.trim()} className="bg-amber-600 hover:bg-amber-700 text-white">
+                                    {loading ? "Pausing..." : "Confirm Pause"}
+                                </Button>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 h-full">
                         <Dialog open={showExtendDialog} onOpenChange={setShowExtendDialog}>
@@ -346,43 +427,28 @@ export function CustomerBillingManagement({ customer, refreshCustomer, controlsO
                                 </DialogFooter>
                             </DialogContent>
                         </Dialog>
-                        {canShowGraceButton && !latestSub?.isTrial && <Button variant="outline" className="h-20 flex-col gap-2 border-dashed" onClick={() => openExtendDialog("grace")}><Clock className="h-5 w-5 text-amber-500" />Grace Period</Button>}
-                        {canSpecialGrace && <Button variant="outline" className="h-20 flex-col gap-2 border-dashed border-orange-400" onClick={() => openExtendDialog("special_grace")}><Clock className="h-5 w-5 text-orange-600" />Special Grace</Button>}
-                        {canExtendSubscription && <Button variant="outline" className="h-20 flex-col gap-2 border-dashed" onClick={() => openExtendDialog("compensation")}><CalendarDays className="h-5 w-5 text-emerald-500" />Extend Subscription</Button>}
-                        {canSetExpiryDate && <Button variant="outline" className="h-20 flex-col gap-2 border-dashed border-indigo-400" onClick={() => openExtendDialog("admin_set_expiry")}><Calendar className="h-5 w-5 text-indigo-500" />Set Expiry Date</Button>}
+                        {canShowGraceButton && !latestSub?.isTrial && <Button variant="outline" className="h-20 flex-col gap-1.5 rounded-xl border-dashed border-amber-300/80 hover:bg-amber-50/60 dark:hover:bg-amber-950/20" onClick={() => openExtendDialog("grace")}><Clock className="h-5 w-5 text-amber-500" /><span className="text-xs font-semibold">Grace Period</span></Button>}
+                        {canSpecialGrace && <Button variant="outline" className="h-20 flex-col gap-1.5 rounded-xl border-dashed border-orange-300/90 hover:bg-orange-50/60 dark:hover:bg-orange-950/20" onClick={() => openExtendDialog("special_grace")}><Clock className="h-5 w-5 text-orange-600" /><span className="text-xs font-semibold">Special Grace</span></Button>}
+                        {canExtendSubscription && <Button variant="outline" className="h-20 flex-col gap-1.5 rounded-xl border-dashed border-emerald-300/80 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/20" onClick={() => openExtendDialog("compensation")}><CalendarDays className="h-5 w-5 text-emerald-500" /><span className="text-xs font-semibold">Extend Subscription</span></Button>}
+                        {canSetExpiryDate && <Button variant="outline" className="h-20 flex-col gap-1.5 rounded-xl border-dashed border-violet-300/90 hover:bg-violet-50/60 dark:hover:bg-violet-950/20" onClick={() => openExtendDialog("admin_set_expiry")}><Calendar className="h-5 w-5 text-violet-600" /><span className="text-xs font-semibold">Set Expiry Date</span></Button>}
                     </div>
-                </CardContainer>
+                </ProfileSectionCard>
 
                 {/* Quick Stats Card */}
-                {!controlsOnly && latestSub && <div className="space-y-6">
-                    <CardContainer title="Plan Details">
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-muted-foreground">Start Date</span>
-                                <span className="text-sm font-medium">{new Date(latestSub.planStart).toLocaleDateString()}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-muted-foreground">Expiry Date</span>
-                                <span className="text-sm font-bold text-rose-500">{new Date(latestSub.planEnd).toLocaleDateString()}</span>
-                            </div>
-                            <div className="flex items-center justify-between border-t pt-4">
-                                <span className="text-sm text-muted-foreground">Extensions</span>
-                                <Badge variant="secondary">{latestSub.extensionCount || 0} times</Badge>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-muted-foreground">Compensation</span>
-                                <Badge variant="secondary" className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100">{latestSub.compensationDays || 0} Days</Badge>
-                            </div>
+                {!controlsOnly && latestSub && <div className="space-y-4">
+                    <ProfileSectionCard icon={<Calendar className="h-4 w-4" />} title="Plan Details">
+                        <div className="space-y-0.5">
+                            <ProfileDetailRow label="Start Date" value={new Date(latestSub.planStart).toLocaleDateString()} />
+                            <ProfileDetailRow label="Expiry Date" value={<span className="text-rose-600 dark:text-rose-400">{new Date(latestSub.planEnd).toLocaleDateString()}</span>} />
+                            <ProfileDetailRow label="Extensions" value={<Badge variant="secondary">{latestSub.extensionCount || 0} times</Badge>} />
+                            <ProfileDetailRow label="Compensation" value={<Badge variant="secondary" className="bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">{latestSub.compensationDays || 0} Days</Badge>} />
                         </div>
-                    </CardContainer>
+                    </ProfileSectionCard>
                 </div>}
             </div>
 
             {/* Invoices & Adjustments Section */}
-            {!controlsOnly && <CardContainer title="Order Adjustments & History">
-                <div className="flex items-center justify-between mb-4">
-                    <p className="text-sm text-muted-foreground">Manage custom charges and discounts for recent orders.</p>
-                </div>
+            {!controlsOnly && <ProfileSectionCard icon={<History className="h-4 w-4" />} title="Order Adjustments & History" subtitle="Manage custom charges and discounts for recent orders">
 
                 <div className="space-y-4">
                     {customer.orders?.slice(0, 3).map((order: any) => (
@@ -515,7 +581,7 @@ export function CustomerBillingManagement({ customer, refreshCustomer, controlsO
                         </div>
                     ))}
                 </div>
-            </CardContainer>}
+            </ProfileSectionCard>}
         </div>
     )
 }

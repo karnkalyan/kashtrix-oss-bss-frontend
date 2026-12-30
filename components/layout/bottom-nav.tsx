@@ -1,10 +1,14 @@
 "use client"
 
-import { LayoutDashboard, Router, Settings, Users, UserPlus, HelpCircle, Receipt, MessageCircle, ListChecks, Cable, LogOut } from "lucide-react"
+import { useState, useEffect, useCallback } from "react"
+import { LayoutDashboard, Router, Settings, Users, UserPlus, HelpCircle, Receipt, MessageCircle, ListChecks, Cable, LogOut, Wallet, Building2, Check, ArrowRightLeft } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { usePathname } from "next/navigation"
 import { motion } from "framer-motion"
 import { useAuth } from "@/contexts/AuthContext"
+import { useBranch } from "@/contexts/BranchContext"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { apiRequest } from "@/lib/api"
 import Link from "next/link"
 
 const navItems = [
@@ -42,9 +46,52 @@ const navItems = [
 export function BottomNav() {
   const pathname = usePathname()
   const { user, hasPermission, logout } = useAuth()
+  const { branches, selectedBranchId, setSelectedBranchId } = useBranch()
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [walletData, setWalletData] = useState<any>(null)
   const roleName = typeof user?.role === "string" ? user.role : user?.role?.name
   const isCustomer = String(roleName || "").toLowerCase() === "customer"
-  const isFieldStaff = String(roleName || "").toLowerCase().includes("field staff")
+  const normalizedRole = String(roleName || "").toLowerCase()
+  const isFieldStaff = normalizedRole.includes("field staff")
+  const isGlobalRole = [
+    "administrator",
+    "admin",
+    "super admin",
+    "superadmin",
+    "isp_admin",
+    "isp admin",
+    "global manager",
+    "global admin",
+  ].includes(normalizedRole) || normalizedRole.startsWith("global ")
+
+  const canShowWallet = Boolean(user && !isCustomer && hasPermission("finance_show_balance_header"))
+  const canSwitchBranch = Boolean(user && !isCustomer && !isGlobalRole && branches.length > 1)
+  const showMobileAccountMenu = canShowWallet || canSwitchBranch
+
+  const fetchWallet = useCallback(async () => {
+    if (!canShowWallet) return
+    try {
+      const res = await apiRequest<{ success: boolean; data: any }>("/wallet/my-balance", { method: "GET", suppressToast: true })
+      setWalletData(res?.data ?? null)
+    } catch {
+      // silent
+    }
+  }, [canShowWallet])
+
+  useEffect(() => {
+    fetchWallet()
+  }, [fetchWallet, selectedBranchId])
+
+  const orgBalance = walletData
+    ? (walletData.scope === "GLOBAL"
+        ? Number(walletData.totalOrganizationBalance ?? 0)
+        : Number(walletData.organization?.walletBalance ?? 0))
+    : null
+  const branchBalance = walletData
+    ? (walletData.scope === "GLOBAL" || walletData.scope === "ORGANIZATION"
+        ? Number(walletData.totalSubBranchBalance ?? 0)
+        : Number(walletData.branch?.walletBalance ?? 0))
+    : null
 
   const customerItems = [
     { title: "Home", icon: LayoutDashboard, href: "/customer/dashboard" },
@@ -102,6 +149,87 @@ export function BottomNav() {
             </Link>
           )
         })}
+        {showMobileAccountMenu && (
+          <Popover open={accountOpen} onOpenChange={(next) => { setAccountOpen(next); if (next) fetchWallet() }}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="flex flex-1 flex-col items-center justify-center gap-1"
+                aria-label="Wallet and branch switcher"
+              >
+                <div className={cn("flex h-12 w-12 items-center justify-center rounded-full", accountOpen ? "bg-emerald-500/15 text-emerald-600" : "text-emerald-600 dark:text-emerald-400")}>
+                  <Wallet className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                  {canShowWallet ? "Wallet" : "Branch"}
+                </span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" side="top" className="w-72 p-3 space-y-3 mb-2">
+              {canShowWallet && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold flex items-center gap-1.5">
+                      <Wallet className="h-3.5 w-3.5 text-emerald-600" />
+                      Wallet Balance
+                    </span>
+                    <Link href="/finance/wallet/transactions" onClick={() => setAccountOpen(false)} className="text-[11px] font-medium text-primary hover:underline">
+                      Ledger
+                    </Link>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 rounded-lg border bg-muted/40 p-2 text-xs">
+                    {walletData?.scope !== "BRANCH" && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground">Organization:</span>
+                        <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
+                          {orgBalance === null ? "..." : `NPR ${orgBalance.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">
+                        {walletData?.scope === "BRANCH" ? (walletData?.branch?.name || "Branch") : "Branches"}:
+                      </span>
+                      <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                        {branchBalance === null ? "..." : `NPR ${branchBalance.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {canSwitchBranch && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold flex items-center gap-1.5 text-muted-foreground">
+                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                    Switch Branch
+                  </div>
+                  <div className="max-h-40 overflow-y-auto space-y-1">
+                    {branches.map((branch: any) => {
+                      const active = Number(branch.id) === Number(selectedBranchId)
+                      return (
+                        <button
+                          key={branch.id}
+                          type="button"
+                          onClick={() => { setAccountOpen(false); setSelectedBranchId(Number(branch.id)) }}
+                          className={cn(
+                            "w-full flex items-center justify-between rounded-md px-2.5 py-1.5 text-xs border transition-colors",
+                            active ? "bg-primary/10 border-primary/40 text-primary font-semibold" : "border-transparent hover:bg-accent"
+                          )}
+                        >
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <Building2 className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                            <span className="truncate">{branch.name}</span>
+                          </span>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-primary" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </PopoverContent>
+          </Popover>
+        )}
         {(isCustomer || isFieldStaff) && (
           <button
             type="button"

@@ -66,10 +66,10 @@ export function NavbarSmsCreditBadge() {
     return (
       <span
         title="SMS service is not enabled"
-        className="hidden sm:inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-full border border-border/50 bg-muted/40 text-xs text-muted-foreground shrink-0"
+        className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-border/50 bg-muted/40 text-[11px] text-muted-foreground shrink-0 whitespace-nowrap"
       >
         <MessageSquare className="h-3.5 w-3.5 opacity-70 shrink-0" />
-        <span>SMS: Service not enabled</span>
+        <span>SMS: Off</span>
       </span>
     );
   }
@@ -80,7 +80,7 @@ export function NavbarSmsCreditBadge() {
       onClick={() => fetchCredit(true)}
       disabled={loading}
       title="Remaining SMS Credit (Click to refresh)"
-      className="hidden sm:inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-full border border-border/60 bg-background/60 hover:bg-background/90 hover:border-primary/40 transition-all text-xs font-medium shadow-sm cursor-pointer shrink-0"
+      className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-border/60 bg-background/70 hover:bg-background/95 hover:border-primary/40 transition-all text-[11px] font-medium shadow-sm cursor-pointer shrink-0 whitespace-nowrap"
     >
       <MessageSquare className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
       <span className="text-muted-foreground">SMS:</span>

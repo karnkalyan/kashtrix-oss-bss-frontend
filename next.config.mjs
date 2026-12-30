@@ -7,12 +7,26 @@ const apiProxyTarget =
 
 const nextConfig = {
   output: "standalone",
+  skipTrailingSlashRedirect: true,
 
   async rewrites() {
+    const target = apiProxyTarget.replace(/\/+$/, "");
     return [
       {
+        source: "/router-proxy/:nodeId/:ontId/",
+        destination: `${target}/router-proxy/:nodeId/:ontId/`,
+      },
+      {
+        source: "/router-proxy/:nodeId/:ontId",
+        destination: `${target}/router-proxy/:nodeId/:ontId`,
+      },
+      {
+        source: "/router-proxy/:nodeId/:ontId/:path*",
+        destination: `${target}/router-proxy/:nodeId/:ontId/:path*`,
+      },
+      {
         source: "/api/:path*",
-        destination: `${apiProxyTarget.replace(/\/+$/, "")}/:path*`,
+        destination: `${target}/:path*`,
       },
     ];
   },

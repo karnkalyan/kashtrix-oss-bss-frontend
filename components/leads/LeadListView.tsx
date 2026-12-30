@@ -730,13 +730,18 @@ export function ActiveLeads({
         try {
             const response = await apiRequest<any>("/service/isp?includeInactive=true")
             const list = Array.isArray(response) ? response : response?.data || []
-            const providers = list.filter((item: any) =>
-                (item.service?.code === "AAKASHSMS" || item.service?.code === "SPARROWSMS") &&
-                item.isActive !== false &&
-                item.isDeleted !== true
-            )
+            const providers = list.filter((item: any) => {
+                const code = String(item.service?.code || "").toUpperCase()
+                const name = String(item.service?.name || "").toUpperCase()
+                const isSmsService = code.includes("SMS") || name.includes("SMS")
+                return isSmsService && item.isEnabled === true && item.isDeleted !== true
+            })
             setSmsProviders(providers)
-            const defaultProvider = providers.find((item: any) => item.config?.isDefault === true) || providers[0]
+            const defaultProvider =
+                providers.find((item: any) => item.isActive === true && item.config?.isDefault === true) ||
+                providers.find((item: any) => item.isActive === true) ||
+                providers.find((item: any) => item.config?.isDefault === true) ||
+                providers[0]
             if (defaultProvider?.service?.code) setSelectedSmsProvider(defaultProvider.service.code)
         } catch (error) {
             console.error("Failed to fetch SMS providers:", error)

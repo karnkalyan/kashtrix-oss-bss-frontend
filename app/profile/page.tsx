@@ -317,7 +317,7 @@ export default function MyProfilePage() {
 
   return (
     <DashboardLayout>
-      <div className="max-w-6xl mx-auto space-y-6">
+      <div className="w-full space-y-6">
         {/* Profile Header Banner */}
         <Card className="overflow-hidden">
           <div className="relative h-36 sm:h-44 bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600">

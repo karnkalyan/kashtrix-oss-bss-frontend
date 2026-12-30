@@ -1,0 +1,73 @@
+export interface CurrencyOption {
+  code: string
+  name: string
+  symbol: string
+}
+
+export const GLOBAL_CURRENCIES: CurrencyOption[] = [
+  { code: "NPR", name: "Nepalese Rupee", symbol: "रू" },
+  { code: "USD", name: "US Dollar", symbol: "$" },
+  { code: "EUR", name: "Euro", symbol: "€" },
+  { code: "GBP", name: "British Pound Sterling", symbol: "£" },
+  { code: "INR", name: "Indian Rupee", symbol: "₹" },
+  { code: "AUD", name: "Australian Dollar", symbol: "A$" },
+  { code: "CAD", name: "Canadian Dollar", symbol: "C$" },
+  { code: "JPY", name: "Japanese Yen", symbol: "¥" },
+  { code: "CNY", name: "Chinese Yuan Renminbi", symbol: "¥" },
+  { code: "SGD", name: "Singapore Dollar", symbol: "S$" },
+  { code: "AED", name: "UAE Dirham", symbol: "د.إ" },
+  { code: "SAR", name: "Saudi Riyal", symbol: "﷼" },
+  { code: "QAR", name: "Qatari Riyal", symbol: "ر.ق" },
+  { code: "KWD", name: "Kuwaiti Dinar", symbol: "د.ك" },
+  { code: "BHD", name: "Bahraini Dinar", symbol: ".د.ب" },
+  { code: "OMR", name: "Omani Rial", symbol: "ر.ع." },
+  { code: "CHF", name: "Swiss Franc", symbol: "CHF" },
+  { code: "HKD", name: "Hong Kong Dollar", symbol: "HK$" },
+  { code: "NZD", name: "New Zealand Dollar", symbol: "NZ$" },
+  { code: "MYR", name: "Malaysian Ringgit", symbol: "RM" },
+  { code: "THB", name: "Thai Baht", symbol: "฿" },
+  { code: "IDR", name: "Indonesian Rupiah", symbol: "Rp" },
+  { code: "PHP", name: "Philippine Peso", symbol: "₱" },
+  { code: "VND", name: "Vietnamese Dong", symbol: "₫" },
+  { code: "KRW", name: "South Korean Won", symbol: "₩" },
+  { code: "TWD", name: "New Taiwan Dollar", symbol: "NT$" },
+  { code: "BDT", name: "Bangladeshi Taka", symbol: "৳" },
+  { code: "PKR", name: "Pakistani Rupee", symbol: "₨" },
+  { code: "LKR", name: "Sri Lankan Rupee", symbol: "Rs" },
+  { code: "BTN", name: "Bhutanese Ngultrum", symbol: "Nu." },
+  { code: "MVR", name: "Maldivian Rufiyaa", symbol: "Rf" },
+  { code: "MMK", name: "Myanmar Kyat", symbol: "K" },
+  { code: "KHR", name: "Cambodian Riel", symbol: "៛" },
+  { code: "SEK", name: "Swedish Krona", symbol: "kr" },
+  { code: "NOK", name: "Norwegian Krone", symbol: "kr" },
+  { code: "DKK", name: "Danish Krone", symbol: "kr" },
+  { code: "PLN", name: "Polish Zloty", symbol: "zł" },
+  { code: "CZK", name: "Czech Koruna", symbol: "Kč" },
+  { code: "HUF", name: "Hungarian Forint", symbol: "Ft" },
+  { code: "RON", name: "Romanian Leu", symbol: "lei" },
+  { code: "TRY", name: "Turkish Lira", symbol: "₺" },
+  { code: "ILS", name: "Israeli New Shekel", symbol: "₪" },
+  { code: "RUB", name: "Russian Ruble", symbol: "₽" },
+  { code: "UAH", name: "Ukrainian Hryvnia", symbol: "₴" },
+  { code: "ZAR", name: "South African Rand", symbol: "R" },
+  { code: "NGN", name: "Nigerian Naira", symbol: "₦" },
+  { code: "KES", name: "Kenyan Shilling", symbol: "KSh" },
+  { code: "GHS", name: "Ghanaian Cedi", symbol: "₵" },
+  { code: "UGX", name: "Ugandan Shilling", symbol: "USh" },
+  { code: "TZS", name: "Tanzanian Shilling", symbol: "TSh" },
+  { code: "EGP", name: "Egyptian Pound", symbol: "E£" },
+  { code: "MAD", name: "Moroccan Dirham", symbol: "MAD" },
+  { code: "BRL", name: "Brazilian Real", symbol: "R$" },
+  { code: "MXN", name: "Mexican Peso", symbol: "MX$" },
+  { code: "ARS", name: "Argentine Peso", symbol: "$" },
+  { code: "CLP", name: "Chilean Peso", symbol: "$" },
+  { code: "COP", name: "Colombian Peso", symbol: "$" },
+  { code: "PEN", name: "Peruvian Sol", symbol: "S/" },
+  { code: "JMD", name: "Jamaican Dollar", symbol: "J$" },
+  { code: "AFN", name: "Afghan Afghani", symbol: "؋" },
+]
+
+export function getCurrencyLabel(code: string): string {
+  const c = GLOBAL_CURRENCIES.find((item) => item.code === code)
+  return c ? `${c.code} (${c.symbol}) — ${c.name}` : code
+}

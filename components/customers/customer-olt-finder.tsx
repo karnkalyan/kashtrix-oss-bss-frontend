@@ -28,21 +28,29 @@ interface OLTFinderProps {
     isOpen: boolean;
     onClose: () => void;
     macAddress?: string;
+    serialNumber?: string;
     customerId?: number;
     onOltLinked?: (oltId: number, ontData: any) => void;
 }
 
 interface FSPMatch {
-    macAddress: string;
-    portType: string;
-    macType: string;
+    source?: string;
+    macAddress?: string;
+    serialNumber?: string;
+    portType?: string;
+    macType?: string;
     frame: number;
     slot: number;
     port: number;
     fsp: string;
-    ontId: number;
-    gemIndex: number;
-    vlan: number;
+    ontId: number | string;
+    gemIndex?: number;
+    vlan?: number | null;
+    status?: string;
+    rxPower?: number | null;
+    txPower?: number | null;
+    distance?: number | null;
+    description?: string | null;
     srvpIndex?: number;
     interface?: string;
 }
@@ -83,8 +91,8 @@ function formatMacForVendor(mac: string, vendor?: string): string {
     return clean.replace(/(.{2})/g, "$1:").slice(0, 17);
 }
 
-export function CustomerOLTFinder({ isOpen, onClose, macAddress = "", customerId, onOltLinked }: OLTFinderProps) {
-    const [mac, setMac] = useState(macAddress);
+export function CustomerOLTFinder({ isOpen, onClose, macAddress = "", serialNumber = "", customerId, onOltLinked }: OLTFinderProps) {
+    const [mac, setMac] = useState(serialNumber || macAddress);
     const [oltId, setOltId] = useState("all");
     const [olts, setOlts] = useState<{ id: number; name: string; vendor: string; ipAddress: string }[]>([]);
     const [isSearching, setIsSearching] = useState(false);
@@ -94,10 +102,12 @@ export function CustomerOLTFinder({ isOpen, onClose, macAddress = "", customerId
 
     useEffect(() => {
         if (isOpen) {
-            if (macAddress) setMac(macAddress);
+            const initial = (serialNumber || macAddress || "").trim();
+            if (initial) setMac(initial);
+            setSearchResults(null);
             loadOLTs();
         }
-    }, [isOpen, macAddress]);
+    }, [isOpen, macAddress, serialNumber]);
 
     // Load OLTs on dialog open
     const loadOLTs = async () => {
@@ -120,22 +130,23 @@ export function CustomerOLTFinder({ isOpen, onClose, macAddress = "", customerId
 
     const handleSearch = async () => {
         if (!mac.trim()) {
-            toast.error("Please enter a MAC address");
+            toast.error("Please enter an ONT Serial Number or MAC address");
             return;
         }
 
         try {
             setIsSearching(true);
             setSearchResults(null);
+            const q = mac.trim();
             const response = await apiRequest<SearchResponse>(`/olt/${oltId}/find-fsp-by-mac`, {
                 method: "POST",
-                body: JSON.stringify({ macAddress: mac.trim() }),
+                body: JSON.stringify({ query: q, macAddress: q, serialNumber: q }),
             });
 
             if (response.success) {
                 setSearchResults(response);
                 if (response.totalMatches === 0) {
-                    toast("No matches found for this MAC address", { icon: "⚠️" });
+                    toast("No matches found for this Serial Number / MAC address", { icon: "⚠️" });
                 } else {
                     toast.success(`Found ${response.totalMatches} match(es) on ${response.results.length} OLT(s)`);
                 }
@@ -157,6 +168,7 @@ export function CustomerOLTFinder({ isOpen, onClose, macAddress = "", customerId
                 ontId: match.ontId,
                 vlan: match.vlan,
                 macAddress: match.macAddress,
+                serialNumber: match.serialNumber,
             };
             try {
                 await apiRequest(`/olt/${oltResult.oltId}/link-customer-device`, {
@@ -194,26 +206,37 @@ export function CustomerOLTFinder({ isOpen, onClose, macAddress = "", customerId
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Search className="h-5 w-5" />
-                        Find OLT by MAC Address
+                        Find OLT Details by ONT Serial or MAC
                     </DialogTitle>
                     <DialogDescription>
-                        Search for the OLT frame/slot/port where this MAC address is located
+                        Search across all OLTs &amp; synced ONT inventory using ONT Serial Number (ASCII or 16-hex) or MAC address
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-4">
-                    {/* MAC Address Input */}
+                    {/* Serial / MAC Address Input */}
                     <div className="space-y-2">
-                        <Label>MAC Address</Label>
+                        <Label>ONT Serial Number or MAC Address</Label>
                         <Input
                             value={mac}
                             onChange={(e) => setMac(e.target.value)}
-                            placeholder="AA:BB:CC:DD:EE:FF or aabb-ccdd-eeff"
+                            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void handleSearch(); } }}
+                            placeholder="ALCLB2C821B2, 414C434CB2C821B2, or 78:4F:24:5E:DE:BA"
                             className="font-mono"
                         />
-                        <p className="text-xs text-muted-foreground">
-                            Accepts any format: AA:BB:CC:DD:EE:FF, AABB-CCDD-EEFF, AABB.CCDD.EEFF
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <span>Accepts ONT Serial (ASCII / 16-hex) or MAC (colon / hyphen / dot).</span>
+                            {serialNumber && mac !== serialNumber && (
+                                <button type="button" onClick={() => setMac(serialNumber)} className="text-indigo-500 hover:underline font-mono">
+                                    Use SN: {serialNumber}
+                                </button>
+                            )}
+                            {macAddress && mac !== macAddress && (
+                                <button type="button" onClick={() => setMac(macAddress)} className="text-indigo-500 hover:underline font-mono">
+                                    Use MAC: {macAddress}
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     {/* OLT Selection */}
@@ -265,26 +288,43 @@ export function CustomerOLTFinder({ isOpen, onClose, macAddress = "", customerId
                                     </div>
 
                                     {oltResult.matches.map((match, idx) => (
-                                        <div key={idx} className="bg-muted/50 rounded-md p-3 flex items-center justify-between">
+                                        <div key={idx} className="bg-muted/50 rounded-md p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                             <div className="space-y-1">
-                                                <div className="flex items-center gap-3 text-sm">
+                                                <div className="flex flex-wrap items-center gap-2.5 text-sm">
                                                     <span className="font-mono font-bold text-primary">
                                                         F/S/P: {match.fsp}
                                                     </span>
-                                                    {match.ontId !== undefined && (
-                                                        <span className="text-muted-foreground">
+                                                    {match.ontId !== undefined && match.ontId !== null && (
+                                                        <span className="text-muted-foreground font-mono text-xs">
                                                             ONT ID: {match.ontId}
                                                         </span>
                                                     )}
-                                                    <span className="text-muted-foreground">
-                                                        VLAN: {match.vlan}
-                                                    </span>
+                                                    {match.vlan !== undefined && match.vlan !== null && (
+                                                        <span className="text-muted-foreground font-mono text-xs">
+                                                            VLAN: {match.vlan}
+                                                        </span>
+                                                    )}
+                                                    {match.status && (
+                                                        <Badge variant={String(match.status).toLowerCase() === "online" ? "default" : "secondary"} className="text-[10px]">
+                                                            {match.status}
+                                                        </Badge>
+                                                    )}
+                                                    {match.source && (
+                                                        <Badge variant="outline" className="text-[10px]">
+                                                            {match.source === "live-olt" ? "Live OLT" : "Synced ONT"}
+                                                        </Badge>
+                                                    )}
                                                 </div>
-                                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                                    <span className="font-mono">{formatMacForVendor(match.macAddress, oltResult.oltVendor)}</span>
-                                                    {match.portType && <Badge variant="outline" className="text-xs">{match.portType}</Badge>}
+                                                <div className="flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
+                                                    {match.serialNumber && <span className="font-mono">SN: {match.serialNumber}</span>}
+                                                    {match.macAddress && <span className="font-mono">{formatMacForVendor(match.macAddress, oltResult.oltVendor)}</span>}
+                                                    {match.rxPower != null && <span className="font-mono text-emerald-600 dark:text-emerald-400">RX: {match.rxPower} dBm</span>}
+                                                    {match.txPower != null && <span className="font-mono">TX: {match.txPower} dBm</span>}
+                                                    {match.distance != null && <span>{match.distance} m</span>}
+                                                    {match.portType && <Badge variant="outline" className="text-[10px]">{match.portType}</Badge>}
                                                     {match.gemIndex !== undefined && <span>GEM: {match.gemIndex}</span>}
                                                 </div>
+                                                {match.description && <div className="text-[11px] text-muted-foreground italic">{match.description}</div>}
                                             </div>
 
                                             <Button
@@ -292,6 +332,7 @@ export function CustomerOLTFinder({ isOpen, onClose, macAddress = "", customerId
                                                 variant="outline"
                                                 onClick={() => handleLinkToOlt(oltResult, match)}
                                                 disabled={isLinking}
+                                                className="shrink-0"
                                             >
                                                 <Link2 className="mr-1 h-3 w-3" />
                                                 Link to OLT

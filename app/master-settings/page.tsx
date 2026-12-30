@@ -9,10 +9,11 @@ import { MasterSettingsTabs } from "@/components/master-settings/master-settings
 
 export default function MasterSettingsPage() {
   const router = useRouter()
-  const { user, loading } = useAuth()
+  const { user, loading, isPlatformSuperAdmin } = useAuth()
 
   const isGlobal = useMemo(() => {
     if (!user) return false
+    if (isPlatformSuperAdmin || user.isPlatformSuperAdmin) return true
     const roleStr = typeof user.role === 'string' ? user.role : (user.role?.name || '')
     const roleName = roleStr.toLowerCase()
     return roleName === 'administrator' || 
@@ -20,7 +21,7 @@ export default function MasterSettingsPage() {
            roleName === 'isp_admin' || 
            roleName === 'super admin' || 
            roleName.startsWith('global')
-  }, [user])
+  }, [user, isPlatformSuperAdmin])
 
   useEffect(() => {
     if (!loading && !isGlobal) {

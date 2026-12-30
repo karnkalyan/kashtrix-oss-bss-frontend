@@ -148,7 +148,7 @@ export function LicenseExpiredModal() {
 
 
   return (
-    <Dialog open={Boolean(user) && !isLicenseGeneratorPage && gateState !== "active"} onOpenChange={() => { }}>
+    <Dialog open={Boolean(user) && !isLicenseGeneratorPage && gateState === "blocked"} onOpenChange={() => { }}>
       <DialogContent
         className="max-w-xl"
         hideCloseButton

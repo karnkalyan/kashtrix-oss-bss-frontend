@@ -17,11 +17,14 @@ import { InquiryDialog } from "@/components/layout/inquery";
 import { BranchSwitcher } from "@/components/layout/branch-switcher";
 import { SipSoftphone } from "@/components/asterisk/SipSoftphone";
 import { NavbarLicenseBadge } from "@/components/layout/navbar-license-badge";
+import { NavbarClockBadge } from "@/components/layout/navbar-clock-badge";
 import { NavbarWalletBadge } from "@/components/layout/navbar-wallet-badge";
 import { NavbarSmsCreditBadge } from "@/components/layout/navbar-sms-credit-badge";
 import { NavbarWhatsAppToggle } from "@/components/layout/navbar-whatsapp-toggle";
 import { NavbarLiveAudio } from "@/components/layout/navbar-live-audio";
+import { NavbarAiActivityMonitor } from "@/components/layout/navbar-ai-activity-monitor";
 import { useAuth } from "@/contexts/AuthContext";
+import { useBranch } from "@/contexts/BranchContext";
 import { apiRequest } from "@/lib/api";
 import { useWebSocket } from "@/contexts/WebSocketContext";
 
@@ -38,11 +41,22 @@ export function Navbar({ onMenuClick }: NavbarProps) {
   const [yeastarConfigured, setYeastarConfigured] = useState(false);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const { user } = useAuth();
+  const { branches } = useBranch();
   const { on } = useWebSocket();
   const roleName = typeof user?.role === "string" ? user.role : user?.role?.name;
   const normalizedRole = String(roleName || "").toLowerCase();
   const isCustomer = normalizedRole === "customer";
-  const isGlobalRole = normalizedRole === "administrator" || normalizedRole.startsWith("global ");
+  const isGlobalRole = [
+    "administrator",
+    "admin",
+    "super admin",
+    "superadmin",
+    "isp_admin",
+    "isp admin",
+    "global manager",
+    "global admin",
+  ].includes(normalizedRole) || normalizedRole.startsWith("global ");
+  const showMobileBranchSwitcher = Boolean(!isCustomer && !isGlobalRole && branches.length > 1);
   const assignedExtension = String(user?.yeastarExt || user?.extId || "").trim();
   const resellerId = user?.resellerId ? Number(user.resellerId) : null;
 
@@ -165,77 +179,106 @@ export function Navbar({ onMenuClick }: NavbarProps) {
   // During SSR / before mount, default to light so server & client match.
   return (
     <>
-      <header className="glass-navbar sticky top-0 z-40 w-full border-b border-border/70 bg-background/90 shadow-[0_1px_8px_rgba(15,23,42,0.035)] backdrop-blur-xl">
-        <div className="flex h-[64px] items-center gap-2 px-2.5 md:px-3.5 lg:px-4">
-          <div className="flex shrink-0 items-center gap-2">
-            <Button variant="outline" size="icon" onClick={onMenuClick} aria-label="Toggle navigation" className={`h-8 w-8 rounded-xl border-border/70 bg-card shadow-sm ${isCustomer ? "hidden md:inline-flex" : ""}`}>
+      <header className="glass-navbar sticky top-0 z-40 w-full border-b border-border/70 bg-background/95 shadow-[0_1px_8px_rgba(15,23,42,0.04)] backdrop-blur-xl">
+        <div className="flex h-[58px] items-center gap-2 px-2.5 lg:px-3.5 overflow-hidden">
+          {/* ZONE 1: Left Menu + Compact Global Search */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={onMenuClick}
+              aria-label="Toggle navigation"
+              className={`h-8 w-8 shrink-0 rounded-xl border-border/70 bg-card shadow-sm ${isCustomer ? "hidden md:inline-flex" : ""}`}
+            >
               <Menu className="h-4 w-4" />
             </Button>
-          </div>
 
-          {/* Search */}
-          <div className={`${showSearch ? "flex" : "hidden md:flex"} min-w-[160px] max-w-[260px] xl:max-w-[300px] flex-1 items-center`}>
-            <div className="relative w-full group">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors duration-200" />
-              <Input
-                type="search"
-                placeholder="Search..."
-                className="h-8 w-full rounded-xl border border-border/60 bg-card/80 pl-8 pr-8 text-xs shadow-sm transition-all placeholder:text-muted-foreground/75 hover:border-border focus-visible:border-primary/35 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-primary/10 2xl:pr-14"
-                onClick={() => setSearchModalOpen(true)}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && setSearchModalOpen(true)}
-              />
-              {searchQuery && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 h-6 w-6 opacity-70 hover:opacity-100"
-                  onClick={() => setSearchQuery("")}
-                >
-                  <X className="h-3 w-3" />
-                </Button>
-              )}
-              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 hidden 2xl:inline-flex h-4 select-none items-center gap-1 rounded border bg-muted px-1 font-mono text-[9px] font-medium text-muted-foreground">
-                Ctrl K
-              </kbd>
+            <div className={`${showSearch ? "flex" : "hidden md:flex"} w-[150px] lg:w-[175px] xl:w-[200px] shrink-0 items-center`}>
+              <div className="relative w-full group">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors duration-200" />
+                <Input
+                  type="search"
+                  placeholder="Search..."
+                  className="h-8 w-full rounded-xl border border-border/60 bg-card/80 pl-8 pr-7 text-xs shadow-sm transition-all placeholder:text-muted-foreground/75 hover:border-border focus-visible:border-primary/35 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-primary/10 2xl:pr-13"
+                  onClick={() => setSearchModalOpen(true)}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && setSearchModalOpen(true)}
+                />
+                {searchQuery && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6 opacity-70 hover:opacity-100"
+                    onClick={() => setSearchQuery("")}
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                )}
+                <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 hidden 2xl:inline-flex h-4 select-none items-center gap-0.5 rounded border bg-muted px-1 font-mono text-[9px] font-medium text-muted-foreground">
+                  Ctrl K
+                </kbd>
+              </div>
             </div>
           </div>
 
-          <div className="ml-auto flex min-w-0 items-center gap-1">
-            <div className="hidden lg:flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {!isCustomer && !isGlobalRole && (
-                <BranchSwitcher className="hidden xl:flex shrink-0" />
-              )}
-              {!isCustomer && <NavbarLicenseBadge />}
-              {!isCustomer && <NavbarWalletBadge />}
-              {!isCustomer && <NavbarSmsCreditBadge />}
-              {resellerId && (
-                <Link
-                  href="/finance/wallet"
-                  className="hidden h-8 shrink-0 items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2.5 text-xs font-semibold text-primary shadow-sm md:inline-flex"
-                  title="Available reseller wallet balance"
-                >
-                  <WalletCards className="size-3.5" />
-                  NPR {Number(walletBalance || 0).toLocaleString()}
-                </Link>
-              )}
-            </div>
-            <Button asChild variant="ghost" size="icon-sm" className="hidden h-8 w-8 shrink-0 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground xl:inline-flex"><Link href="/master-settings" aria-label="System settings"><Settings className="size-4" /></Link></Button>
-            
+          {/* ZONE 2: Center Scrollable Status Strip (never overflows or overlaps Zone 1/3) */}
+          <div className="flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <NavbarClockBadge />
+            {!isCustomer && <NavbarWalletBadge />}
+            {!isCustomer && !isGlobalRole && (
+              <BranchSwitcher className="hidden lg:flex shrink-0" />
+            )}
+            {!isCustomer && <NavbarLicenseBadge />}
+            {!isCustomer && <NavbarSmsCreditBadge />}
+            {resellerId && (
+              <Link
+                href="/finance/wallet"
+                className="hidden h-8 shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-card px-2.5 text-[11px] font-semibold text-primary shadow-sm md:inline-flex whitespace-nowrap"
+                title="Available reseller wallet balance"
+              >
+                <WalletCards className="size-3.5 shrink-0" />
+                NPR {Number(walletBalance || 0).toLocaleString()}
+              </Link>
+            )}
+          </div>
+
+          {/* ZONE 3: Right Operations & Account Cluster (strictly shrink-0, zero cropping) */}
+          <div className="flex shrink-0 items-center gap-1 pl-1.5 border-l border-border/50">
+            {/* Mobile search toggle */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 shrink-0 rounded-xl md:hidden"
+              onClick={() => setShowSearch(!showSearch)}
+              aria-label={showSearch ? "Close search" : "Open search"}
+            >
+              {showSearch ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+            </Button>
+
+            {/* Live Comms / AI Operations */}
+            {!isCustomer && (
+              <div className="flex shrink-0 items-center gap-1">
+                <NavbarWhatsAppToggle />
+                <NavbarAiActivityMonitor />
+                <NavbarLiveAudio />
+                <SipSoftphone mode="navbar" />
+              </div>
+            )}
+
             {/* Inquiry Button */}
             {yeastarConfigured && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="relative hidden h-9 w-9 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground md:flex"
+                className="relative hidden h-8 w-8 shrink-0 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground md:inline-flex"
                 onClick={() => setInquiryDialogOpen(true)}
                 aria-label="Call inquiry"
                 title="Call inquiry"
               >
-                <Headset className="h-5 w-5" />
+                <Headset className="h-4 w-4" />
                 {activeCallsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-4 w-4">
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-80" />
                     <span className="relative inline-flex rounded-full h-4 w-4 bg-red-600 text-[9px] text-white items-center justify-center">
                       {activeCallsCount > 9 ? "9+" : activeCallsCount}
@@ -245,28 +288,36 @@ export function Navbar({ onMenuClick }: NavbarProps) {
               </Button>
             )}
 
-            {/* Mobile search toggle */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 rounded-xl md:hidden"
-              onClick={() => setShowSearch(!showSearch)}
-              aria-label={showSearch ? "Close search" : "Open search"}
-            >
-              {showSearch ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
-            </Button>
+            <div className="hidden md:block h-4 w-px bg-border/60 mx-0.5 shrink-0" />
 
-             {!isCustomer && <NavbarWhatsAppToggle />}
-             {!isCustomer && <NavbarLiveAudio />}
-             {!isCustomer && <SipSoftphone mode="navbar" />}
-             {!isCustomer && <TasksDropdown className="hidden md:flex" />}
-            {!isCustomer && <TicketsDropdown className="hidden md:flex" />}
-            {!isCustomer && <MessagesDropdown className="hidden md:flex" />}
-            {!isCustomer && <NotificationsDropdown className="hidden md:flex" />}
-            <ThemeToggle />
-            <UserNav />
+            {/* Utility Dropdowns + Settings + Theme + Profile */}
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                asChild
+                variant="ghost"
+                size="icon"
+                className="hidden h-8 w-8 shrink-0 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground xl:inline-flex"
+                title="System settings"
+              >
+                <Link href="/master-settings" aria-label="System settings">
+                  <Settings className="size-4" />
+                </Link>
+              </Button>
+              {!isCustomer && <TasksDropdown className="hidden md:flex shrink-0" />}
+              {!isCustomer && <TicketsDropdown className="hidden md:flex shrink-0" />}
+              {!isCustomer && <MessagesDropdown className="hidden lg:flex shrink-0" />}
+              {!isCustomer && <NotificationsDropdown className="hidden sm:flex shrink-0" />}
+              <ThemeToggle />
+              <UserNav />
+            </div>
           </div>
         </div>
+        {showMobileBranchSwitcher && (
+          <div className="flex lg:hidden items-center justify-between gap-2 px-3 py-1.5 border-t border-border/40 bg-background/50">
+            <span className="text-[11px] font-medium text-muted-foreground shrink-0">Branch:</span>
+            <BranchSwitcher className="flex-1 min-w-0" triggerClassName="w-full h-8 text-xs" />
+          </div>
+        )}
       </header>
 
       <SearchModal open={searchModalOpen} onOpenChange={handleOpenChange} initialQuery={searchQuery} />

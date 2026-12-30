@@ -167,6 +167,7 @@ export function IntegrationLogsViewer() {
                                 <SelectItem value="NETTV">NetTV Integration</SelectItem>
                                 <SelectItem value="NEPURIX">Nepurix Billing</SelectItem>
                                 <SelectItem value="TSHUL">Tshul Billing</SelectItem>
+                                <SelectItem value="KASHTRIX_SMS_GATEWAY">Kashtrix SMS Gateway</SelectItem>
                                 <SelectItem value="AAKASHSMS">Aakash SMS</SelectItem>
                                 <SelectItem value="SPARROWSMS">Sparrow SMS</SelectItem>
                                 <SelectItem value="ESEWA">eSewa Payments</SelectItem>

@@ -13,6 +13,7 @@ import { toast } from "react-hot-toast"
 import { FileSpreadsheet, FileText, Loader2, BarChart3, Users, UserPlus, Package, Ticket, ListChecks } from "lucide-react"
 import { apiRequest, getDynamicBaseUrl } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
+import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 
 type Branch = {
   id: number
@@ -39,6 +40,7 @@ const REPORT_TYPES = [
   { value: "users", label: "Productivity & User Performance", description: "Track ticket resolution counts and tasks completed per technician." },
   { value: "user-activity", label: "User Activity Logs Report", description: "Full audit log of every user's actions — recharges, renewals, payments, 100% settlements, customer edits, tickets, tasks, and more." },
   { value: "full-settlements", label: "100% First-Invoice Settlement Report", description: "Dedicated report of all customers settled to NPR 0 via 100% First-Invoice Settlement — includes previous invoice amount, items, mandatory reason/note, and staff user." },
+  { value: "wallet-transactions", label: "Wallet Transactions & Ledger Report", description: "Detailed wallet ledger of all deposits, balance loads, customer recharges, refunds, running balances, and reference numbers." },
   { value: "branches", label: "Branch Performance Statistics", description: "Download total customers, open tasks, and closed tickets per branch." },
   { value: "yeastar-logs", label: "Yeastar PBX Sync Logs", description: "Export detailed API event logs and sync audits of Yeastar VoIP Integration." },
   { value: "asterisk-logs", label: "Asterisk VoIP Call Logs", description: "Export VoIP call logs, start times, durations, trunks, and call directions." },
@@ -47,8 +49,11 @@ const REPORT_TYPES = [
 ]
 
 export default function ReportsPage() {
-  const { hasPermission, isSystemAdmin } = useAuth()
-  const canExportData = isSystemAdmin || (hasPermission("export_data") && !hasPermission("customer_disable_excel_export_report"))
+  const { hasPermission, isPlatformSuperAdmin } = useAuth()
+  const { isPageItemPermitted, getPageOverride, isSubmenuHidden } = usePlatformCustomization()
+  const permittedReportTypes = REPORT_TYPES.filter((r) => isPageItemPermitted("reports", r.value))
+  const reportPageOverride = getPageOverride("/reports")
+  const canExportData = isPlatformSuperAdmin || (hasPermission("export_data") && !hasPermission("customer_disable_excel_export_report"))
   const [branches, setBranches] = useState<Branch[]>([])
   const [loadingBranches, setLoadingBranches] = useState(true)
   const [users, setUsers] = useState<User[]>([])
@@ -57,6 +62,12 @@ export default function ReportsPage() {
 
   // Single selection state
   const [selectedReport, setSelectedReport] = useState("leads")
+
+  useEffect(() => {
+    if (permittedReportTypes.length > 0 && !permittedReportTypes.some((r) => r.value === selectedReport)) {
+      setSelectedReport(permittedReportTypes[0].value)
+    }
+  }, [permittedReportTypes, selectedReport])
 
   // Unified Filters State
   const [filters, setFilters] = useState({
@@ -164,12 +175,12 @@ export default function ReportsPage() {
   }
 
   // Dynamic filter visibility checks
-  const hasDateFilter = ["invoices", "collections", "leads", "tasks", "tickets", "sms-logs", "external-payments", "user-activity", "full-settlements"].includes(selectedReport)
-  const hasStatusFilter = ["invoices", "leads", "customers", "tasks", "tickets", "drums", "sms-logs", "external-payments"].includes(selectedReport)
-  const hasOrganizationFilter = ["invoices", "collections"].includes(selectedReport)
-  const hasBranchFilter = ["invoices", "collections", "leads", "customers", "tasks", "tickets", "users", "user-activity", "full-settlements", "external-payments"].includes(selectedReport)
-  const hasPaymentModeFilter = ["invoices", "collections"].includes(selectedReport)
-  const hasUserFilter = ["sms-logs", "user-activity", "full-settlements"].includes(selectedReport)
+  const hasDateFilter = ["invoices", "collections", "leads", "tasks", "tickets", "sms-logs", "external-payments", "user-activity", "full-settlements", "wallet-transactions"].includes(selectedReport)
+  const hasStatusFilter = ["invoices", "leads", "customers", "tasks", "tickets", "drums", "sms-logs", "external-payments", "wallet-transactions"].includes(selectedReport)
+  const hasOrganizationFilter = ["invoices", "collections", "wallet-transactions"].includes(selectedReport)
+  const hasBranchFilter = ["invoices", "collections", "leads", "customers", "tasks", "tickets", "users", "user-activity", "full-settlements", "external-payments", "wallet-transactions"].includes(selectedReport)
+  const hasPaymentModeFilter = ["invoices", "collections", "wallet-transactions"].includes(selectedReport)
+  const hasUserFilter = ["sms-logs", "user-activity", "full-settlements", "wallet-transactions"].includes(selectedReport)
 
   const handleExport = (format: string) => {
     const params: Record<string, string> = {}
@@ -214,20 +225,26 @@ export default function ReportsPage() {
     <DashboardLayout>
       <div className="w-full px-4 py-6 space-y-6">
         <PageHeader
-          title="Reporting & Exports Hub"
-          description={`${overview?.isp?.companyName || overview?.isp?.name || "ISP"} reporting, audits, performance logs, and inventory exports`}
+          title={reportPageOverride?.title || "Reporting & Exports Hub"}
+          description={reportPageOverride?.description || `${overview?.isp?.companyName || overview?.isp?.name || "ISP"} reporting, audits, performance logs, and inventory exports`}
           actions={[
-            {
+            ...(!isSubmenuHidden("/reports/invoices") ? [{
               label: "Open Billing Invoices Report",
               href: "/reports/invoices",
               icon: <FileText className="h-4 w-4" />,
-            },
-            {
+            }] : []),
+            ...(!isSubmenuHidden("/reports/collection") ? [{
               label: "Open Collection & Recharge Report",
               href: "/reports/collection",
               icon: <BarChart3 className="h-4 w-4" />,
-              variant: "outline",
-            },
+              variant: "outline" as const,
+            }] : []),
+            ...(isPlatformSuperAdmin ? [{
+              label: "Dynamic Custom Reports",
+              href: "/reports/custom",
+              icon: <BarChart3 className="h-4 w-4" />,
+              variant: "outline" as const,
+            }] : []),
           ]}
         />
 
@@ -261,7 +278,7 @@ export default function ReportsPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-popover border-border">
-                  {REPORT_TYPES.map((report) => (
+                  {permittedReportTypes.map((report) => (
                     <SelectItem key={report.value} value={report.value}>
                       {report.label}
                     </SelectItem>
@@ -269,7 +286,7 @@ export default function ReportsPage() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground mt-1.5">
-                {REPORT_TYPES.find(r => r.value === selectedReport)?.description}
+                {permittedReportTypes.find(r => r.value === selectedReport)?.description}
               </p>
             </div>
 
@@ -375,6 +392,15 @@ export default function ReportsPage() {
                                 <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
                                 <SelectItem value="RESOLVED">Resolved</SelectItem>
                                 <SelectItem value="CLOSED">Closed</SelectItem>
+                              </>
+                            )}
+                            {selectedReport === "wallet-transactions" && (
+                              <>
+                                <SelectItem value="COMPANY_DEPOSIT">Company Deposit</SelectItem>
+                                <SelectItem value="COMPANY_TO_ORG">Company → Organization Load</SelectItem>
+                                <SelectItem value="ORG_TO_BRANCH">Organization → Branch Load</SelectItem>
+                                <SelectItem value="RECHARGE_DEDUCTION">Customer Recharge Usage</SelectItem>
+                                <SelectItem value="INVOICE_CANCEL_REFUND">Cancel / Refund</SelectItem>
                               </>
                             )}
                             {selectedReport === "sms-logs" && (

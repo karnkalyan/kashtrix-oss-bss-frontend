@@ -26,6 +26,8 @@ export function CardContainer({
   title,
   description,
   children,
+  gradientColor = "#3B82F6",
+  forceDarkMode = false,
   className = "",
   contentClassName = "",
   action,
@@ -35,10 +37,30 @@ export function CardContainer({
 
   return (
     <Card
-      className={cn("overflow-hidden", className)}
+      className={cn(
+        "card-container relative overflow-hidden",
+        forceDarkMode && "dark bg-[#0f172a] border-[#1e293b] text-white",
+        className
+      )}
     >
+      {/* Simul OSS BSS corner radial gradients (hidden on Kashtrix default & non-Simul themes via CSS) */}
+      <div
+        aria-hidden="true"
+        className="card-container-glow pointer-events-none absolute -top-32 -left-32 w-64 h-64 rounded-full opacity-20"
+        style={{
+          background: `radial-gradient(circle, ${gradientColor} 0%, transparent 70%)`,
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="card-container-glow pointer-events-none absolute -bottom-32 -right-32 w-64 h-64 rounded-full opacity-20"
+        style={{
+          background: `radial-gradient(circle, ${gradientColor} 0%, transparent 70%)`,
+        }}
+      />
+
       {hasHeader && (
-        <CardHeader className="border-b border-border p-4">
+        <CardHeader className="relative z-10 border-b border-border p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               {title && <CardTitle>{title}</CardTitle>}
@@ -66,7 +88,7 @@ export function CardContainer({
           </div>
         </CardHeader>
       )}
-      <CardContent className={cn("p-4", hasHeader && "pt-4", contentClassName)}>{children}</CardContent>
+      <CardContent className={cn("relative z-10 p-4", hasHeader && "pt-4", contentClassName)}>{children}</CardContent>
     </Card>
   )
 }

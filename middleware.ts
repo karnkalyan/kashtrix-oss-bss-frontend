@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 const PUBLIC_ROUTES = ["/login", "/forgot-password", "/reset-password"];
 const IGNORED_PREFIXES = [
   "/api/",
+  "/router-proxy/",
   "/_next/",
   "/favicon.ico",
   "/static/",

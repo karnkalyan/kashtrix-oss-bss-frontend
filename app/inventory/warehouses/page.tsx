@@ -159,12 +159,14 @@ export default function WarehousesPage() {
     }
   };
 
-  const handleViewStock = async (wh: Warehouse) => {
+  const handleViewStock = async (wh: Warehouse, searchOverride?: string) => {
     setSelectedWarehouse(wh);
     setStockModalOpen(true);
     setStockLoading(true);
+    const q = searchOverride !== undefined ? searchOverride : "";
+    if (searchOverride === undefined) setStockSearch("");
     try {
-      const stock = await getWarehouseStock(wh.id, { search: stockSearch });
+      const stock = await getWarehouseStock(wh.id, { search: q.trim() || undefined, limit: 200 });
       setWarehouseStock(stock);
     } catch (err: any) {
       toast.error(err.message || "Failed to load warehouse stock");
@@ -555,6 +557,32 @@ export default function WarehousesPage() {
               </DialogDescription>
             </DialogHeader>
 
+            <div className="flex items-center gap-2 pt-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search by serial, MAC, model, zone..."
+                  className="pl-9 h-9"
+                  value={stockSearch}
+                  onChange={(e) => setStockSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && selectedWarehouse) {
+                      e.preventDefault();
+                      handleViewStock(selectedWarehouse, stockSearch);
+                    }
+                  }}
+                />
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="h-9"
+                onClick={() => selectedWarehouse && handleViewStock(selectedWarehouse, stockSearch)}
+              >
+                Search
+              </Button>
+            </div>
+
             <div className="flex-1 overflow-y-auto space-y-3 py-2">
               {stockLoading ? (
                 <div className="flex items-center justify-center p-12 text-muted-foreground">
@@ -607,7 +635,8 @@ export default function WarehousesPage() {
 
             <DialogFooter className="flex justify-between items-center sm:justify-between border-t pt-3">
               <span className="text-xs text-muted-foreground">
-                Total displayed: {warehouseStock.items?.length || 0} items
+                Showing {warehouseStock.items?.length || 0}
+                {warehouseStock.pagination?.total ? ` of ${warehouseStock.pagination.total}` : ""} items
               </span>
               <Button variant="outline" size="sm" onClick={() => setStockModalOpen(false)}>
                 Close

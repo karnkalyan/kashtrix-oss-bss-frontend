@@ -172,13 +172,20 @@ export async function getWarehouse(id: number) {
   return res?.data || null;
 }
 
-export async function getWarehouseStock(id: number, params?: { status?: string; type?: string; search?: string }) {
+export async function getWarehouseStock(id: number, params?: { status?: string; type?: string; search?: string; page?: number; limit?: number }) {
   const query = new URLSearchParams();
   if (params?.status) query.set("status", params.status);
   if (params?.type) query.set("type", params.type);
   if (params?.search) query.set("search", params.search);
+  if (params?.page) query.set("page", String(params.page));
+  if (params?.limit) query.set("limit", String(params.limit));
   const res = await apiRequest(`/warehouses/${id}/stock?${query.toString()}`);
-  return res || { items: [], summary: {} };
+  const payload = res?.data && typeof res.data === "object" ? res.data : res;
+  return {
+    items: Array.isArray(payload?.items) ? payload.items : [],
+    pagination: payload?.pagination || null,
+    summary: payload?.summary || {},
+  };
 }
 
 export async function createWarehouse(data: Partial<Warehouse>) {

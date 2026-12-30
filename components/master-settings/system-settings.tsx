@@ -23,6 +23,10 @@ import {
 } from "@/components/ui/alert-dialog"
 
 import { apiRequest, buildApiAssetUrl } from "@/lib/api"
+import { useAuth } from "@/contexts/AuthContext"
+import { SearchableSelect } from "@/components/ui/searchable-select"
+import { getAllTimezones, formatSystemDateTime } from "@/lib/calendar-system"
+import { GLOBAL_CURRENCIES } from "@/lib/currencies"
 
 type DiscountEntry = {
   enabled: boolean
@@ -97,9 +101,11 @@ const BRANDING_FIELDS: Array<{
 ]
 
 export function SystemSettings() {
+  const { isPlatformSuperAdmin } = useAuth()
 
   const [settings, setSettings] = useState({
     timezone: "Asia/Kathmandu",
+    defaultCalendarSystem: "AD",
     currency: "NPR",
     language: "en",
     maintenanceMode: false,
@@ -141,6 +147,12 @@ export function SystemSettings() {
     showLicenseTab: true,
     isVpsVersion: true,
     syncFirstInvoiceToAccounting: "true",
+    showFirstInvoiceOnExternalPayment: "false",
+    syncFullDiscountInvoicesToAccounting: "false",
+    syncFullSettlementInvoicesToAccounting: "false",
+    inventoryCatalogAccountingOnly: "true",
+    allowLocalInventoryItemCreation: "false",
+    allowLocalOneTimeChargeCreation: "false",
     oltSnmpAutoSyncEnabled: "true",
     oltSnmpAutoSyncIntervalMinutes: "60",
     discountAllocationMode: "PROPORTIONAL_AMOUNT",
@@ -337,6 +349,7 @@ export function SystemSettings() {
           setSettings(prev => ({
             ...prev,
             timezone: data.timezone || prev.timezone,
+            defaultCalendarSystem: String(data.defaultCalendarSystem || prev.defaultCalendarSystem || "AD").toUpperCase() === "BS" ? "BS" : "AD",
             currency: data.currency || prev.currency,
             language: data.language || prev.language,
             maintenanceMode: data.maintenanceMode === 'true',
@@ -378,6 +391,11 @@ export function SystemSettings() {
             showLicenseTab: data.showLicenseTab !== 'false',
             isVpsVersion: data.isVpsVersion !== 'false',
             syncFirstInvoiceToAccounting: data.syncFirstInvoiceToAccounting !== undefined ? String(data.syncFirstInvoiceToAccounting) : 'true',
+            syncFullDiscountInvoicesToAccounting: data.syncFullDiscountInvoicesToAccounting !== undefined ? String(data.syncFullDiscountInvoicesToAccounting) : 'false',
+            syncFullSettlementInvoicesToAccounting: data.syncFullSettlementInvoicesToAccounting !== undefined ? String(data.syncFullSettlementInvoicesToAccounting) : 'false',
+            inventoryCatalogAccountingOnly: data.inventoryCatalogAccountingOnly !== undefined ? String(data.inventoryCatalogAccountingOnly) : 'true',
+            allowLocalInventoryItemCreation: data.allowLocalInventoryItemCreation !== undefined ? String(data.allowLocalInventoryItemCreation) : 'false',
+            allowLocalOneTimeChargeCreation: data.allowLocalOneTimeChargeCreation !== undefined ? String(data.allowLocalOneTimeChargeCreation) : 'false',
             oltSnmpAutoSyncEnabled: data.oltSnmpAutoSyncEnabled !== undefined ? String(data.oltSnmpAutoSyncEnabled) : 'true',
             oltSnmpAutoSyncIntervalMinutes: data.oltSnmpAutoSyncIntervalMinutes !== undefined ? String(data.oltSnmpAutoSyncIntervalMinutes) : '60',
             discountAllocationMode: data.discountAllocationMode ? String(data.discountAllocationMode) : 'PROPORTIONAL_AMOUNT',
@@ -771,7 +789,11 @@ export function SystemSettings() {
                   id="companyName"
                   value={ispInfo.companyName || ""}
                   onChange={(e) => updateIspInfo("companyName", e.target.value)}
+                  disabled={!isPlatformSuperAdmin}
                 />
+                {!isPlatformSuperAdmin && (
+                  <p className="text-[11px] text-muted-foreground">Brand name changes are restricted to Super Admin.</p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="masterEmail">Master Email</Label>
@@ -918,34 +940,62 @@ export function SystemSettings() {
         )}
 
         {showSection("branding") && (
-        <CardContainer title="Regional Settings" description="Timezone, currency and language settings">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="timezone">Timezone</Label>
-              <Select value={settings.timezone} onValueChange={(value) => updateSetting("timezone", value)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Asia/Kathmandu">Asia/Kathmandu</SelectItem>
-                  <SelectItem value="UTC">UTC</SelectItem>
-                  <SelectItem value="Asia/Kolkata">Asia/Kolkata</SelectItem>
-                </SelectContent>
-              </Select>
+        <CardContainer title="Regional, Timezone & Calendar Settings" description="Configure local IANA timezone, default calendar system (BS / AD), currency, and language. Selected calendar applies across all pages while AD dates are automatically sent to RADIUS & APIs.">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="space-y-2 md:col-span-2">
+              <Label htmlFor="timezone">Local Timezone (Searchable IANA List)</Label>
+              <SearchableSelect
+                options={getAllTimezones().map((tz) => ({
+                  value: tz.value,
+                  label: tz.label,
+                  keywords: `${tz.value} ${tz.offset}`,
+                }))}
+                value={settings.timezone}
+                onValueChange={(value) => updateSetting("timezone", Array.isArray(value) ? (value[0] || "Asia/Kathmandu") : value)}
+                placeholder="Select timezone..."
+                searchPlaceholder="Search city, country, or UTC offset (e.g. Kathmandu, +05:45)..."
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Live Preview:{" "}
+                <span className="font-mono font-medium text-foreground">
+                  {formatSystemDateTime(new Date(), settings.defaultCalendarSystem === "BS" ? "BS" : "AD", settings.timezone, { pretty: true })}
+                </span>
+              </p>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="currency">Currency</Label>
-              <Select value={settings.currency} onValueChange={(value) => updateSetting("currency", value)}>
+              <Label htmlFor="defaultCalendarSystem">Default Calendar System</Label>
+              <Select
+                value={settings.defaultCalendarSystem || "AD"}
+                onValueChange={(value) => updateSetting("defaultCalendarSystem", value === "BS" ? "BS" : "AD")}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="NPR">NPR - Nepalese Rupee</SelectItem>
-                  <SelectItem value="USD">USD - US Dollar</SelectItem>
-                  <SelectItem value="INR">INR - Indian Rupee</SelectItem>
+                  <SelectItem value="AD">AD — Gregorian (English)</SelectItem>
+                  <SelectItem value="BS">BS — Bikram Sambat (Nepali)</SelectItem>
                 </SelectContent>
               </Select>
+              <p className="text-[11px] text-muted-foreground">
+                {settings.defaultCalendarSystem === "BS"
+                  ? "BS dates shown by default across all pages; auto-converted to AD for RADIUS/API."
+                  : "AD dates shown by default across all pages."}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="currency">Currency (ISO 4217 Global Standard)</Label>
+              <SearchableSelect
+                options={GLOBAL_CURRENCIES.map((c) => ({
+                  value: c.code,
+                  label: `${c.code} (${c.symbol}) — ${c.name}`,
+                }))}
+                value={settings.currency}
+                onValueChange={(value) => updateSetting("currency", String(value))}
+                placeholder="Search currency (NPR, USD, EUR, GBP…)"
+                emptyMessage="No matching currency"
+              />
             </div>
 
             <div className="space-y-2">
@@ -955,9 +1005,16 @@ export function SystemSettings() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="en">English</SelectItem>
-                  <SelectItem value="ne">Nepali</SelectItem>
-                  <SelectItem value="hi">Hindi</SelectItem>
+                  <SelectItem value="en">English (en)</SelectItem>
+                  <SelectItem value="ne">Nepali (ne)</SelectItem>
+                  <SelectItem value="hi">Hindi (hi)</SelectItem>
+                  <SelectItem value="es">Spanish (es)</SelectItem>
+                  <SelectItem value="fr">French (fr)</SelectItem>
+                  <SelectItem value="de">German (de)</SelectItem>
+                  <SelectItem value="ar">Arabic (ar)</SelectItem>
+                  <SelectItem value="zh">Chinese (zh)</SelectItem>
+                  <SelectItem value="pt">Portuguese (pt)</SelectItem>
+                  <SelectItem value="id">Indonesian (id)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1159,7 +1216,7 @@ export function SystemSettings() {
                     {settings.newMemberDiscount.enabled
                       ? settings.newMemberDiscount.isPercent
                         ? `${settings.newMemberDiscount.value}% off`
-                        : `Flat ${settings.newMemberDiscount.value} NPR off`
+                        : `Flat ${settings.newMemberDiscount.value} ${settings.currency || "NPR"} off`
                       : "Disabled"}
                   </div>
                 </div>
@@ -1216,7 +1273,7 @@ export function SystemSettings() {
                     {settings.renewalDiscount.enabled
                       ? settings.renewalDiscount.isPercent
                         ? `${settings.renewalDiscount.value}% off`
-                        : `Flat ${settings.renewalDiscount.value} NPR off`
+                        : `Flat ${settings.renewalDiscount.value} ${settings.currency || "NPR"} off`
                       : "Disabled"}
                   </div>
                 </div>
@@ -1635,6 +1692,96 @@ export function SystemSettings() {
               <Switch
                 checked={String(settings.syncFirstInvoiceToAccounting) !== "false"}
                 onCheckedChange={(checked) => updateSetting("syncFirstInvoiceToAccounting", checked.toString())}
+              />
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/60 dark:border-amber-800/40 flex items-center justify-between mt-1">
+              <div className="space-y-1 mr-4">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-semibold text-amber-900 dark:text-amber-300">Send 100% Discounted Invoices to Accounting</Label>
+                  <span className="text-[10px] font-semibold bg-amber-200/80 text-amber-900 dark:bg-amber-900 dark:text-amber-200 px-1.5 py-0.5 rounded">
+                    {String(settings.syncFullDiscountInvoicesToAccounting) === "true" ? "Yes" : "No (Default)"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Default is No. Invoices with 100% discount (zero net payable) will NOT be pushed to Accounting Service unless explicitly enabled here.
+                </p>
+              </div>
+              <Switch
+                checked={String(settings.syncFullDiscountInvoicesToAccounting) === "true"}
+                onCheckedChange={(checked) => updateSetting("syncFullDiscountInvoicesToAccounting", checked.toString())}
+              />
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/60 dark:border-amber-800/40 flex items-center justify-between mt-1">
+              <div className="space-y-1 mr-4">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-semibold text-amber-900 dark:text-amber-300">Send 100% Settled Invoices to Accounting</Label>
+                  <span className="text-[10px] font-semibold bg-amber-200/80 text-amber-900 dark:bg-amber-900 dark:text-amber-200 px-1.5 py-0.5 rounded">
+                    {String(settings.syncFullSettlementInvoicesToAccounting) === "true" ? "Yes" : "No (Default)"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Default is No. Invoices closed via 100% Settlement will NOT be pushed to Accounting Service unless explicitly enabled here.
+                </p>
+              </div>
+              <Switch
+                checked={String(settings.syncFullSettlementInvoicesToAccounting) === "true"}
+                onCheckedChange={(checked) => updateSetting("syncFullSettlementInvoicesToAccounting", checked.toString())}
+              />
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200/60 dark:border-indigo-800/40 flex items-center justify-between mt-1">
+              <div className="space-y-1 mr-4">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-semibold text-indigo-900 dark:text-indigo-300">Show Inventory Items From Accounting Only</Label>
+                  <span className="text-[10px] font-semibold bg-indigo-200/80 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200 px-1.5 py-0.5 rounded">
+                    {String(settings.inventoryCatalogAccountingOnly) === "false" ? "Accounting + Local" : "Accounting Only"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  If Yes (default), Name of Items selectors in Stock Requisition, Stock Out, and Add Inventory show only items synced from Accounting (Nepurix / Tshul). If No, both local created items and accounting items are shown.
+                </p>
+              </div>
+              <Switch
+                checked={String(settings.inventoryCatalogAccountingOnly) !== "false"}
+                onCheckedChange={(checked) => updateSetting("inventoryCatalogAccountingOnly", checked.toString())}
+              />
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/60 dark:border-amber-800/40 flex items-center justify-between mt-1">
+              <div className="space-y-1 mr-4">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-semibold text-amber-900 dark:text-amber-300">Allow Local Inventory Item Creation (CMS)</Label>
+                  <span className="text-[10px] font-semibold bg-amber-200/80 text-amber-900 dark:bg-amber-900 dark:text-amber-200 px-1.5 py-0.5 rounded">
+                    {String(settings.allowLocalInventoryItemCreation) === "true" ? "Allowed" : "Accounting Pull Only (Default)"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Disabled by default. When Off, users cannot create local inventory items or manually enter uncataloged device serials — items &amp; batches must be pulled from Accounting Service. Assigning existing items to branches/users remains enabled.
+                </p>
+              </div>
+              <Switch
+                checked={String(settings.allowLocalInventoryItemCreation) === "true"}
+                onCheckedChange={(checked) => updateSetting("allowLocalInventoryItemCreation", checked.toString())}
+              />
+            </div>
+
+            <div className="md:col-span-2 p-3 border rounded-lg bg-rose-50/50 dark:bg-rose-950/20 border-rose-200/60 dark:border-rose-800/40 flex items-center justify-between mt-1">
+              <div className="space-y-1 mr-4">
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-semibold text-rose-900 dark:text-rose-300">Allow Local Add-On / One-Time Charge Creation</Label>
+                  <span className="text-[10px] font-semibold bg-rose-200/80 text-rose-900 dark:bg-rose-900 dark:text-rose-200 px-1.5 py-0.5 rounded">
+                    {String(settings.allowLocalOneTimeChargeCreation) === "true" ? "Allowed" : "Accounting Pull Only (Default)"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Disabled by default. When Off, new add-on / one-time charges cannot be added locally and must be pulled from Accounting Service via Sync.
+                </p>
+              </div>
+              <Switch
+                checked={String(settings.allowLocalOneTimeChargeCreation) === "true"}
+                onCheckedChange={(checked) => updateSetting("allowLocalOneTimeChargeCreation", checked.toString())}
               />
             </div>
 
