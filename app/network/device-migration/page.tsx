@@ -154,6 +154,7 @@ interface MigrationPlan {
     tech: string
     supportsMultiServicePort?: boolean
     requiresGemPort?: boolean
+    requiresServicePorts?: boolean
     fields: FieldSchema[]
   }
   boardWarnings: string[]
@@ -517,6 +518,7 @@ export default function DeviceMigrationPage() {
   const sourceOlt = olts.find((o) => String(o.id) === sourceOltId)
   const targetOlt = olts.find((o) => String(o.id) === targetOltId)
   const requiresGem = plan ? plan.schema.requiresGemPort !== false : true
+  const requiresServicePorts = plan ? plan.schema.requiresServicePorts !== false : true
   const cliLineCount = plan?.generatedCli ? plan.generatedCli.split("\n").length : 0
 
   return (
@@ -920,7 +922,17 @@ export default function DeviceMigrationPage() {
 
                   {defaultServicePorts.length === 0 ? (
                     <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
-                      No service-ports configured yet. Click <strong>Add Service Port</strong> to define VLAN &amp; GEM mappings.
+                      {requiresServicePorts ? (
+                        <>
+                          No service-ports configured yet. Click <strong>Add Service Port</strong> to define VLAN{requiresGem ? " & GEM" : ""} mappings.
+                        </>
+                      ) : (
+                        <>
+                          No service-ports configured — <strong>optional for {plan.schema.label}</strong>. Clean{" "}
+                          <code className="rounded bg-muted px-1">gpon bind-onu</code> commands will be generated, or click{" "}
+                          <strong>Add Service Port</strong> to append per-UNI VLAN bindings.
+                        </>
+                      )}
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
@@ -956,12 +968,30 @@ export default function DeviceMigrationPage() {
                                 />
                               </td>
                               <td className="py-1.5 px-2">
-                                <Input
-                                  value={sp.userVlan}
-                                  onChange={(e) => handleUpdateDefaultServicePort(idx, "userVlan", e.target.value)}
-                                  placeholder="528 or untagged"
-                                  className="h-7 w-28 text-xs font-mono"
-                                />
+                                <div className="flex items-center gap-1">
+                                  <Input
+                                    value={sp.userVlan}
+                                    onChange={(e) => handleUpdateDefaultServicePort(idx, "userVlan", e.target.value)}
+                                    placeholder="528 or untagged"
+                                    className="h-7 w-24 text-xs font-mono"
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={sp.userVlan?.toLowerCase() === "untagged" ? "default" : "outline"}
+                                    className="h-7 px-1.5 text-[10px]"
+                                    title="Toggle Huawei user-vlan untagged"
+                                    onClick={() =>
+                                      handleUpdateDefaultServicePort(
+                                        idx,
+                                        "userVlan",
+                                        sp.userVlan?.toLowerCase() === "untagged" ? sp.vlan || "" : "untagged"
+                                      )
+                                    }
+                                  >
+                                    Untag
+                                  </Button>
+                                </div>
                               </td>
                               {requiresGem && (
                                 <td className="py-1.5 px-2">
@@ -986,6 +1016,7 @@ export default function DeviceMigrationPage() {
                                     <SelectItem value="transparent">transparent</SelectItem>
                                     <SelectItem value="default">default</SelectItem>
                                     <SelectItem value="add-double">add-double</SelectItem>
+                                    <SelectItem value="translate-and-add">translate-and-add</SelectItem>
                                   </SelectContent>
                                 </Select>
                               </td>
@@ -1062,7 +1093,7 @@ export default function DeviceMigrationPage() {
                         </TableHead>
                       ))}
                       <TableHead className="min-w-[230px] text-xs">
-                        Service Ports (VLAN{requiresGem ? " / GEM" : ""}) <span className="text-rose-500">*</span>
+                        Service Ports (VLAN{requiresGem ? " / GEM" : ""}) {requiresServicePorts ? <span className="text-rose-500">*</span> : <span className="text-muted-foreground font-normal">(opt)</span>}
                       </TableHead>
                       <TableHead className="min-w-[160px]">Validation</TableHead>
                     </TableRow>
@@ -1165,9 +1196,15 @@ export default function DeviceMigrationPage() {
                           <TableCell>
                             <div className="flex flex-wrap items-center gap-1">
                               {row.servicePorts.length === 0 ? (
-                                <Badge variant="destructive" className="text-[10px]">
-                                  No Service Ports
-                                </Badge>
+                                requiresServicePorts ? (
+                                  <Badge variant="destructive" className="text-[10px]">
+                                    No Service Ports
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                    Bind-only (opt)
+                                  </Badge>
+                                )
                               ) : (
                                 row.servicePorts.map((sp, spIdx) => (
                                   <Badge
@@ -1373,16 +1410,36 @@ export default function DeviceMigrationPage() {
                 </div>
                 <div className="col-span-2 space-y-1">
                   <Label className="text-[11px]">User-VLAN</Label>
-                  <Input
-                    value={sp.userVlan}
-                    onChange={(e) =>
-                      setEditingPortsDraft((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, userVlan: e.target.value } : r))
-                      )
-                    }
-                    placeholder="528"
-                    className="h-7 text-xs font-mono"
-                  />
+                  <div className="flex items-center gap-1">
+                    <Input
+                      value={sp.userVlan}
+                      onChange={(e) =>
+                        setEditingPortsDraft((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, userVlan: e.target.value } : r))
+                        )
+                      }
+                      placeholder="528 / untagged"
+                      className="h-7 text-xs font-mono"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={sp.userVlan?.toLowerCase() === "untagged" ? "default" : "outline"}
+                      className="h-7 px-1.5 text-[10px] shrink-0"
+                      title="Toggle user-vlan untagged"
+                      onClick={() =>
+                        setEditingPortsDraft((prev) =>
+                          prev.map((r, i) =>
+                            i === idx
+                              ? { ...r, userVlan: r.userVlan?.toLowerCase() === "untagged" ? r.vlan || "" : "untagged" }
+                              : r
+                          )
+                        )
+                      }
+                    >
+                      Untag
+                    </Button>
+                  </div>
                 </div>
                 {requiresGem && (
                   <div className="col-span-2 space-y-1">
