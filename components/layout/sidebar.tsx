@@ -921,9 +921,9 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
                 )}
               />
             ) : open ? (
-              <BrandLogo variant="wide" priority className={cn("h-8 max-w-[184px]", isDarkMode && "brightness-0 invert")} />
+              <BrandLogo variant="wide" priority className="h-8 max-w-[184px]" />
             ) : (
-              <BrandLogo variant="icon" priority className={cn("h-8 w-9", isDarkMode && "brightness-0 invert")} />
+              <BrandLogo variant="icon" priority className="h-8 w-9" />
             )}
             {open && (
               <Button
