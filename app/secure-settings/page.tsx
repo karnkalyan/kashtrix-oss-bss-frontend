@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useAuth } from "@/contexts/AuthContext"
 import { AlertTriangle, Clock, Database, Download, Loader2, Mail, RefreshCw, Save, Search, ShieldAlert, Trash2, Code2, CheckCircle2, XCircle, Send } from "lucide-react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
 import { CardContainer } from "@/components/ui/card-container"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -458,14 +459,13 @@ export default function SecureSettingsPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 p-4 md:p-6 w-full">
-        <div className="flex items-center gap-2">
-          <ShieldAlert className="h-6 w-6 text-amber-500" />
-          <div>
-            <h1 className="text-2xl font-bold">Secure Maintenance Settings</h1>
-            <p className="text-sm text-muted-foreground">Database backup automation, UI theme layout templates, accounting invoice revalidation, and controlled data reset.</p>
-          </div>
-        </div>
+      <div className="space-y-6 w-full">
+        <PageHeader
+          title="Secure Maintenance Settings"
+          description="Database backup automation, UI theme layout templates, accounting invoice revalidation, and controlled data reset."
+          icon={ShieldAlert}
+          breadcrumbs={[{ label: "Administration" }, { label: "Secure Settings" }]}
+        />
 
         <Tabs defaultValue="backup" className="space-y-4">
           <TabsList className="flex-wrap h-auto">

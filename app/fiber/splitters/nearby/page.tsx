@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react"
 import dynamic from "next/dynamic"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -264,25 +265,24 @@ export default function SplittersNearbyPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 max-w-7xl mx-auto">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-              <Cable className="h-8 w-8 text-primary animate-pulse" />
-              Splitter Locator
-            </h1>
-            <p className="text-muted-foreground mt-1">Locate and navigate to the nearest fiber splitters from your current location</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={fetchSplitters} disabled={loading} className="shadow-sm">
-              <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh List
-            </Button>
-            <Button onClick={getDeviceLocation} disabled={locating} className="shadow-sm gap-2">
-              {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Compass className="h-4 w-4" />}
-              My Location
-            </Button>
-          </div>
-        </div>
+      <div className="space-y-6 w-full">
+        <PageHeader
+          title="Splitter Locator"
+          description="Locate and navigate to the nearest fiber splitters from your current location"
+          icon={Cable}
+          breadcrumbs={[{ label: "Fiber GIS & PON", href: "/fiber/map" }, { label: "Splitter Locator" }]}
+          actions={
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={fetchSplitters} disabled={loading} className="shadow-sm">
+                <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh List
+              </Button>
+              <Button onClick={getDeviceLocation} disabled={locating} className="shadow-sm gap-2">
+                {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Compass className="h-4 w-4" />}
+                My Location
+              </Button>
+            </div>
+          }
+        />
 
         {/* Filter Toolbar */}
         <div className="p-4 border rounded-2xl bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">

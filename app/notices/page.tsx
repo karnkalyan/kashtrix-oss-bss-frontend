@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { CardContainer } from "@/components/ui/card-container"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -131,18 +132,16 @@ export default function NoticesPage() {
 
   return (
     <DashboardLayout>
-      <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Megaphone className="h-7 w-7 text-primary" />
-            Notices
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">Manage system-wide announcements and notices</p>
-        </div>
+      <div className="space-y-6">
+      <PageHeader
+        title="Notices"
+        description="Manage system-wide announcements and notices"
+        icon={Megaphone}
+        breadcrumbs={[{ label: "Collaboration" }, { label: "Notices" }]}
+        actions={
         <Dialog open={showCreate} onOpenChange={setShowCreate}>
           <DialogTrigger asChild>
-            <Button className="gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white border-0 shadow-sm hover:shadow-md">
+            <Button className="gap-2 bg-violet-600 hover:bg-violet-700 text-white border-0 shadow-sm">
               <Plus className="h-4 w-4" /> New Notice
             </Button>
           </DialogTrigger>
@@ -188,7 +187,8 @@ export default function NoticesPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </div>
+        }
+      />
 
       {loading ? (
         <div className="flex justify-center p-12"><Loader2 className="h-8 w-8 animate-spin" /></div>

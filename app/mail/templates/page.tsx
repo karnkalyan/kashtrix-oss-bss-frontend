@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Copy, Loader2, Mail, MessageSquare, Plus, RotateCcw, Save, Search, Trash2, WandSparkles } from "lucide-react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
 import { CardContainer } from "@/components/ui/card-container"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -175,16 +176,18 @@ export default function MailTemplatesPage() {
   return (
     <DashboardLayout>
       <div className="space-y-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="flex items-center gap-2 text-2xl font-bold"><Mail className="h-6 w-6" /> Mail & SMS Templates</h1>
-            <p className="text-sm text-muted-foreground">Design reusable ISP messages for support, tasks, customers, leads, recharge, and subscription events.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={resetDefaults}><RotateCcw className="mr-2 h-4 w-4" /> Restore Defaults</Button>
-            <Button onClick={() => startNew(channel)}><Plus className="mr-2 h-4 w-4" /> New Template</Button>
-          </div>
-        </div>
+        <PageHeader
+          title="Mail & SMS Templates"
+          description="Design reusable ISP messages for support, tasks, customers, leads, recharge, and subscription events."
+          icon={Mail}
+          breadcrumbs={[{ label: "Collaboration", href: "/mail" }, { label: "Templates" }]}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={resetDefaults}><RotateCcw className="mr-2 h-4 w-4" /> Restore Defaults</Button>
+              <Button onClick={() => startNew(channel)}><Plus className="mr-2 h-4 w-4" /> New Template</Button>
+            </div>
+          }
+        />
 
         <Tabs value={channel} onValueChange={value => startNew(value as Channel)}>
           <TabsList>

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { CardContainer } from "@/components/ui/card-container"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { apiRequest } from "@/lib/api"
@@ -81,19 +82,18 @@ export default function NotificationsPage() {
 
   return (
     <DashboardLayout>
-      <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Bell className="h-7 w-7 text-primary" />
-            Notifications
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">{unreadCount} unread notifications</p>
-        </div>
-        <Button variant="outline" onClick={markAllRead} disabled={unreadCount === 0} className="gap-2">
-          <Check className="h-4 w-4" /> Mark All Read
-        </Button>
-      </div>
+      <div className="space-y-6">
+      <PageHeader
+        title="Notifications"
+        description={`${unreadCount} unread notifications`}
+        icon={Bell}
+        breadcrumbs={[{ label: "Collaboration" }, { label: "Notifications" }]}
+        actions={
+          <Button variant="outline" onClick={markAllRead} disabled={unreadCount === 0} className="gap-2">
+            <Check className="h-4 w-4" /> Mark All Read
+          </Button>
+        }
+      />
 
       {loading ? (
         <div className="flex justify-center p-12"><Loader2 className="h-8 w-8 animate-spin" /></div>

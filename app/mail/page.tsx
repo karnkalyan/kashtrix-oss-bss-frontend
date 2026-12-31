@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Calendar, FileText, Inbox, Loader2, Mail, Paperclip, Plus, RefreshCw, Search, Send, UserPlus, X } from "lucide-react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
 import { CardContainer } from "@/components/ui/card-container"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -445,17 +446,19 @@ export default function MailPage() {
 
   return (
     <DashboardLayout>
-      <div className="p-6 space-y-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2"><Mail className="h-6 w-6" /> Webmail</h1>
-            <p className="text-sm text-muted-foreground">Mail inbox, sent mail, and compose are separate from internal chat messages.</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant={activeTab === "inbox" ? "default" : "outline"} onClick={() => setActiveTab("inbox")}><Inbox className="h-4 w-4 mr-2" /> Inbox</Button>
-            <Button variant={activeTab === "sent" ? "default" : "outline"} onClick={() => setActiveTab("sent")}><Send className="h-4 w-4 mr-2" /> Sent</Button>
-          </div>
-        </div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Webmail"
+          description="Mail inbox, sent mail, and compose are separate from internal chat messages."
+          icon={Mail}
+          breadcrumbs={[{ label: "Collaboration" }, { label: "Webmail" }]}
+          actions={
+            <div className="flex gap-2">
+              <Button variant={activeTab === "inbox" ? "default" : "outline"} onClick={() => setActiveTab("inbox")}><Inbox className="h-4 w-4 mr-2" /> Inbox</Button>
+              <Button variant={activeTab === "sent" ? "default" : "outline"} onClick={() => setActiveTab("sent")}><Send className="h-4 w-4 mr-2" /> Sent</Button>
+            </div>
+          }
+        />
 
         {activeTab === "inbox" && renderMailbox("inbox")}
         {activeTab === "sent" && renderMailbox("sent")}

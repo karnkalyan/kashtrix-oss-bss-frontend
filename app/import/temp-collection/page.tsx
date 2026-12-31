@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { DashboardLayout } from "@/components/layout/dashboard-layout";
+import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header";
 import { CardContainer } from "@/components/ui/card-container";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,16 +46,13 @@ export default function TempCollectionImportPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 max-w-4xl">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <FileSpreadsheet className="h-6 w-6 text-emerald-600" />
-            Temporary Collection Excel Import
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Imports subscriber renewals from the collection Excel, skips subscribers who already have the same plan &amp; expiration date, and updates Billing, Subscription, and RADIUS.
-          </p>
-        </div>
+      <div className="space-y-6 w-full">
+        <PageHeader
+          title="Temporary Collection Excel Import"
+          description="Imports subscriber renewals from the collection Excel, skips subscribers who already have the same plan & expiration date, and updates Billing, Subscription, and RADIUS."
+          icon={FileSpreadsheet}
+          breadcrumbs={[{ label: "Import", href: "/import" }, { label: "Temp Collection" }]}
+        />
 
         <CardContainer title="Upload or Run Default Migration Excel">
           <div className="space-y-4">
