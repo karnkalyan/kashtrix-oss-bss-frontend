@@ -10,7 +10,7 @@ const Table = React.forwardRef<
   HTMLTableElement,
   React.HTMLAttributes<HTMLTableElement>
 >(({ className, ...props }, ref) => (
-  <div data-ui="table-container" className="relative w-full overflow-auto rounded-xl border bg-card shadow-sm">
+  <div data-ui="table-container" className="relative w-full overflow-auto rounded-2xl border border-violet-200/60 bg-card/95 shadow-[0_8px_24px_-14px_rgba(79,46,229,0.14)] dark:border-slate-800 dark:bg-slate-900/90">
     <table
       ref={ref}
       data-ui="table"
@@ -25,7 +25,7 @@ const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn("sticky top-0 z-10 bg-muted [&_tr]:border-b", className)} {...props} />
+  <thead ref={ref} className={cn("sticky top-0 z-10 bg-violet-50/75 dark:bg-slate-900/95 [&_tr]:border-b", className)} {...props} />
 ));
 TableHeader.displayName = "TableHeader";
 
@@ -48,7 +48,7 @@ const TableRow = React.forwardRef<
   <tr
     ref={ref}
     className={cn(
-      "min-h-[52px] border-b transition-colors duration-150 hover:bg-muted/55 data-[state=selected]:bg-primary/[0.055] data-[state=selected]:shadow-[inset_3px_0_0_hsl(var(--primary))]",
+      "min-h-[52px] border-b transition-colors duration-150 hover:bg-violet-50/45 dark:hover:bg-slate-800/60 data-[state=selected]:bg-primary/[0.065] data-[state=selected]:shadow-[inset_3px_0_0_hsl(var(--primary))]",
       className
     )}
     {...props}

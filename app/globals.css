@@ -110,8 +110,8 @@
 @layer components {
   .page-container, .dashboard-container { @apply m-0 w-full max-w-none px-4 py-6; }
   .page-background { position: fixed; inset: 0; z-index: -1; background: hsl(var(--background)); }
-  .card, .card-container, .glass-card, .glass { border: 1px solid hsl(var(--border)); background: hsl(var(--card)); color: hsl(var(--card-foreground)); border-radius: 16px; box-shadow: 0 1px 2px rgba(24,12,36,.04), 0 10px 30px rgba(74,27,122,.055); }
-  .card:hover, .card-container:hover, .glass-card:hover { border-color: #cfc2dc; box-shadow: 0 2px 4px rgba(24,12,36,.04), 0 16px 38px rgba(74,27,122,.09); }
+  .card, .card-container, .glass-card, .glass { border: 1px solid color-mix(in srgb, hsl(var(--border)) 82%, #c4b5fd); background: hsl(var(--card)); color: hsl(var(--card-foreground)); border-radius: 16px; box-shadow: 0 8px 24px -14px rgba(79,46,229,.18), 0 1px 2px rgba(24,12,36,.04); transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease; }
+  .card:hover, .card-container:hover, .glass-card:hover { border-color: #a78bfa; box-shadow: 0 14px 32px -14px rgba(79,46,229,.24), 0 2px 4px rgba(24,12,36,.04); }
   /* Existing pages may still attach legacy gradient utilities to Card. Keep
      every application card on the standard Kashtrix surface with readable foreground text
      (bypassed when Simul OSS BSS template/style is active so Simul gradients render authentically). */
@@ -140,7 +140,7 @@
   .kashtrix-sidebar [aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 25%; bottom: 25%; width: 3px; border-radius: 0 3px 3px 0; background: hsl(var(--accent)); }
   .kashtrix-sidebar .sidebar-category { color: hsl(var(--muted-foreground)) !important; }
   .sidebar-category { @apply mb-2 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground; }
-  .chart-container { @apply rounded-xl border bg-card p-4; }
+  .chart-container { @apply rounded-2xl border border-violet-200/70 bg-card p-4 shadow-[0_8px_24px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800; }
   .data-value, [data-kpi] { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
   [role="dialog"], [role="menu"], [data-radix-popper-content-wrapper] > div { background-color: hsl(var(--popover)) !important; background-image: none !important; border-color: hsl(var(--border)) !important; }
 }

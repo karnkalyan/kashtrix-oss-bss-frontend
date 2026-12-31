@@ -3104,6 +3104,15 @@ export default function Fiber3DScene({
                         }))
                         setInteractMsg("")
                         setInteractSubject("")
+                        const activeAgentId = ag.agentId
+                        window.setTimeout(() => {
+                          setLiveActionOverrides((prev) => {
+                            if (!(activeAgentId in prev)) return prev
+                            const next = { ...prev }
+                            delete next[activeAgentId]
+                            return next
+                          })
+                        }, interactTab === "call" ? 14000 : 9000)
                       } finally {
                         setInteracting(false)
                       }

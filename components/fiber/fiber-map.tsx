@@ -192,10 +192,45 @@ export default function FiberGISMap() {
     const [gisMode, setGisMode] = useState<GisMode>("select")
     const [basemap, setBasemap] = useState<MapBasemap>("street")
     const [is3DView, setIs3DView] = useState(false)
-    const [antiOverlapEnabled, setAntiOverlapEnabled] = useState(true)
-    const [roadRoutingEnabled, setRoadRoutingEnabled] = useState(false)
+    const [antiOverlapEnabled, setAntiOverlapEnabled] = useState<boolean>(() => {
+        if (typeof window === "undefined") return true
+        try {
+            const saved = window.localStorage.getItem("kashtrix_fiber_anti_overlap")
+            return saved !== null ? saved === "true" : true
+        } catch {
+            return true
+        }
+    })
+    const [roadRoutingEnabled, setRoadRoutingEnabled] = useState<boolean>(() => {
+        if (typeof window === "undefined") return false
+        try {
+            return window.localStorage.getItem("kashtrix_fiber_road_routing") === "true"
+        } catch {
+            return false
+        }
+    })
     const [roadRoutingBusy, setRoadRoutingBusy] = useState(false)
-    const [roadPathsByConnId, setRoadPathsByConnId] = useState<Record<string, [number, number][]>>({})
+    const [roadPathsByConnId, setRoadPathsByConnId] = useState<Record<string, [number, number][]>>(() => {
+        if (typeof window === "undefined") return {}
+        try {
+            const raw = window.localStorage.getItem("kashtrix_fiber_road_paths_v1")
+            return raw ? JSON.parse(raw) : {}
+        } catch {
+            return {}
+        }
+    })
+
+    useEffect(() => {
+        try {
+            window.localStorage.setItem("kashtrix_fiber_anti_overlap", String(antiOverlapEnabled))
+        } catch { /* ignore */ }
+    }, [antiOverlapEnabled])
+
+    useEffect(() => {
+        try {
+            window.localStorage.setItem("kashtrix_fiber_road_routing", String(roadRoutingEnabled))
+        } catch { /* ignore */ }
+    }, [roadRoutingEnabled])
     const [measurePts, setMeasurePts] = useState<[number, number][]>([])
     const [measureCompleted, setMeasureCompleted] = useState(false)
     const [focus3DTarget, setFocus3DTarget] = useState<{ lat: number; lng: number; item?: any; hierarchy?: any; nonce: number } | null>(null)
@@ -663,7 +698,14 @@ export default function FiberGISMap() {
                 )
                 if (!cancelled && Object.keys(batchUpdates).length > 0) {
                     const snapshot = { ...batchUpdates }
-                    setRoadPathsByConnId((prev) => ({ ...prev, ...snapshot }))
+                    setRoadPathsByConnId((prev) => {
+                        const merged = { ...prev, ...snapshot }
+                        try {
+                            const entries = Object.entries(merged).slice(-250)
+                            window.localStorage.setItem("kashtrix_fiber_road_paths_v1", JSON.stringify(Object.fromEntries(entries)))
+                        } catch { /* quota ignore */ }
+                        return merged
+                    })
                 }
             }
             if (!cancelled) setRoadRoutingBusy(false)

@@ -10,7 +10,7 @@ const Card = React.forwardRef<
     ref={ref}
     data-ui="card"
     className={cn(
-      "card group/card rounded-xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_rgb(15,23,42,0.025),0_8px_24px_rgb(15,23,42,0.04)] transition-[border-color,box-shadow,transform] duration-150 hover:border-[hsl(var(--border-strong))] dark:shadow-[0_1px_2px_rgb(0,0,0,0.18),0_10px_28px_rgb(0,0,0,0.18)]",
+      "card group/card rounded-2xl border border-violet-200/70 bg-card/95 text-card-foreground shadow-[0_8px_24px_-14px_rgba(79,46,229,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300/90 hover:shadow-[0_14px_32px_-14px_rgba(79,46,229,0.24)] dark:border-slate-800 dark:bg-slate-900/90 dark:shadow-[0_8px_24px_-14px_rgba(0,0,0,0.45)] dark:hover:border-violet-500/40",
       className
     )}
     {...props}
