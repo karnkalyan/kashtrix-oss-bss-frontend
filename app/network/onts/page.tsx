@@ -1,3 +1,23 @@
+import { Cpu } from "lucide-react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
 import { OntInventory } from "@/components/fiber/ont-inventory"
-export default function OntsPage() { return <DashboardLayout><div className="w-full space-y-3"><div><h1 className="text-2xl font-semibold">ONU / ONT Inventory</h1><p className="text-sm text-muted-foreground">Live synchronized optical inventory and customer assignment status.</p></div><OntInventory /></div></DashboardLayout> }
+
+export default function OntsPage() {
+  return (
+    <DashboardLayout>
+      <div className="w-full space-y-5">
+        <PageHeader
+          title="ONU / ONT Inventory"
+          description="Live synchronized optical inventory and customer assignment status."
+          icon={Cpu}
+          breadcrumbs={[
+            { label: "Network & Optical Plant", href: "/fiber/map" },
+            { label: "ONU / ONT Inventory" },
+          ]}
+        />
+        <OntInventory />
+      </div>
+    </DashboardLayout>
+  )
+}

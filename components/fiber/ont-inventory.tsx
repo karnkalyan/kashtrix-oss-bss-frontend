@@ -22,6 +22,7 @@ import {
 import { apiRequest } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { CustomerStyleChartsRow, CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -163,65 +164,83 @@ export function OntInventory() {
   })
 
   return (
-    <div className="w-full space-y-4">
-      {/* KPI Summary Strip */}
+    <div className="w-full space-y-5">
+      {/* Customer-Management Style KPI Summary Strip */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Card className="border-l-4 border-l-indigo-500">
-          <CardContent className="p-3.5 flex items-center justify-between">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Total ONUs</div>
-              <div className="mt-1 text-2xl font-bold font-data">{total}</div>
-            </div>
-            <div className="h-9 w-9 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-              <Cpu className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-emerald-500">
-          <CardContent className="p-3.5 flex items-center justify-between">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Online</div>
-              <div className="mt-1 text-2xl font-bold font-data text-emerald-600 dark:text-emerald-400">{onlineCount}</div>
-            </div>
-            <div className="h-9 w-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-rose-500">
-          <CardContent className="p-3.5 flex items-center justify-between">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Offline</div>
-              <div className="mt-1 text-2xl font-bold font-data text-rose-600 dark:text-rose-400">{offlineCount}</div>
-            </div>
-            <div className="h-9 w-9 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-              <WifiOff className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-sky-500">
-          <CardContent className="p-3.5 flex items-center justify-between">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Assigned (Page)</div>
-              <div className="mt-1 text-2xl font-bold font-data text-sky-600 dark:text-sky-400">{assignedCount}</div>
-            </div>
-            <div className="h-9 w-9 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
-              <UserCheck className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-amber-500">
-          <CardContent className="p-3.5 flex items-center justify-between">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Weak Optical</div>
-              <div className="mt-1 text-2xl font-bold font-data text-amber-600 dark:text-amber-400">{weakSignalCount}</div>
-            </div>
-            <div className="h-9 w-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+        <CustomerStyleKpiCard
+          label="Total ONUs"
+          value={total}
+          sublabel="Synchronized across OLTs"
+          tone="violet"
+          variant="server"
+          active={status === "all"}
+          onClick={() => setStatus("all")}
+          sparkline={[Math.max(1, total - 10), Math.max(1, total - 5), total]}
+        />
+        <CustomerStyleKpiCard
+          label="Online"
+          value={onlineCount}
+          percent={total > 0 ? Math.round((onlineCount / total) * 100) : 0}
+          sublabel="Live optical link"
+          tone="emerald"
+          variant="check"
+          active={status === "online"}
+          onClick={() => setStatus("online")}
+        />
+        <CustomerStyleKpiCard
+          label="Offline"
+          value={offlineCount}
+          percent={total > 0 ? Math.round((offlineCount / total) * 100) : 0}
+          sublabel="LOS / Power off"
+          tone="rose"
+          variant="alert"
+          active={status === "offline"}
+          onClick={() => setStatus("offline")}
+        />
+        <CustomerStyleKpiCard
+          label="Assigned (Page)"
+          value={assignedCount}
+          percent={displayedRecords.length > 0 ? Math.round((assignedCount / displayedRecords.length) * 100) : 0}
+          sublabel="Linked to subscribers"
+          tone="cyan"
+          variant="users"
+          active={assignmentFilter === "assigned"}
+          onClick={() => setAssignmentFilter(assignmentFilter === "assigned" ? "all" : "assigned")}
+        />
+        <CustomerStyleKpiCard
+          label="Weak Optical"
+          value={weakSignalCount}
+          percent={displayedRecords.length > 0 ? Math.round((weakSignalCount / displayedRecords.length) * 100) : 0}
+          sublabel="RX ≤ -27 dBm (page)"
+          tone="amber"
+          variant="wifi"
+        />
       </div>
+
+      {/* Customer-Management Style Full-Width Charts Row */}
+      <CustomerStyleChartsRow
+        trendTitle="Optical Inventory Snapshot"
+        trendPoints={[
+          { label: "Total", value: total },
+          { label: "Online", value: onlineCount },
+          { label: "Offline", value: offlineCount },
+          { label: "Assigned", value: assignedCount },
+          { label: "Weak RX", value: weakSignalCount },
+        ]}
+        donutTitle="ONU Status Distribution"
+        donutSlices={[
+          { label: "Online", value: onlineCount, color: "#7c3aed" },
+          { label: "Offline", value: offlineCount, color: "#e11d48" },
+          { label: "Weak Optical", value: weakSignalCount, color: "#f59e0b" },
+        ]}
+        barTitle="OLTs in Inventory"
+        barItems={olts.slice(0, 5).map((o: any, i: number) => ({
+          label: o.name.length > 10 ? `…${o.name.slice(-9)}` : o.name,
+          fullLabel: o.name,
+          value: Number(o.ontCount ?? o._count?.onts ?? 1),
+          color: ["#7c3aed", "#4f46e5", "#0891b2", "#10b981", "#f59e0b"][i % 5],
+        }))}
+      />
 
       {/* Main Inventory Table */}
       <Card>

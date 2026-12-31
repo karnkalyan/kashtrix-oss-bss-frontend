@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { CardContainer } from "@/components/ui/card-container"
+import { CustomerStyleChartsRow, CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -805,26 +806,64 @@ export function InventoryOverview() {
 
     return (
         <div className="space-y-6">
-            {/* Summary Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-4 rounded-xl border bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg">
-                    <Package className="h-8 w-8 opacity-20 mb-2" />
-                    <div className="text-sm opacity-80 uppercase tracking-wider font-semibold">Total Stock</div>
-                    <div className="text-3xl font-black">{totalGroupedStock}</div>
-                </div>
-                <div className="p-4 rounded-xl border bg-white dark:bg-slate-900 shadow-sm border-l-4 border-l-emerald-500">
-                    <div className="text-xs text-muted-foreground uppercase mb-1">Available Items</div>
-                    <div className="text-2xl font-bold">{availableGroupedStock}</div>
-                </div>
-                <div className="p-4 rounded-xl border bg-white dark:bg-slate-900 shadow-sm border-l-4 border-l-indigo-500">
-                    <div className="text-xs text-muted-foreground uppercase mb-1">Active Installations</div>
-                    <div className="text-2xl font-bold">{installedGroupedStock}</div>
-                </div>
-                <div className="p-4 rounded-xl border bg-white dark:bg-slate-900 shadow-sm border-l-4 border-l-rose-500">
-                    <div className="text-xs text-muted-foreground uppercase mb-1">Faulty/Returned</div>
-                    <div className="text-2xl font-bold">{faultyGroupedStock}</div>
-                </div>
+            {/* Customer-Management Style KPI Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <CustomerStyleKpiCard
+                    label="Total Stock"
+                    value={totalGroupedStock}
+                    sublabel="All grouped inventory"
+                    tone="violet"
+                    variant="server"
+                    sparkline={[Math.max(1, totalGroupedStock - 5), totalGroupedStock, totalGroupedStock]}
+                />
+                <CustomerStyleKpiCard
+                    label="Available Items"
+                    value={availableGroupedStock}
+                    percent={totalGroupedStock > 0 ? Math.round((availableGroupedStock / totalGroupedStock) * 100) : 0}
+                    sublabel="Ready in stock"
+                    tone="emerald"
+                    variant="check"
+                />
+                <CustomerStyleKpiCard
+                    label="Active Installations"
+                    value={installedGroupedStock}
+                    percent={totalGroupedStock > 0 ? Math.round((installedGroupedStock / totalGroupedStock) * 100) : 0}
+                    sublabel="Deployed to customers"
+                    tone="cyan"
+                    variant="wifi"
+                />
+                <CustomerStyleKpiCard
+                    label="Faulty / Returned"
+                    value={faultyGroupedStock}
+                    percent={totalGroupedStock > 0 ? Math.round((faultyGroupedStock / totalGroupedStock) * 100) : 0}
+                    sublabel="Needs RMA or repair"
+                    tone="rose"
+                    variant="alert"
+                />
             </div>
+
+            <CustomerStyleChartsRow
+                trendTitle="Stock Lifecycle Snapshot"
+                trendPoints={[
+                    { label: "Total", value: totalGroupedStock },
+                    { label: "Available", value: availableGroupedStock },
+                    { label: "Installed", value: installedGroupedStock },
+                    { label: "Faulty", value: faultyGroupedStock },
+                ]}
+                donutTitle="Inventory Status Mix"
+                donutSlices={[
+                    { label: "Available", value: availableGroupedStock, color: "#7c3aed" },
+                    { label: "Installed", value: installedGroupedStock, color: "#0891b2" },
+                    { label: "Faulty / Returned", value: faultyGroupedStock, color: "#e11d48" },
+                ]}
+                barTitle="Stock Buckets"
+                barItems={[
+                    { label: "Total", value: totalGroupedStock, color: "#7c3aed" },
+                    { label: "Avail", value: availableGroupedStock, color: "#10b981" },
+                    { label: "Inst", value: installedGroupedStock, color: "#0891b2" },
+                    { label: "Faulty", value: faultyGroupedStock, color: "#e11d48" },
+                ]}
+            />
 
             {/* Tabs for Inventory Management (Stock Items vs Hardware Breakdown) */}
             <Tabs value={inventoryTab} onValueChange={setInventoryTab} className="space-y-4">

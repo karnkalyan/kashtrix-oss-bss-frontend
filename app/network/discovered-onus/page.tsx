@@ -15,6 +15,8 @@ import {
   Server,
 } from "lucide-react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -176,80 +178,72 @@ export default function DiscoveredOnusPage() {
 
   return (
     <DashboardLayout>
-      <div className="w-full space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-              <Radar className="h-6 w-6 text-primary" /> Discovered / Autofind ONUs
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Select an OLT to run live GPON/EPON autofind and discover unconfigured ONUs ready for provisioning.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={selectedOltId} onValueChange={setSelectedOltId} disabled={loadingOlts || scanning}>
-              <SelectTrigger className="w-64 h-9 text-xs">
-                <SelectValue placeholder={loadingOlts ? "Loading OLTs…" : "Select OLT to scan"} />
-              </SelectTrigger>
-              <SelectContent>
-                {olts.map((o) => (
-                  <SelectItem key={o.id} value={String(o.id)}>
-                    {o.name} ({o.ipAddress}) {o.vendor ? `· ${o.vendor}` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              size="sm"
-              className="h-9 gap-1.5"
-              onClick={() => void runAutofind(selectedOltId)}
-              disabled={!selectedOltId || scanning}
-            >
-              {scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              {scanning ? "Scanning OLT…" : "Scan Autofind ONUs"}
-            </Button>
-          </div>
-        </div>
+      <div className="w-full space-y-5">
+        <PageHeader
+          title="Discovered / Autofind ONUs"
+          description="Select an OLT to run live GPON/EPON autofind and discover unconfigured ONUs ready for provisioning."
+          icon={Radar}
+          breadcrumbs={[
+            { label: "Network & Optical Plant", href: "/fiber/map" },
+            { label: "Discovered ONUs" },
+          ]}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={selectedOltId} onValueChange={setSelectedOltId} disabled={loadingOlts || scanning}>
+                <SelectTrigger className="w-64 h-9 text-xs">
+                  <SelectValue placeholder={loadingOlts ? "Loading OLTs…" : "Select OLT to scan"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {olts.map((o) => (
+                    <SelectItem key={o.id} value={String(o.id)}>
+                      {o.name} ({o.ipAddress}) {o.vendor ? `· ${o.vendor}` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                className="h-9 gap-1.5"
+                onClick={() => void runAutofind(selectedOltId)}
+                disabled={!selectedOltId || scanning}
+              >
+                {scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                {scanning ? "Scanning OLT…" : "Scan Autofind ONUs"}
+              </Button>
+            </div>
+          }
+        />
 
-        {/* Selected OLT Summary Strip */}
+        {/* Customer-Management Style KPI Strip */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Card className="border-l-4 border-l-indigo-500">
-            <CardContent className="p-3.5 flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Selected OLT</div>
-                <div className="mt-1 text-sm font-bold truncate max-w-[180px]">{selectedOlt?.name || "None"}</div>
-                <div className="text-[11px] font-mono text-muted-foreground">{selectedOlt?.ipAddress || "—"}</div>
-              </div>
-              <Server className="h-5 w-5 text-indigo-500 shrink-0" />
-            </CardContent>
-          </Card>
-          <Card className="border-l-4 border-l-emerald-500">
-            <CardContent className="p-3.5 flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Discovered ONUs</div>
-                <div className="mt-1 text-2xl font-bold font-data text-emerald-600 dark:text-emerald-400">{discovered.length}</div>
-              </div>
-              <Cpu className="h-5 w-5 text-emerald-500 shrink-0" />
-            </CardContent>
-          </Card>
-          <Card className="border-l-4 border-l-sky-500">
-            <CardContent className="p-3.5 flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">OLT Vendor / Model</div>
-                <div className="mt-1 text-sm font-semibold">{selectedOlt?.vendor || "—"} {selectedOlt?.model || ""}</div>
-              </div>
-              <Router className="h-5 w-5 text-sky-500 shrink-0" />
-            </CardContent>
-          </Card>
-          <Card className="border-l-4 border-l-amber-500">
-            <CardContent className="p-3.5 flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Last Scan</div>
-                <div className="mt-1 text-sm font-mono font-semibold">{lastScannedAt || (scanning ? "Scanning…" : "—")}</div>
-              </div>
-              <CheckCircle2 className="h-5 w-5 text-amber-500 shrink-0" />
-            </CardContent>
-          </Card>
+          <CustomerStyleKpiCard
+            label="Selected OLT"
+            value={selectedOlt?.name || "None"}
+            sublabel={selectedOlt?.ipAddress || "Select an OLT"}
+            tone="violet"
+            variant="server"
+          />
+          <CustomerStyleKpiCard
+            label="Discovered ONUs"
+            value={discovered.length}
+            sublabel="Awaiting provisioning"
+            tone="emerald"
+            variant="wifi"
+          />
+          <CustomerStyleKpiCard
+            label="OLT Vendor / Model"
+            value={selectedOlt?.vendor || "—"}
+            sublabel={selectedOlt?.model || "Unknown model"}
+            tone="cyan"
+            variant="shield"
+          />
+          <CustomerStyleKpiCard
+            label="Last Scan"
+            value={lastScannedAt || (scanning ? "Scanning…" : "—")}
+            sublabel="Live SSH autofind"
+            tone="amber"
+            variant="check"
+          />
         </div>
 
         {/* Discovered ONUs Table */}

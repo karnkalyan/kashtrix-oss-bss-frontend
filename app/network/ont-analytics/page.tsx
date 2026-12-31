@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { CardContainer } from "@/components/ui/card-container"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -164,28 +165,37 @@ export default function OntAnalyticsPage() {
         {tab === "signal" && (
           <div className="space-y-6">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <CardContainer className="p-4">
-                <div className="text-xs text-muted-foreground">Total ONTs</div>
-                <div className="mt-1 text-2xl font-bold">{signalData?.summary?.total ?? 0}</div>
-              </CardContainer>
-              <CardContainer className="p-4">
-                <div className="text-xs text-muted-foreground">Good (-8 to -24 dBm)</div>
-                <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-                  {signalData?.summary?.good ?? 0}
-                </div>
-              </CardContainer>
-              <CardContainer className="p-4">
-                <div className="text-xs text-muted-foreground">Borderline (-24 to -27 dBm)</div>
-                <div className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">
-                  {signalData?.summary?.borderline ?? 0}
-                </div>
-              </CardContainer>
-              <CardContainer className="p-4">
-                <div className="text-xs text-muted-foreground">Weak / Bad (&lt; -27 dBm)</div>
-                <div className="mt-1 text-2xl font-bold text-rose-600 dark:text-rose-400">
-                  {signalData?.summary?.bad ?? 0}
-                </div>
-              </CardContainer>
+              <CustomerStyleKpiCard
+                label="Total ONTs"
+                value={signalData?.summary?.total ?? 0}
+                sublabel="Optical telemetry rows"
+                tone="violet"
+                variant="server"
+              />
+              <CustomerStyleKpiCard
+                label="Good (-8 to -24 dBm)"
+                value={signalData?.summary?.good ?? 0}
+                percent={(signalData?.summary?.total ?? 0) > 0 ? Math.round(((signalData?.summary?.good ?? 0) / signalData.summary.total) * 100) : 0}
+                sublabel="Healthy signal range"
+                tone="emerald"
+                variant="check"
+              />
+              <CustomerStyleKpiCard
+                label="Borderline (-24 to -27)"
+                value={signalData?.summary?.borderline ?? 0}
+                percent={(signalData?.summary?.total ?? 0) > 0 ? Math.round(((signalData?.summary?.borderline ?? 0) / signalData.summary.total) * 100) : 0}
+                sublabel="Monitor attenuation"
+                tone="amber"
+                variant="wifi"
+              />
+              <CustomerStyleKpiCard
+                label="Weak / Bad (< -27 dBm)"
+                value={signalData?.summary?.bad ?? 0}
+                percent={(signalData?.summary?.total ?? 0) > 0 ? Math.round(((signalData?.summary?.bad ?? 0) / signalData.summary.total) * 100) : 0}
+                sublabel="Dispatch field check"
+                tone="rose"
+                variant="alert"
+              />
             </div>
 
             <CardContainer

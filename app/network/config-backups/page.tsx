@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { CardContainer } from "@/components/ui/card-container"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -262,20 +263,30 @@ export default function HardwareConfigBackupsPage() {
           ]}
         />
 
-        {/* Summary KPIs */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <CardContainer className="p-4">
-            <div className="text-xs font-medium text-muted-foreground">Managed Hardware Devices</div>
-            <div className="mt-1 text-2xl font-bold">{devices.length}</div>
-          </CardContainer>
-          <CardContainer className="p-4">
-            <div className="text-xs font-medium text-muted-foreground">Successful Snapshots</div>
-            <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{successCount}</div>
-          </CardContainer>
-          <CardContainer className="p-4">
-            <div className="text-xs font-medium text-muted-foreground">Total Stored Files</div>
-            <div className="mt-1 text-2xl font-bold">{backups.length}</div>
-          </CardContainer>
+        {/* Customer-Management Style Summary KPIs */}
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+          <CustomerStyleKpiCard
+            label="Managed Hardware Devices"
+            value={devices.length}
+            sublabel="OLTs, routers, switches & firewalls"
+            tone="violet"
+            variant="server"
+          />
+          <CustomerStyleKpiCard
+            label="Successful Snapshots"
+            value={successCount}
+            percent={backups.length > 0 ? Math.round((successCount / backups.length) * 100) : 0}
+            sublabel="Verified config archives"
+            tone="emerald"
+            variant="check"
+          />
+          <CustomerStyleKpiCard
+            label="Total Stored Files"
+            value={backups.length}
+            sublabel="Ready for diff & download"
+            tone="cyan"
+            variant="shield"
+          />
         </div>
 
         {/* Devices Ready for Backup */}
