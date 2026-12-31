@@ -35,6 +35,10 @@ import {
   WifiOff,
 } from "lucide-react"
 import {
+  CustomerStyleChartsRow,
+  CustomerStyleKpiCard,
+} from "@/components/ui/customer-style-kit"
+import {
   ResponsiveContainer,
   BarChart,
   Bar,
@@ -460,57 +464,74 @@ export default function LiveActiveSessionsPage() {
           ]}
         />
 
-        {/* KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          <CardContainer className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Live RADIUS</span>
-              <Radio className="h-4 w-4 text-emerald-500 animate-pulse" />
-            </div>
-            <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{sessions.length}</div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">Open PPPoE accounting</div>
-          </CardContainer>
-
-          <CardContainer className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Online ONTs</span>
-              <Cpu className="h-4 w-4 text-violet-500" />
-            </div>
-            <div className="mt-1 text-2xl font-bold text-violet-600 dark:text-violet-400">{onlineOnts.length}</div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">Live on OLT PON ports</div>
-          </CardContainer>
-
-          <CardContainer className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Recent Accounting</span>
-              <Clock className="h-4 w-4 text-amber-500" />
-            </div>
-            <div className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">{recentSessions.length}</div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">Unique subscribers in radacct</div>
-          </CardContainer>
-
-          <CardContainer className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Total Downloaded</span>
-              <ArrowDownToLine className="h-4 w-4 text-blue-500" />
-            </div>
-            <div className="mt-1 text-2xl font-bold">{formatBytes(totals.down)}</div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">
-              {filteredActive.length > 0 ? "Active sessions" : "Recent sessions"}
-            </div>
-          </CardContainer>
-
-          <CardContainer className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Total Uploaded</span>
-              <ArrowUpFromLine className="h-4 w-4 text-teal-500" />
-            </div>
-            <div className="mt-1 text-2xl font-bold">{formatBytes(totals.up)}</div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">
-              {nasOptions.length} NAS router{nasOptions.length === 1 ? "" : "s"}
-            </div>
-          </CardContainer>
+        {/* Customer-Style Animated KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <CustomerStyleKpiCard
+            label="Live RADIUS"
+            value={sessions.length}
+            sublabel="Open PPPoE accounting"
+            tone="emerald"
+            variant="wifi"
+            active={activeTab === "radius"}
+            onClick={() => setActiveTab("radius")}
+          />
+          <CustomerStyleKpiCard
+            label="Online ONTs"
+            value={onlineOnts.length}
+            sublabel="Live on OLT PON ports"
+            tone="violet"
+            variant="server"
+            active={activeTab === "onts"}
+            onClick={() => setActiveTab("onts")}
+          />
+          <CustomerStyleKpiCard
+            label="Recent Accounting"
+            value={recentSessions.length}
+            sublabel="Unique subscribers in radacct"
+            tone="amber"
+            variant="activity"
+            active={activeTab === "recent"}
+            onClick={() => setActiveTab("recent")}
+          />
+          <CustomerStyleKpiCard
+            label="Total Downloaded"
+            value={formatBytes(totals.down)}
+            sublabel={filteredActive.length > 0 ? "Active sessions" : "Recent sessions"}
+            tone="cyan"
+            variant="activity"
+            sparkline={[4, 7, 6, 9, 11, 14]}
+          />
+          <CustomerStyleKpiCard
+            label="Total Uploaded"
+            value={formatBytes(totals.up)}
+            sublabel={`${nasOptions.length} NAS router${nasOptions.length === 1 ? "" : "s"}`}
+            tone="indigo"
+            variant="shield"
+            sparkline={[2, 4, 3, 5, 6, 8]}
+          />
         </div>
+
+        <CustomerStyleChartsRow
+          trendTitle="Session Volume Snapshot"
+          trendPoints={[
+            { label: "RADIUS", value: sessions.length },
+            { label: "ONTs", value: onlineOnts.length },
+            { label: "Recent", value: recentSessions.length },
+            { label: "Filtered", value: filteredActive.length },
+          ]}
+          donutTitle="Session & ONT Mix"
+          donutSlices={[
+            { label: "Active RADIUS", value: sessions.length, color: "#10b981" },
+            { label: "Online ONTs", value: onlineOnts.length, color: "#7c3aed" },
+            { label: "Recent radacct", value: recentSessions.length, color: "#f59e0b" },
+          ]}
+          barTitle="Top Traffic Subscribers (GB)"
+          barItems={topTrafficChart.slice(0, 5).map((r: any, i: number) => ({
+            label: r.name,
+            value: Number((Number(r.downloadedGB || 0) + Number(r.uploadedGB || 0)).toFixed(2)),
+            color: ["#7c3aed", "#10b981", "#0891b2", "#4f46e5", "#f59e0b"][i % 5],
+          }))}
+        />
 
         {/* Most Traffic Horizontal Bar Chart */}
         {topTrafficChart.length > 0 && (

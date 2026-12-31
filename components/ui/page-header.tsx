@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { LucideIcon } from "lucide-react"
 import React from "react"
+import { AnimatedStatIcon } from "@/components/ui/customer-style-kit"
 
 interface Breadcrumb {
   label: string
@@ -43,7 +44,10 @@ export function PageHeader({
   actions,
 }: PageHeaderProps) {
   return (
-    <header data-ui="page-header" className="app-page-header space-y-4 border-b border-border pb-5">
+    <header
+      data-ui="page-header"
+      className="app-page-header space-y-3 rounded-2xl border border-violet-200/70 bg-white/95 px-5 py-4 shadow-[0_8px_24px_-14px_rgba(79,46,229,0.18)] dark:border-slate-800 dark:bg-slate-900/90"
+    >
       {/* Breadcrumbs */}
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center text-[11px] text-muted-foreground">
@@ -69,12 +73,14 @@ export function PageHeader({
 
       {/* Title Row */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          {/* Icon */}
-          {Icon && (
-            <div className="rounded-xl border border-primary/15 bg-primary/[0.055] p-2.5 text-primary">
+        <div className="flex items-center gap-3.5">
+          {/* Animated Pastel Radial Icon */}
+          {Icon ? (
+            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700 ring-4 ring-violet-50 dark:bg-violet-950/70 dark:text-violet-300 dark:ring-violet-900/30">
               <Icon className="h-5 w-5" />
             </div>
+          ) : (
+            <AnimatedStatIcon tone="violet" variant="activity" className="h-12 w-12" />
           )}
 
           {/* Title + Description */}

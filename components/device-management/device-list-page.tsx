@@ -46,6 +46,11 @@ import { DEVICE_TYPES, deviceApi, type DeviceType, type ManagedDevice } from "@/
 import { DeviceForm } from "./device-form"
 import { DeviceStatusBadge } from "./device-status-badge"
 import { XTermTerminal } from "@/components/terminal/xterm-terminal"
+import {
+  CustomerStyleChartsRow,
+  CustomerStyleKpiCard,
+  CustomerStylePageBanner,
+} from "@/components/ui/customer-style-kit"
 
 type CategoryKey = "all" | "olt" | "router" | "switch" | "firewall" | "server"
 
@@ -200,66 +205,102 @@ export function DeviceListPage({ deviceType }: { deviceType?: DeviceType }) {
   return (
     <DashboardLayout>
       <div className="space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">{definition.label}</h1>
-            <p className="text-sm text-muted-foreground">
-              {summary.total} registered {definition.vendor} device{summary.total === 1 ? "" : "s"} grouped by category &amp; protocol health.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={bulk} disabled={refreshing || !filteredRows.length}>
-              {refreshing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-              Refresh Status
-            </Button>
-            {can("devices_create") && (
-              <Button size="sm" onClick={() => setEditing(null)}>
-                <Plus className="mr-1.5 h-4 w-4" />
-                Add Device
+        <CustomerStylePageBanner
+          title={definition.label}
+          subtitle={`${summary.total} registered ${definition.vendor} device${summary.total === 1 ? "" : "s"} grouped by category & protocol health.`}
+          tone="violet"
+          variant="server"
+          badge={
+            <Badge className="bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800">
+              {summary.online}/{summary.total} Online
+            </Badge>
+          }
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={bulk} disabled={refreshing || !filteredRows.length}>
+                {refreshing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+                Refresh Status
               </Button>
-            )}
-          </div>
+              {can("devices_create") && (
+                <Button size="sm" onClick={() => setEditing(null)}>
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  Add Device
+                </Button>
+              )}
+            </>
+          }
+        />
+
+        {/* Customer-Style Animated KPI Cards */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <CustomerStyleKpiCard
+            label="Total Devices"
+            value={summary.total}
+            sublabel="All monitored inventory"
+            tone="violet"
+            variant="server"
+            active={status === "all"}
+            onClick={() => { setStatus("all"); setPage(1) }}
+            sparkline={[Math.max(1, summary.total - 4), Math.max(1, summary.total - 2), summary.total, summary.total]}
+          />
+          <CustomerStyleKpiCard
+            label="Online"
+            value={summary.online}
+            percent={summary.total > 0 ? Math.round((summary.online / summary.total) * 100) : 0}
+            sublabel="Reachable via SSH / SNMP / API"
+            tone="emerald"
+            variant="check"
+            active={status === "online"}
+            onClick={() => { setStatus("online"); setPage(1) }}
+          />
+          <CustomerStyleKpiCard
+            label="Offline / Failure"
+            value={summary.offline}
+            percent={summary.total > 0 ? Math.round((summary.offline / summary.total) * 100) : 0}
+            sublabel="Requires inspection"
+            tone="rose"
+            variant="alert"
+            active={status === "offline"}
+            onClick={() => { setStatus("offline"); setPage(1) }}
+          />
+          <CustomerStyleKpiCard
+            label="Maintenance"
+            value={summary.maintenance}
+            percent={summary.total > 0 ? Math.round((summary.maintenance / summary.total) * 100) : 0}
+            sublabel="Scheduled maintenance"
+            tone="amber"
+            variant="wrench"
+            active={status === "maintenance"}
+            onClick={() => { setStatus("maintenance"); setPage(1) }}
+          />
         </div>
 
-        {/* KPI Cards */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Card className="border-l-4 border-l-indigo-500">
-            <CardContent className="p-4 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-muted-foreground">Total Devices</div>
-                <div className="text-2xl font-bold mt-0.5">{summary.total}</div>
-              </div>
-              <Server className="h-5 w-5 text-indigo-500" />
-            </CardContent>
-          </Card>
-          <Card className="border-l-4 border-l-emerald-500">
-            <CardContent className="p-4 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-muted-foreground">Online</div>
-                <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{summary.online}</div>
-              </div>
-              <CheckCircle2 className="h-5 w-5 text-emerald-500" />
-            </CardContent>
-          </Card>
-          <Card className="border-l-4 border-l-rose-500">
-            <CardContent className="p-4 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-muted-foreground">Offline / Failure</div>
-                <div className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-0.5">{summary.offline}</div>
-              </div>
-              <WifiOff className="h-5 w-5 text-rose-500" />
-            </CardContent>
-          </Card>
-          <Card className="border-l-4 border-l-amber-500">
-            <CardContent className="p-4 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-muted-foreground">Maintenance</div>
-                <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-0.5">{summary.maintenance}</div>
-              </div>
-              <Flame className="h-5 w-5 text-amber-500" />
-            </CardContent>
-          </Card>
-        </div>
+        {/* Customer-Style Interactive Charts Row */}
+        <CustomerStyleChartsRow
+          trendTitle="Device Health Snapshot"
+          trendPoints={[
+            { label: "Total", value: summary.total },
+            { label: "Online", value: summary.online },
+            { label: "OLTs", value: categoryCounts.olt },
+            { label: "Routers", value: categoryCounts.router },
+            { label: "Servers", value: categoryCounts.server },
+            { label: "Offline", value: summary.offline },
+          ]}
+          donutTitle="Protocol & Status Mix"
+          donutSlices={[
+            { label: "Online", value: summary.online, color: "#10b981" },
+            { label: "Offline / Failure", value: summary.offline, color: "#e11d48" },
+            { label: "Maintenance", value: summary.maintenance, color: "#f59e0b" },
+          ]}
+          barTitle="Devices by Category"
+          barItems={[
+            { label: "Servers", value: categoryCounts.server, color: "#7c3aed" },
+            { label: "OLTs", value: categoryCounts.olt, color: "#4f46e5" },
+            { label: "Routers & BNG", value: categoryCounts.router, color: "#0891b2" },
+            { label: "Switches", value: categoryCounts.switch, color: "#10b981" },
+            { label: "Firewalls", value: categoryCounts.firewall, color: "#f59e0b" },
+          ]}
+        />
 
         {/* Category Filter Tabs (only on /device-management/all) */}
         {!deviceType && (

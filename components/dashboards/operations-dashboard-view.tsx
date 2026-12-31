@@ -27,6 +27,7 @@ import {
   TrendingUp,
 } from "lucide-react"
 import { CalendarDateInput } from "@/components/ui/calendar-date-input"
+import { AnimatedStatIcon, CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { useCalendarSystem } from "@/contexts/CalendarSystemContext"
 import {
   ResponsiveContainer,
@@ -202,126 +203,78 @@ export function OperationsDashboardView({ title, defaultRange = "today" }: Opera
         </div>
       </div>
 
-      {/* KPI Tiles (animated colored informatics cards with drill-down links) */}
+      {/* Customer-Style KPI Tiles with Animated Pastel Radial Icons */}
       {showMainKpis && (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white border-0 shadow-md hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between">
-              <div className="text-2xl font-extrabold flex items-center gap-1.5 flex-wrap">
-                <Link href="/customers/all?status=active" className="hover:underline" title="View Active Customers">
-                  {Number(kpis.activeCustomers ?? 0).toLocaleString()}
-                </Link>
-                <span className="opacity-70">/</span>
-                <Link href="/customers/all" className="hover:underline" title="View All Customers">
-                  {Number(kpis.totalCustomers ?? 0).toLocaleString()}
-                </Link>
-              </div>
-              <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><Users className="h-5 w-5" /></div>
-            </div>
-            <div className="text-xs opacity-90 mt-1.5 font-medium">Active / Total Customers</div>
-            <div className="mt-2 h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
-              <div className="h-full bg-white/90 rounded-full transition-all duration-500" style={{ width: `${Math.min(100, Math.round((Number(kpis.activeCustomers || 0) / Math.max(1, Number(kpis.totalCustomers || 1))) * 100))}%` }} />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white border-0 shadow-md hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between">
-              <div className="text-2xl font-extrabold flex items-center gap-1.5 flex-wrap">
-                <Link href="/customers/all?onlineStatus=online" className="hover:underline" title="View Online Customers">
-                  {Number(kpis.matchedCustomerOnline ?? kpis.onlineCustomers ?? 0).toLocaleString()}
-                </Link>
-                <span className="opacity-70">/</span>
-                <Link href="/customers/all?onlineStatus=offline" className="hover:underline" title="View Offline Customers">
-                  {Number(kpis.offlineCustomers ?? 0).toLocaleString()}
-                </Link>
-              </div>
-              <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><Wifi className="h-5 w-5 animate-pulse" /></div>
-            </div>
-            <div className="text-xs opacity-90 mt-1 font-medium">Online (Active CMS) / Offline</div>
-            <div className="text-[11px] opacity-90 mt-1.5 border-t border-white/20 pt-1 flex items-center justify-between">
-              <span>RADIUS Sessions:</span>
-              <Link href="/radius/sessions" className="font-bold underline">{Number(kpis.activeConnections ?? kpis.onlineSessions ?? 0).toLocaleString()} Live</Link>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-amber-500 to-orange-600 text-white border-0 shadow-md hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between">
-              <div className="text-2xl font-extrabold flex items-center gap-1.5 flex-wrap">
-                <Link href="/dashboards/expiring?preset=today" className="hover:underline">{Number(kpis.expiringToday ?? 0).toLocaleString()}</Link>
-                <span className="opacity-70">/</span>
-                <Link href="/dashboards/expiring?preset=tomorrow" className="hover:underline">{Number(kpis.expiringTomorrow ?? 0).toLocaleString()}</Link>
-                <span className="opacity-70">/</span>
-                <Link href="/dashboards/expiring?preset=3days" className="hover:underline">{Number(kpis.expiringSoon ?? 0).toLocaleString()}</Link>
-              </div>
-              <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><AlertTriangle className="h-5 w-5" /></div>
-            </div>
-            <div className="text-xs opacity-90 mt-1 font-medium">Expiring Today / Tomorrow / 3d</div>
-            <div className="flex flex-wrap gap-1.5 mt-1.5 text-[10px]">
-              <Link href="/dashboards/expiring?preset=today" className="px-1.5 py-0.5 rounded bg-white/20 hover:bg-white/30">Today</Link>
-              <Link href="/dashboards/expiring?preset=tomorrow" className="px-1.5 py-0.5 rounded bg-white/20 hover:bg-white/30">Tomorrow</Link>
-              <Link href="/dashboards/expiring?preset=3days" className="px-1.5 py-0.5 rounded bg-white/20 hover:bg-white/30">3 Days</Link>
-              <Link href="/dashboards/expiring?preset=7days" className="px-1.5 py-0.5 rounded bg-white/20 hover:bg-white/30">7 Days</Link>
-            </div>
-          </CardContent>
-        </Card>
-        <Link href="/dashboards/expiring?preset=expired" className="block">
-          <Card className="bg-gradient-to-br from-rose-600 to-pink-700 text-white border-0 h-full shadow-md hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 cursor-pointer">
-            <CardContent className="p-4 flex flex-col justify-between h-full">
-              <div className="flex items-start justify-between">
-                <div className="text-2xl font-extrabold">{Number(kpis.expiredCustomers ?? 0).toLocaleString()}</div>
-                <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><Clock className="h-5 w-5" /></div>
-              </div>
-              <div className="text-xs opacity-90 mt-2 font-medium">Expired Customers</div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href={`/customers/all?expiryFilter=new_range&from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}`} className="block">
-          <Card className="bg-gradient-to-br from-indigo-600 to-violet-700 text-white border-0 h-full shadow-md hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 cursor-pointer">
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between">
-                <div className="text-2xl font-extrabold">{Number(kpis.newCustomersInRange ?? 0).toLocaleString()}</div>
-                <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><UserPlus className="h-5 w-5" /></div>
-              </div>
-              <div className="text-xs opacity-90 mt-2 font-medium">New Customers (Selected Range)</div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href={`/customers/all?expiryFilter=renewed_range&from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}`} className="block">
-          <Card className="bg-gradient-to-br from-teal-600 to-cyan-700 text-white border-0 h-full shadow-md hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 cursor-pointer">
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between">
-                <div className="text-2xl font-extrabold">{Number(kpis.renewedInRange ?? 0).toLocaleString()}</div>
-                <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><RotateCcw className="h-5 w-5" /></div>
-              </div>
-              <div className="text-xs opacity-90 mt-2 font-medium">Renewed Customers (Selected Range)</div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Card className="bg-gradient-to-br from-sky-600 to-blue-700 text-white border-0 shadow-md hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between">
-              <div className="text-2xl font-extrabold flex items-center gap-1.5 flex-wrap">
-                <Link href="/customers/all?status=trial" className="hover:underline">{Number(kpis.trialCustomers ?? 0).toLocaleString()}</Link>
-                <span className="opacity-70">/</span>
-                <Link href="/customers/all?expiryFilter=free" className="hover:underline">{Number(kpis.freeCustomers ?? 0).toLocaleString()}</Link>
-              </div>
-              <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><Sparkles className="h-5 w-5" /></div>
-            </div>
-            <div className="text-xs opacity-90 mt-2 font-medium">Trial / Free Customers</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-purple-600 to-fuchsia-700 text-white border-0 shadow-md hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200">
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between">
-              <div className="text-2xl font-extrabold">NPR {Number(kpis.revenueInRange || 0).toLocaleString()}</div>
-              <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><Wallet className="h-5 w-5" /></div>
-            </div>
-            <div className="text-xs opacity-90 mt-2 font-medium flex items-center gap-1"><TrendingUp className="h-3.5 w-3.5" /> Collection (Selected Range)</div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <CustomerStyleKpiCard
+          label="Active / Total Customers"
+          value={`${Number(kpis.activeCustomers ?? 0).toLocaleString()} / ${Number(kpis.totalCustomers ?? 0).toLocaleString()}`}
+          percent={Math.min(100, Math.round((Number(kpis.activeCustomers || 0) / Math.max(1, Number(kpis.totalCustomers || 1))) * 100))}
+          sublabel="Click to view active subscribers"
+          tone="violet"
+          variant="users"
+          onClick={() => { if (typeof window !== "undefined") window.location.href = "/customers/all?status=active" }}
+        />
+        <CustomerStyleKpiCard
+          label="Online (CMS) / Offline"
+          value={`${Number(kpis.matchedCustomerOnline ?? kpis.onlineCustomers ?? 0).toLocaleString()} / ${Number(kpis.offlineCustomers ?? 0).toLocaleString()}`}
+          percent={Math.min(100, Math.round((Number(kpis.matchedCustomerOnline ?? kpis.onlineCustomers ?? 0) / Math.max(1, Number(kpis.totalCustomers || 1))) * 100))}
+          sublabel={`RADIUS Live: ${Number(kpis.activeConnections ?? kpis.onlineSessions ?? 0).toLocaleString()}`}
+          tone="emerald"
+          variant="wifi"
+          onClick={() => { if (typeof window !== "undefined") window.location.href = "/radius/sessions" }}
+        />
+        <CustomerStyleKpiCard
+          label="Expiring Today / Tomorrow / 3d"
+          value={`${Number(kpis.expiringToday ?? 0).toLocaleString()} / ${Number(kpis.expiringTomorrow ?? 0).toLocaleString()} / ${Number(kpis.expiringSoon ?? 0).toLocaleString()}`}
+          sublabel="Upcoming renewal pipeline"
+          tone="amber"
+          variant="alert"
+          onClick={() => { if (typeof window !== "undefined") window.location.href = "/dashboards/expiring?preset=today" }}
+        />
+        <CustomerStyleKpiCard
+          label="Expired Customers"
+          value={Number(kpis.expiredCustomers ?? 0).toLocaleString()}
+          percent={Math.min(100, Math.round((Number(kpis.expiredCustomers || 0) / Math.max(1, Number(kpis.totalCustomers || 1))) * 100))}
+          sublabel="Requires renewal follow-up"
+          tone="rose"
+          variant="alert"
+          onClick={() => { if (typeof window !== "undefined") window.location.href = "/dashboards/expiring?preset=expired" }}
+        />
+        <CustomerStyleKpiCard
+          label="New Customers (Range)"
+          value={Number(kpis.newCustomersInRange ?? 0).toLocaleString()}
+          sublabel="Selected date window"
+          tone="indigo"
+          variant="users"
+          sparkline={[2, 4, 3, 6, 5, Math.max(1, Number(kpis.newCustomersInRange || 3))]}
+          onClick={() => { if (typeof window !== "undefined") window.location.href = `/customers/all?expiryFilter=new_range&from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}` }}
+        />
+        <CustomerStyleKpiCard
+          label="Renewed Customers (Range)"
+          value={Number(kpis.renewedInRange ?? 0).toLocaleString()}
+          sublabel="Selected date window"
+          tone="cyan"
+          variant="check"
+          sparkline={[3, 5, 6, 4, 8, Math.max(1, Number(kpis.renewedInRange || 4))]}
+          onClick={() => { if (typeof window !== "undefined") window.location.href = `/customers/all?expiryFilter=renewed_range&from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}` }}
+        />
+        <CustomerStyleKpiCard
+          label="Trial / Free Customers"
+          value={`${Number(kpis.trialCustomers ?? 0).toLocaleString()} / ${Number(kpis.freeCustomers ?? 0).toLocaleString()}`}
+          sublabel="Promotional & trial accounts"
+          tone="cyan"
+          variant="shield"
+          onClick={() => { if (typeof window !== "undefined") window.location.href = "/customers/all?status=trial" }}
+        />
+        <CustomerStyleKpiCard
+          label="Collection (Range)"
+          value={`NPR ${Number(kpis.revenueInRange || 0).toLocaleString()}`}
+          sublabel="Total verified payments"
+          tone="violet"
+          variant="wallet"
+          sparkline={[10, 14, 12, 18, 22, Math.max(1, Math.round(Number(kpis.revenueInRange || 1000) / 1000))]}
+        />
       </div>
       )}
 

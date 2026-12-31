@@ -85,6 +85,7 @@ import { UserPlus } from "lucide-react"
 import { useAuth } from "@/contexts/AuthContext"
 import { useWebSocket } from "@/contexts/WebSocketContext"
 import { openDirectionsFromCurrentLocation } from "@/lib/directions"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 
 const TICKET_CATEGORY_ORDER = [
   "New Connection", "Internet Connectivity", "Wi-Fi Issue", "Fiber/Line Issue", "Router/Device Issue",
@@ -1265,20 +1266,47 @@ function TicketsContent() {
               </div>
             </div>
 
-            {/* KPI Cards */}
+            {/* Customer-Style Animated KPI Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-              {[
-                { label: "Total Tickets", val: widgetStats.total, color: "text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-900" },
-                { label: "Open", val: widgetStats.total - widgetStats.progress - widgetStats.resolved - widgetStats.closed, color: "text-blue-600 bg-blue-50/50 dark:bg-blue-900/10" },
-                { label: "In Progress", val: widgetStats.progress, color: "text-amber-600 bg-amber-50/50 dark:bg-amber-900/10" },
-                { label: "Resolved", val: widgetStats.resolved, color: "text-green-600 bg-green-50/50 dark:bg-green-900/10" },
-                { label: "Closed", val: widgetStats.closed, color: "text-slate-500 bg-slate-100/50 dark:bg-slate-800/30" }
-              ].map((kpi) => (
-                <div key={kpi.label} className={`rounded-xl border p-4 shadow-sm ${kpi.color}`}>
-                  <p className="text-xs uppercase tracking-wider font-bold opacity-80">{kpi.label}</p>
-                  <p className="text-3xl font-extrabold mt-1">{kpi.val}</p>
-                </div>
-              ))}
+              <CustomerStyleKpiCard
+                label="Total Tickets"
+                value={widgetStats.total}
+                sublabel="All support tickets"
+                tone="violet"
+                variant="ticket"
+              />
+              <CustomerStyleKpiCard
+                label="Open"
+                value={Math.max(0, widgetStats.total - widgetStats.progress - widgetStats.resolved - widgetStats.closed)}
+                percent={widgetStats.total > 0 ? Math.round((Math.max(0, widgetStats.total - widgetStats.progress - widgetStats.resolved - widgetStats.closed) / widgetStats.total) * 100) : 0}
+                sublabel="Awaiting assignment"
+                tone="cyan"
+                variant="alert"
+              />
+              <CustomerStyleKpiCard
+                label="In Progress"
+                value={widgetStats.progress}
+                percent={widgetStats.total > 0 ? Math.round((widgetStats.progress / widgetStats.total) * 100) : 0}
+                sublabel="Active resolution"
+                tone="amber"
+                variant="wrench"
+              />
+              <CustomerStyleKpiCard
+                label="Resolved"
+                value={widgetStats.resolved}
+                percent={widgetStats.total > 0 ? Math.round((widgetStats.resolved / widgetStats.total) * 100) : 0}
+                sublabel="Completed fixes"
+                tone="emerald"
+                variant="check"
+              />
+              <CustomerStyleKpiCard
+                label="Closed"
+                value={widgetStats.closed}
+                percent={widgetStats.total > 0 ? Math.round((widgetStats.closed / widgetStats.total) * 100) : 0}
+                sublabel="Archived tickets"
+                tone="indigo"
+                variant="shield"
+              />
             </div>
 
             {/* Recharts Analytics Section */}
