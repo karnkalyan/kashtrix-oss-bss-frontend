@@ -348,6 +348,33 @@ export default function FiberGISMap() {
         return res
     }, [refreshAiFieldStaff])
 
+    const handleInteractAiFieldStaff = useCallback(async (payload: { agentId: number; mode: "call" | "message" | "email"; message: string; subject?: string }) => {
+        const res = await apiRequest<any>("/fiber-map/ai-field-staff/interact", {
+            method: "POST",
+            body: JSON.stringify(payload),
+        })
+        void refreshAiFieldStaff()
+        return res
+    }, [refreshAiFieldStaff])
+
+    const handleCreateAiFieldStaff = useCallback(async (payload: { name: string; fieldLevel: string; fieldArea: string; fieldTeam?: string; voipExtension?: string }) => {
+        const res = await apiRequest<any>("/fiber-map/ai-field-staff/create", {
+            method: "POST",
+            body: JSON.stringify(payload),
+        })
+        await refreshAiFieldStaff()
+        return res
+    }, [refreshAiFieldStaff])
+
+    const handleAssignAiFieldArea = useCallback(async (agentId: number, payload: { name?: string; fieldLevel?: string; fieldArea?: string; fieldTeam?: string; voipExtension?: string }) => {
+        const res = await apiRequest<any>(`/fiber-map/ai-field-staff/${agentId}/assign`, {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+        })
+        await refreshAiFieldStaff()
+        return res
+    }, [refreshAiFieldStaff])
+
     const loadMapData = useCallback(async () => {
         setLoadingMap(true)
         try {
@@ -1115,6 +1142,9 @@ export default function FiberGISMap() {
                         kmzFeatures={visibleKmzFeatures}
                         aiFieldStaff={aiFieldStaff}
                         onDispatchAiFieldStaff={handleDispatchAiFieldStaff}
+                        onInteractAiFieldStaff={handleInteractAiFieldStaff}
+                        onCreateAiFieldStaff={handleCreateAiFieldStaff}
+                        onAssignAiFieldArea={handleAssignAiFieldArea}
                         onRefreshAiFieldStaff={refreshAiFieldStaff}
                         layers={{
                             olt: layers.olt,

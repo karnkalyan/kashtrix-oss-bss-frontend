@@ -18,16 +18,22 @@ import {
   Hand,
   Layers,
   Loader2,
+  Mail,
   Map as MapIcon,
+  MessageSquare,
   Minus,
+  Phone,
   Plus,
   RefreshCw,
   Rotate3D,
   RotateCcw,
   Ruler,
   Satellite,
+  Send,
   ShieldAlert,
   UserCheck,
+  UserPlus,
+  Wrench,
   X,
 } from "lucide-react"
 import {
@@ -73,6 +79,24 @@ interface Fiber3DSceneProps {
   kmzFeatures?: any[]
   aiFieldStaff?: any[]
   onDispatchAiFieldStaff?: (payload: any) => Promise<any>
+  onInteractAiFieldStaff?: (payload: {
+    agentId: number
+    channel: "call" | "message" | "email"
+    message?: string
+    subject?: string
+    area?: string
+  }) => Promise<any>
+  onCreateAiFieldStaff?: (payload: {
+    name: string
+    fieldLevel: "SENIOR" | "JUNIOR" | "SUPPORTER"
+    fieldArea: string
+    fieldTeam?: string
+    voipExtension?: string
+  }) => Promise<any>
+  onAssignAiFieldArea?: (
+    agentId: number,
+    payload: { fieldArea: string; fieldLevel?: "SENIOR" | "JUNIOR" | "SUPPORTER"; fieldTeam?: string }
+  ) => Promise<any>
   onRefreshAiFieldStaff?: () => void
   layers: Fiber3DLayerFlags
   isDark: boolean
@@ -216,6 +240,9 @@ export default function Fiber3DScene({
   kmzFeatures = [],
   aiFieldStaff = [],
   onDispatchAiFieldStaff,
+  onInteractAiFieldStaff,
+  onCreateAiFieldStaff,
+  onAssignAiFieldArea,
   onRefreshAiFieldStaff,
   layers,
   isDark,
@@ -258,6 +285,23 @@ export default function Fiber3DScene({
   const [showAiCrew, setShowAiCrew] = useState(true)
   const [dispatchingAgentId, setDispatchingAgentId] = useState<number | null>(null)
   const [lastDispatchReport, setLastDispatchReport] = useState<Record<number, string>>({})
+  const agentPosByIdRef = useRef<Map<number, { x: number; z: number }>>(new Map())
+  const [liveActionOverrides, setLiveActionOverrides] = useState<Record<number, string>>({})
+  const liveActionOverridesRef = useRef<Record<number, string>>({})
+  liveActionOverridesRef.current = liveActionOverrides
+  const [interactTab, setInteractTab] = useState<"overview" | "call" | "message" | "email" | "assign">("overview")
+  const [interactMsg, setInteractMsg] = useState("")
+  const [interactSubject, setInteractSubject] = useState("")
+  const [interacting, setInteracting] = useState(false)
+  const [interactFeedback, setInteractFeedback] = useState<string | null>(null)
+  const [assignAreaInput, setAssignAreaInput] = useState("")
+  const [assignLevelInput, setAssignLevelInput] = useState<"SENIOR" | "JUNIOR" | "SUPPORTER">("JUNIOR")
+  const [showCreateStaffModal, setShowCreateStaffModal] = useState(false)
+  const [newStaffName, setNewStaffName] = useState("")
+  const [newStaffLevel, setNewStaffLevel] = useState<"SENIOR" | "JUNIOR" | "SUPPORTER">("JUNIOR")
+  const [newStaffArea, setNewStaffArea] = useState("Kalanki")
+  const [newStaffExt, setNewStaffExt] = useState("")
+  const [creatingStaff, setCreatingStaff] = useState(false)
   const [selectedItem, setSelectedItem] = useState<any | null>(null)
   const [selectedHierarchy, setSelectedHierarchy] = useState<HierarchySummary | null>(null)
   const [selectedCableId, setSelectedCableId] = useState<string | null>(null)
@@ -676,7 +720,7 @@ export default function Fiber3DScene({
     renderer.setSize(width, height)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.type = THREE.PCFShadowMap
     container.innerHTML = ""
     container.appendChild(renderer.domElement)
 
@@ -1479,12 +1523,18 @@ export default function Fiber3DScene({
 
     // ─── 3D SVG-TEXTURED AI FIELD STAFF CHARACTERS (REAL PATROL & FAULT DISPATCH) ───
     interface AiAgentTracker {
+      agentId: number
+      liveAction: string
       group: THREE.Group
       leftArm: THREE.Mesh
       rightArm: THREE.Mesh
       leftLeg: THREE.Mesh
       rightLeg: THREE.Mesh
       scanRing: THREE.Mesh
+      phoneProp: THREE.Group
+      emailProp: THREE.Group
+      chatProp: THREE.Group
+      splicerSpark: THREE.Mesh
       waypoints3D: THREE.Vector3[]
       wpIndex: number
       wpProgress: number
@@ -1492,6 +1542,7 @@ export default function Fiber3DScene({
       speedMetersPerSec: number
     }
     const aiAgentTrackers: AiAgentTracker[] = []
+    agentPosByIdRef.current.clear()
 
     if (showAiCrew && Array.isArray(aiFieldStaff) && aiFieldStaff.length > 0) {
       const legGeo = new THREE.BoxGeometry(0.42, 1.35, 0.42)
@@ -1638,10 +1689,57 @@ export default function Fiber3DScene({
         scanRing.position.y = 0.08
         agentGroup.add(scanRing)
 
+        // 3D Live Action Props (Phone call, Email check, Chat bubble, Fiber splicer spark)
+        const phoneProp = new THREE.Group()
+        const phoneBody = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 0.34, 0.06),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x06b6d4, emissiveIntensity: 0.75 })
+        )
+        const callWave = new THREE.Mesh(
+          new THREE.RingGeometry(0.28, 0.38, 20),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+        )
+        callWave.position.set(0.12, 0.15, 0)
+        callWave.rotation.y = Math.PI / 2
+        phoneProp.add(phoneBody, callWave)
+        phoneProp.position.set(0.56, 3.15, 0.18)
+        phoneProp.visible = false
+        agentGroup.add(phoneProp)
+
+        const emailProp = new THREE.Group()
+        const envBody = new THREE.Mesh(
+          new THREE.BoxGeometry(0.65, 0.44, 0.06),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 0.85 })
+        )
+        emailProp.add(envBody)
+        emailProp.position.set(0, 2.55, 0.95)
+        emailProp.visible = false
+        agentGroup.add(emailProp)
+
+        const chatProp = new THREE.Group()
+        const chatBubble = new THREE.Mesh(
+          new THREE.BoxGeometry(0.7, 0.42, 0.14),
+          new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x34d399, emissiveIntensity: 0.85 })
+        )
+        chatProp.add(chatBubble)
+        chatProp.position.set(-0.95, 3.55, 0.25)
+        chatProp.visible = false
+        agentGroup.add(chatProp)
+
+        const splicerSpark = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 })
+        )
+        splicerSpark.position.set(0.35, 1.85, 0.85)
+        splicerSpark.visible = false
+        agentGroup.add(splicerSpark)
+
         // Floating Status Pill Label
         if (labelMode !== "off") {
           const shortName = agent.name.replace(/\s*AI\s*Agent/i, "").replace(/\s*Specialist/i, "").trim()
-          const pillText = isFault ? `${shortName} · FAULT` : `${shortName} · LIVE`
+          const levelTag = agent.fieldLevel === "SENIOR" ? "SR" : agent.fieldLevel === "SUPPORTER" ? "SUP" : "JR"
+          const areaTag = agent.fieldArea ? ` · ${agent.fieldArea}` : ""
+          const pillText = isFault ? `${shortName} (${levelTag})${areaTag} · FAULT` : `${shortName} (${levelTag})${areaTag}`
           const pill = makeTextSprite(
             pillText,
             "#ffffff",
@@ -1658,13 +1756,20 @@ export default function Fiber3DScene({
         }
 
         scene.add(agentGroup)
+        agentPosByIdRef.current.set(Number(agent.agentId), { x: ax, z: az })
         aiAgentTrackers.push({
+          agentId: Number(agent.agentId),
+          liveAction: String(agent.liveAction || (isFault ? "WORKING_SPLICING" : "PATROLLING")),
           group: agentGroup,
           leftArm,
           rightArm,
           leftLeg,
           rightLeg,
           scanRing,
+          phoneProp,
+          emailProp,
+          chatProp,
+          splicerSpark,
           waypoints3D: wpList,
           wpIndex: aIdx % wpList.length,
           wpProgress: 0,
@@ -1809,6 +1914,20 @@ export default function Fiber3DScene({
         const ud = chosenHit.object.userData
         const nextItem = { ...ud.payload, coords: ud.coords }
         setSelectedItem(nextItem)
+        if (nextItem.isAiFieldStaff && nextItem.agentData) {
+          setInteractTab("overview")
+          setInteractFeedback(null)
+          setAssignAreaInput(nextItem.agentData.fieldArea || nextItem.agentData.sectorName || "")
+          setAssignLevelInput((nextItem.agentData.fieldLevel || "JUNIOR") as "SENIOR" | "JUNIOR" | "SUPPORTER")
+          const livePos = agentPosByIdRef.current.get(Number(nextItem.agentData.agentId))
+          if (livePos) {
+            flyAnimRef.current = {
+              endTarget: new THREE.Vector3(livePos.x, 4, livePos.z),
+              endPos: new THREE.Vector3(livePos.x + 28, 30, livePos.z + 40),
+              active: true,
+            }
+          }
+        }
 
         if (ud.isCable && ud.cableId) {
           setSelectedCableId(ud.cableId)
@@ -1907,15 +2026,18 @@ export default function Fiber3DScene({
     window.addEventListener("resize", onResize)
 
     let animId = 0
-    const clock = new THREE.Clock()
+    let prevPerfMs = performance.now()
+    const startPerfMs = prevPerfMs
     const forward = new THREE.Vector3()
     const right = new THREE.Vector3()
     const moveVec = new THREE.Vector3()
 
     const animate = () => {
       animId = requestAnimationFrame(animate)
-      const delta = Math.min(clock.getDelta(), 0.05)
-      const elapsed = clock.elapsedTime
+      const nowMs = performance.now()
+      const delta = Math.min((nowMs - prevPerfMs) / 1000, 0.05)
+      prevPerfMs = nowMs
+      const elapsed = (nowMs - startPerfMs) / 1000
 
       if (flyAnimRef.current.active) {
         const alpha = Math.min(1, delta * 6.5)
@@ -1977,15 +2099,47 @@ export default function Fiber3DScene({
         p.curve.getPointAt(t, p.mesh.position)
       }
 
-      // Animate 3D SVG AI Field Staff characters — ALL agents continuously patrol & inspect across their sector!
+      // Animate 3D SVG AI Field Staff characters — patrol, splice, call, email & chat in real time!
       for (let i = 0; i < aiAgentTrackers.length; i += 1) {
         const ag = aiAgentTrackers[i]
-        if (ag.waypoints3D.length >= 2) {
+        const activeAction =
+          liveActionOverridesRef.current[ag.agentId] ||
+          ag.liveAction ||
+          (ag.isDispatched ? "WORKING_SPLICING" : "PATROLLING")
+
+        const isOnCall = activeAction === "ON_CALL"
+        const isEmail = activeAction === "CHECKING_EMAIL"
+        const isChat = activeAction === "MESSAGING_CHAT"
+        const isSplicing = activeAction === "WORKING_SPLICING" || ag.isDispatched
+
+        ag.phoneProp.visible = isOnCall
+        ag.emailProp.visible = isEmail
+        ag.chatProp.visible = isChat
+        ag.splicerSpark.visible = isSplicing
+
+        if (isOnCall || isEmail || isChat) {
+          // Pause patrol while actively handling Call / Email / Chat so 3D posture is clearly visible
+          ag.leftLeg.rotation.x = 0
+          ag.rightLeg.rotation.x = 0
+          if (isOnCall) {
+            ag.rightArm.rotation.x = -2.15 + Math.sin(elapsed * 5) * 0.05
+            ag.leftArm.rotation.x = -0.25
+            ag.phoneProp.scale.setScalar(1 + Math.sin(elapsed * 9) * 0.12)
+            ag.group.rotation.y += delta * 0.45
+          } else if (isEmail) {
+            ag.rightArm.rotation.x = -0.95 + Math.sin(elapsed * 4) * 0.08
+            ag.leftArm.rotation.x = -0.95 - Math.sin(elapsed * 4) * 0.08
+            ag.emailProp.position.y = 2.55 + Math.sin(elapsed * 5) * 0.15
+          } else {
+            ag.rightArm.rotation.x = -0.85 + Math.sin(elapsed * 11) * 0.15
+            ag.leftArm.rotation.x = -0.85 - Math.sin(elapsed * 11) * 0.15
+            ag.chatProp.position.y = 3.55 + Math.sin(elapsed * 6) * 0.16
+          }
+        } else if (ag.waypoints3D.length >= 2) {
           const fromWp = ag.waypoints3D[ag.wpIndex % ag.waypoints3D.length]
           const toWp = ag.waypoints3D[(ag.wpIndex + 1) % ag.waypoints3D.length]
           const segLen = Math.max(8, fromWp.distanceTo(toWp))
-          // Fault-dispatched agents inspect at waypoint 0 briefly, then patrol to verify adjacent splitters/ONTs
-          const speed = ag.isDispatched ? ag.speedMetersPerSec * 0.72 : ag.speedMetersPerSec
+          const speed = isSplicing ? ag.speedMetersPerSec * 0.72 : ag.speedMetersPerSec
           ag.wpProgress += (speed * delta) / segLen
           if (ag.wpProgress >= 1) {
             ag.wpProgress = 0
@@ -1994,6 +2148,7 @@ export default function Fiber3DScene({
           const nx = THREE.MathUtils.lerp(fromWp.x, toWp.x, ag.wpProgress)
           const nz = THREE.MathUtils.lerp(fromWp.z, toWp.z, ag.wpProgress)
           ag.group.position.set(nx, 0, nz)
+          agentPosByIdRef.current.set(ag.agentId, { x: nx, z: nz })
           const angle = Math.atan2(toWp.x - fromWp.x, toWp.z - fromWp.z)
           ag.group.rotation.y = angle
           if (ag.group.userData.pillSprite) {
@@ -2003,12 +2158,17 @@ export default function Fiber3DScene({
           ag.leftLeg.rotation.x = gait
           ag.rightLeg.rotation.x = -gait
           ag.leftArm.rotation.x = -gait * 0.75
-          ag.rightArm.rotation.x = ag.isDispatched ? -0.55 + Math.sin(elapsed * 4 + i) * 0.2 : gait * 0.45 - 0.35
+          ag.rightArm.rotation.x = isSplicing ? -0.55 + Math.sin(elapsed * 8 + i) * 0.25 : gait * 0.45 - 0.35
         } else {
           const inspectSwing = Math.sin(elapsed * 3.5 + i) * 0.18
           ag.rightArm.rotation.x = -0.65 + inspectSwing
           ag.leftArm.rotation.x = -0.2
           ag.group.rotation.y = Math.sin(elapsed * 0.9 + i) * 0.55
+        }
+
+        if (isSplicing) {
+          const sparkScale = 0.65 + Math.abs(Math.sin(elapsed * 18 + i)) * 0.95
+          ag.splicerSpark.scale.setScalar(sparkScale)
         }
         const ringPulse = 1 + ((elapsed * 1.1 + i * 0.25) % 1) * 1.25
         ag.scanRing.scale.set(ringPulse, ringPulse, 1)
@@ -2378,11 +2538,23 @@ export default function Fiber3DScene({
         </div>
       </div>
 
-      {showAiCrew && aiFieldStaff.length > 0 && (
+      {showAiCrew && (
         <div className={`absolute bottom-[106px] ${hudLeftClass} z-20 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-390px)] transition-all duration-300`}>
           {aiFieldStaff.map((agent) => {
             const isFault = agent.state === "DISPATCHED_FAULT"
             const isSelected = selectedItem?.id === `ai-staff-${agent.agentId}`
+            const liveAction = liveActionOverrides[agent.agentId] || agent.liveAction || (isFault ? "WORKING_SPLICING" : "PATROLLING")
+            const levelShort = agent.fieldLevel === "SENIOR" ? "SR" : agent.fieldLevel === "SUPPORTER" ? "SUP" : "JR"
+            const actionEmoji =
+              liveAction === "ON_CALL"
+                ? "📞"
+                : liveAction === "CHECKING_EMAIL"
+                  ? "📧"
+                  : liveAction === "MESSAGING_CHAT"
+                    ? "💬"
+                    : liveAction === "WORKING_SPLICING"
+                      ? "⚡"
+                      : ""
             return (
               <button
                 key={agent.agentId}
@@ -2400,24 +2572,36 @@ export default function Fiber3DScene({
                     coords,
                     agentData: agent,
                     details: {
-                      role: agent.role,
-                      department: agent.department,
-                      sector: agent.sectorName,
-                      task: agent.currentTaskLabel,
+                      level: agent.fieldLevel || "JUNIOR",
+                      area: agent.fieldArea || agent.sectorName,
+                      team: agent.fieldTeam || "Field Team",
+                      ext: agent.voipExtension || "—",
+                      liveAction,
                       monitoredSplitters: agent.monitoredCounts?.splitters ?? 0,
                       monitoredOnts: agent.monitoredCounts?.onts ?? 0,
                       sectorIssues: agent.monitoredCounts?.issuesCount ?? 0,
                     },
                   })
+                  setInteractTab("overview")
+                  setInteractFeedback(null)
+                  setAssignAreaInput(agent.fieldArea || agent.sectorName || "")
+                  setAssignLevelInput((agent.fieldLevel || "JUNIOR") as "SENIOR" | "JUNIOR" | "SUPPORTER")
                   setSelectedCableId(null)
                   setSelectedHierarchy(null)
                   setActiveTraceSummary(null)
-                  if (projectFnRef.current && cameraRef.current && controlsRef.current) {
+                  const livePos = agentPosByIdRef.current.get(Number(agent.agentId))
+                  if (livePos && cameraRef.current && controlsRef.current) {
+                    flyAnimRef.current = {
+                      endTarget: new THREE.Vector3(livePos.x, 4, livePos.z),
+                      endPos: new THREE.Vector3(livePos.x + 28, 30, livePos.z + 40),
+                      active: true,
+                    }
+                  } else if (projectFnRef.current && cameraRef.current && controlsRef.current) {
                     const [fx, fz] = projectFnRef.current(coords[0], coords[1])
                     if (Number.isFinite(fx) && Number.isFinite(fz)) {
                       flyAnimRef.current = {
                         endTarget: new THREE.Vector3(fx, 4, fz),
-                        endPos: new THREE.Vector3(fx + 38, 42, fz + 55),
+                        endPos: new THREE.Vector3(fx + 28, 30, fz + 40),
                         active: true,
                       }
                     }
@@ -2434,15 +2618,26 @@ export default function Fiber3DScene({
                 <span
                   className={`h-2 w-2 rounded-full ${isFault ? "bg-rose-500 animate-pulse" : "bg-emerald-500"}`}
                 />
-                <span className="truncate max-w-[130px]">
+                {actionEmoji && <span className="text-[11px]">{actionEmoji}</span>}
+                <span className="truncate max-w-[125px]">
                   {agent.name.replace(/\s*AI\s*Agent/i, "").replace(/\s*Specialist/i, "").trim()}
                 </span>
-                <span className="opacity-70 font-mono text-[9.5px]">
-                  {agent.monitoredCounts?.issuesCount ? `${agent.monitoredCounts.issuesCount} iss` : "OK"}
-                </span>
+                <span className="rounded bg-black/15 px-1 text-[9px] font-mono">{levelShort}</span>
+                {agent.fieldArea && (
+                  <span className="opacity-75 text-[9.5px] truncate max-w-[65px]">{agent.fieldArea}</span>
+                )}
               </button>
             )
           })}
+          {onCreateAiFieldStaff && (
+            <button
+              type="button"
+              onClick={() => setShowCreateStaffModal(true)}
+              className="flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-600 text-white px-2.5 py-1 text-[10.5px] font-semibold shadow-md hover:bg-indigo-700"
+            >
+              <UserPlus className="h-3 w-3" /> Add Field Staff
+            </button>
+          )}
           {onRefreshAiFieldStaff && (
             <button
               type="button"
@@ -2453,6 +2648,95 @@ export default function Fiber3DScene({
               <RefreshCw className="h-3 w-3" />
             </button>
           )}
+        </div>
+      )}
+
+      {showCreateStaffModal && onCreateAiFieldStaff && (
+        <div className="fixed inset-0 z-[2200] flex items-center justify-center bg-black/50 p-4">
+          <div className={`w-full max-w-md rounded-xl border p-4 shadow-2xl space-y-3 ${solidSurface}`}>
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-bold flex items-center gap-2">
+                <UserPlus className="h-4 w-4 text-indigo-500" />
+                Deploy Virtual Field Staff Agent
+              </div>
+              <button type="button" onClick={() => setShowCreateStaffModal(false)} className="text-muted-foreground hover:text-foreground">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              <div>
+                <label className="block text-[11px] font-medium mb-1">Agent Name *</label>
+                <input
+                  value={newStaffName}
+                  onChange={(e) => setNewStaffName(e.target.value)}
+                  placeholder="e.g. Kalanki Field Tech 4"
+                  className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium mb-1">Role Level</label>
+                  <select
+                    value={newStaffLevel}
+                    onChange={(e) => setNewStaffLevel(e.target.value as "SENIOR" | "JUNIOR" | "SUPPORTER")}
+                    className="w-full rounded-md border bg-background px-2 py-1.5 text-xs"
+                  >
+                    <option value="SENIOR">SENIOR (Lead)</option>
+                    <option value="JUNIOR">JUNIOR (Tech)</option>
+                    <option value="SUPPORTER">SUPPORTER (Crew)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium mb-1">Area / Sector *</label>
+                  <input
+                    value={newStaffArea}
+                    onChange={(e) => setNewStaffArea(e.target.value)}
+                    placeholder="Kalanki, Chandragiri..."
+                    className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium mb-1">VoIP Extension (optional)</label>
+                <input
+                  value={newStaffExt}
+                  onChange={(e) => setNewStaffExt(e.target.value)}
+                  placeholder="Auto-assign if blank (e.g. 8116)"
+                  className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setShowCreateStaffModal(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                className="h-7 text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
+                disabled={creatingStaff || !newStaffName.trim() || !newStaffArea.trim()}
+                onClick={async () => {
+                  setCreatingStaff(true)
+                  try {
+                    await onCreateAiFieldStaff({
+                      name: newStaffName.trim(),
+                      fieldLevel: newStaffLevel,
+                      fieldArea: newStaffArea.trim(),
+                      fieldTeam: `${newStaffArea.trim()} Team`,
+                      voipExtension: newStaffExt.trim() || undefined,
+                    })
+                    setNewStaffName("")
+                    setNewStaffExt("")
+                    setShowCreateStaffModal(false)
+                  } finally {
+                    setCreatingStaff(false)
+                  }
+                }}
+              >
+                {creatingStaff ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
+                Create &amp; Deploy
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -2550,7 +2834,7 @@ export default function Fiber3DScene({
               <div className="flex items-center justify-between text-[11px] font-bold">
                 <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
                   <ShieldAlert className="h-3.5 w-3.5" />
-                  Live Sector Issues ({selectedItem.agentData.activeIssues?.length || 0})
+                  {selectedItem.agentData.fieldLevel || "JUNIOR"} · {selectedItem.agentData.fieldArea || selectedItem.agentData.sectorName}
                 </span>
                 <Badge
                   className={`text-[9.5px] ${
@@ -2559,101 +2843,258 @@ export default function Fiber3DScene({
                       : "bg-emerald-600 text-white"
                   }`}
                 >
-                  {selectedItem.agentData.state === "DISPATCHED_FAULT" ? "FAULT DISPATCHED" : "MONITORING"}
+                  {liveActionOverrides[selectedItem.agentData.agentId] || selectedItem.agentData.liveAction || "PATROLLING"}
                 </Badge>
               </div>
 
-              {Array.isArray(selectedItem.agentData.activeIssues) && selectedItem.agentData.activeIssues.length > 0 ? (
-                <div className="space-y-1 max-h-40 overflow-y-auto">
-                  {selectedItem.agentData.activeIssues.map((iss: any) => (
+              <div className="grid grid-cols-5 gap-1">
+                {(
+                  [
+                    { id: "overview", label: "Issues", icon: Wrench },
+                    { id: "call", label: "Call", icon: Phone },
+                    { id: "message", label: "Chat", icon: MessageSquare },
+                    { id: "email", label: "Email", icon: Mail },
+                    { id: "assign", label: "Area", icon: MapIcon },
+                  ] as const
+                ).map((t) => {
+                  const Icon = t.icon
+                  return (
                     <button
-                      key={iss.id}
+                      key={t.id}
                       type="button"
                       onClick={() => {
-                        if (projectFnRef.current && cameraRef.current && controlsRef.current) {
-                          const [ix, iz] = projectFnRef.current(Number(iss.latitude), Number(iss.longitude))
-                          if (Number.isFinite(ix) && Number.isFinite(iz)) {
-                            flyAnimRef.current = {
-                              endTarget: new THREE.Vector3(ix, 3, iz),
-                              endPos: new THREE.Vector3(ix + 28, 36, iz + 42),
-                              active: true,
+                        setInteractTab(t.id)
+                        setInteractFeedback(null)
+                      }}
+                      className={`flex flex-col items-center justify-center gap-0.5 rounded-md border py-1 text-[9.5px] font-semibold transition-colors ${
+                        interactTab === t.id
+                          ? "border-indigo-500 bg-indigo-600 text-white"
+                          : "bg-background/80 hover:border-indigo-400"
+                      }`}
+                    >
+                      <Icon className="h-3 w-3" />
+                      {t.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {interactTab === "overview" && (
+                <>
+                  {Array.isArray(selectedItem.agentData.activeIssues) && selectedItem.agentData.activeIssues.length > 0 ? (
+                    <div className="space-y-1 max-h-36 overflow-y-auto">
+                      {selectedItem.agentData.activeIssues.map((iss: any) => (
+                        <button
+                          key={iss.id}
+                          type="button"
+                          onClick={() => {
+                            if (projectFnRef.current && cameraRef.current && controlsRef.current) {
+                              const [ix, iz] = projectFnRef.current(Number(iss.latitude), Number(iss.longitude))
+                              if (Number.isFinite(ix) && Number.isFinite(iz)) {
+                                flyAnimRef.current = {
+                                  endTarget: new THREE.Vector3(ix, 3, iz),
+                                  endPos: new THREE.Vector3(ix + 28, 36, iz + 42),
+                                  active: true,
+                                }
+                              }
                             }
+                          }}
+                          className="w-full text-left rounded-md border bg-background/85 px-2 py-1.5 text-[10.5px] hover:border-indigo-500 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-semibold truncate">{iss.title}</span>
+                            <Badge
+                              variant={iss.severity === "CRITICAL" || iss.severity === "HIGH" ? "destructive" : "secondary"}
+                              className="text-[9px] px-1 py-0 shrink-0"
+                            >
+                              {iss.severity}
+                            </Badge>
+                          </div>
+                          <div className="text-[9.5px] text-muted-foreground flex items-center justify-between mt-0.5">
+                            <span>{iss.kind.replace(/_/g, " ")} · {iss.status}</span>
+                            <span className="text-indigo-500 font-medium">Fly to →</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-muted-foreground">
+                      No open faults in this sector — continuously monitoring splitters &amp; ONTs.
+                    </div>
+                  )}
+
+                  {lastDispatchReport[selectedItem.agentData.agentId] && (
+                    <div className="rounded-md border border-indigo-500/30 bg-indigo-500/10 p-2 text-[10.5px] text-indigo-950 dark:text-indigo-200">
+                      <div className="font-semibold mb-0.5">Latest Live Inspection Report:</div>
+                      <div>{lastDispatchReport[selectedItem.agentData.agentId]}</div>
+                    </div>
+                  )}
+
+                  {onDispatchAiFieldStaff && (
+                    <Button
+                      size="sm"
+                      className="w-full h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                      disabled={dispatchingAgentId === selectedItem.agentData.agentId}
+                      onClick={async () => {
+                        const ag = selectedItem.agentData
+                        const topIssue = ag.activeIssues?.[0] || null
+                        setDispatchingAgentId(ag.agentId)
+                        setLiveActionOverrides((p) => ({ ...p, [ag.agentId]: "WORKING_SPLICING" }))
+                        try {
+                          const res = await onDispatchAiFieldStaff({
+                            agentId: ag.agentId,
+                            sectorName: ag.fieldArea || ag.sectorName,
+                            targetType: topIssue?.kind || "SECTOR",
+                            customerId: topIssue?.customerId || null,
+                            ticketId: topIssue?.ticketId || null,
+                            serialNumber: topIssue?.serialNumber || null,
+                            issueSummary: topIssue?.title || ag.sectorName,
+                            latitude: topIssue?.latitude || ag.latitude,
+                            longitude: topIssue?.longitude || ag.longitude,
+                          })
+                          if (res?.data?.resultSummary) {
+                            const ceoMsg = res.data.escalatedToCeo
+                              ? ` [Escalated to CEO AI #${res.data.ceoApprovalId}]`
+                              : ""
+                            setLastDispatchReport((prev) => ({
+                              ...prev,
+                              [ag.agentId]: `${res.data.resultSummary}${ceoMsg}`,
+                            }))
                           }
+                        } finally {
+                          setDispatchingAgentId(null)
                         }
                       }}
-                      className="w-full text-left rounded-md border bg-background/85 px-2 py-1.5 text-[10.5px] hover:border-indigo-500 transition-colors"
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-semibold truncate">{iss.title}</span>
-                        <Badge
-                          variant={iss.severity === "CRITICAL" || iss.severity === "HIGH" ? "destructive" : "secondary"}
-                          className="text-[9px] px-1 py-0 shrink-0"
-                        >
-                          {iss.severity}
-                        </Badge>
-                      </div>
-                      <div className="text-[9.5px] text-muted-foreground flex items-center justify-between mt-0.5">
-                        <span>{iss.kind.replace(/_/g, " ")} · {iss.status}</span>
-                        <span className="text-indigo-500 font-medium">Fly to →</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-[11px] text-muted-foreground">
-                  No open faults in this sector — continuously monitoring splitters &amp; ONTs.
-                </div>
-              )}
-
-              {lastDispatchReport[selectedItem.agentData.agentId] && (
-                <div className="rounded-md border border-indigo-500/30 bg-indigo-500/10 p-2 text-[10.5px] text-indigo-950 dark:text-indigo-200">
-                  <div className="font-semibold mb-0.5">Latest Live Inspection Report:</div>
-                  <div>{lastDispatchReport[selectedItem.agentData.agentId]}</div>
-                </div>
-              )}
-
-              {onDispatchAiFieldStaff && (
-                <Button
-                  size="sm"
-                  className="w-full h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-                  disabled={dispatchingAgentId === selectedItem.agentData.agentId}
-                  onClick={async () => {
-                    const ag = selectedItem.agentData
-                    const topIssue = ag.activeIssues?.[0] || null
-                    setDispatchingAgentId(ag.agentId)
-                    try {
-                      const res = await onDispatchAiFieldStaff({
-                        agentId: ag.agentId,
-                        sectorName: ag.sectorName,
-                        targetType: topIssue?.kind || "SECTOR",
-                        customerId: topIssue?.customerId || null,
-                        ticketId: topIssue?.ticketId || null,
-                        serialNumber: topIssue?.serialNumber || null,
-                        issueSummary: topIssue?.title || ag.sectorName,
-                        latitude: topIssue?.latitude || ag.latitude,
-                        longitude: topIssue?.longitude || ag.longitude,
-                      })
-                      if (res?.data?.resultSummary) {
-                        const ceoMsg = res.data.escalatedToCeo
-                          ? ` [Escalated to CEO AI #${res.data.ceoApprovalId}]`
-                          : ""
-                        setLastDispatchReport((prev) => ({
-                          ...prev,
-                          [ag.agentId]: `${res.data.resultSummary}${ceoMsg}`,
-                        }))
-                      }
-                    } finally {
-                      setDispatchingAgentId(null)
-                    }
-                  }}
-                >
-                  {dispatchingAgentId === selectedItem.agentData.agentId ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <UserCheck className="h-3 w-3" />
+                      {dispatchingAgentId === selectedItem.agentData.agentId ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <UserCheck className="h-3 w-3" />
+                      )}
+                      Run Live AI Field Check
+                    </Button>
                   )}
-                  Run Live AI Field Check
-                </Button>
+                </>
+              )}
+
+              {(interactTab === "call" || interactTab === "message" || interactTab === "email") && (
+                <div className="space-y-1.5 text-xs">
+                  {interactTab === "email" && (
+                    <input
+                      value={interactSubject}
+                      onChange={(e) => setInteractSubject(e.target.value)}
+                      placeholder="Email / Ticket Subject"
+                      className="w-full rounded-md border bg-background px-2 py-1 text-[11px]"
+                    />
+                  )}
+                  <textarea
+                    rows={2}
+                    value={interactMsg}
+                    onChange={(e) => setInteractMsg(e.target.value)}
+                    placeholder={
+                      interactTab === "call"
+                        ? `Call brief for ext ${selectedItem.agentData.voipExtension || "VoIP"}...`
+                        : interactTab === "message"
+                          ? "Direct chat instruction to this Field Agent..."
+                          : "Email / Support Ticket details for this Field Agent..."
+                    }
+                    className="w-full rounded-md border bg-background px-2 py-1 text-[11px]"
+                  />
+                  <Button
+                    size="sm"
+                    className="w-full h-7 text-xs bg-indigo-600 hover:bg-indigo-700 text-white gap-1"
+                    disabled={interacting || !onInteractAiFieldStaff}
+                    onClick={async () => {
+                      if (!onInteractAiFieldStaff) return
+                      const ag = selectedItem.agentData
+                      const actionMap = {
+                        call: "ON_CALL",
+                        message: "MESSAGING_CHAT",
+                        email: "CHECKING_EMAIL",
+                      } as const
+                      setLiveActionOverrides((p) => ({ ...p, [ag.agentId]: actionMap[interactTab] }))
+                      setInteracting(true)
+                      try {
+                        const res = await onInteractAiFieldStaff({
+                          agentId: ag.agentId,
+                          channel: interactTab,
+                          subject: interactSubject.trim() || undefined,
+                          message: interactMsg.trim() || undefined,
+                          area: ag.fieldArea || ag.sectorName,
+                        })
+                        setInteractFeedback(res?.data?.reply || res?.message || `Delivered via ${interactTab.toUpperCase()}`)
+                        setInteractMsg("")
+                        setInteractSubject("")
+                      } finally {
+                        setInteracting(false)
+                      }
+                    }}
+                  >
+                    {interacting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                    {interactTab === "call"
+                      ? `Call Ext ${selectedItem.agentData.voipExtension || "Agent"}`
+                      : interactTab === "message"
+                        ? "Send Chat Message"
+                        : "Send Email / Ticket"}
+                  </Button>
+                </div>
+              )}
+
+              {interactTab === "assign" && (
+                <div className="space-y-1.5 text-xs">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label className="block text-[10px] text-muted-foreground mb-0.5">Area / Sector</label>
+                      <input
+                        value={assignAreaInput}
+                        onChange={(e) => setAssignAreaInput(e.target.value)}
+                        placeholder="Kalanki, Chandragiri..."
+                        className="w-full rounded-md border bg-background px-2 py-1 text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-muted-foreground mb-0.5">Field Level</label>
+                      <select
+                        value={assignLevelInput}
+                        onChange={(e) => setAssignLevelInput(e.target.value as "SENIOR" | "JUNIOR" | "SUPPORTER")}
+                        className="w-full rounded-md border bg-background px-1.5 py-1 text-[11px]"
+                      >
+                        <option value="SENIOR">SENIOR</option>
+                        <option value="JUNIOR">JUNIOR</option>
+                        <option value="SUPPORTER">SUPPORTER</option>
+                      </select>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    className="w-full h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                    disabled={interacting || !onAssignAiFieldArea || !assignAreaInput.trim()}
+                    onClick={async () => {
+                      if (!onAssignAiFieldArea) return
+                      const ag = selectedItem.agentData
+                      setInteracting(true)
+                      try {
+                        await onAssignAiFieldArea(ag.agentId, {
+                          fieldArea: assignAreaInput.trim(),
+                          fieldLevel: assignLevelInput,
+                          fieldTeam: `${assignAreaInput.trim()} Team`,
+                        })
+                        setInteractFeedback(`Reassigned to ${assignAreaInput.trim()} (${assignLevelInput})`)
+                      } finally {
+                        setInteracting(false)
+                      }
+                    }}
+                  >
+                    {interacting ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
+                    Save Area &amp; Level Assignment
+                  </Button>
+                </div>
+              )}
+
+              {interactFeedback && (
+                <div className="rounded-md border border-cyan-500/30 bg-cyan-500/10 p-2 text-[10.5px]">
+                  {interactFeedback}
+                </div>
               )}
             </div>
           )}
