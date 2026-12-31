@@ -39,6 +39,8 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AnimatedNocTopology } from "@/components/network/animated-noc-topology"
 import { useCalendarSystem } from "@/contexts/CalendarSystemContext"
@@ -103,6 +105,11 @@ export function TechnicalDashboard() {
   const [error, setError] = useState("")
   const [nodeSearch, setNodeSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<"all" | "online" | "offline">("all")
+  const [nodePage, setNodePage] = useState(1)
+  const [nodePageSize, setNodePageSize] = useState(10)
+  const [oltSearch, setOltSearch] = useState("")
+  const [oltPage, setOltPage] = useState(1)
+  const oltPageSize = 6
 
   const refresh = useCallback(async () => {
     try {
@@ -205,13 +212,33 @@ export function TechnicalDashboard() {
   )
 
   const oltChartData = useMemo(() => {
-    return (snapshot?.olts || []).map((o) => ({
-      name: o.name.length > 16 ? `${o.name.slice(0, 14)}…` : o.name,
-      used: Number(o.usedPorts || 0),
-      free: Math.max(0, Number(o.totalPorts || 0) - Number(o.usedPorts || 0)),
-      onts: Number(o.totalSubscribers || 0),
-    }))
+    return [...(snapshot?.olts || [])]
+      .sort((a, b) => Number(b.totalSubscribers || 0) - Number(a.totalSubscribers || 0) || Number(b.usedPorts || 0) - Number(a.usedPorts || 0))
+      .slice(0, 10)
+      .map((o) => ({
+        name: o.name.length > 14 ? `…${o.name.slice(-12)}` : o.name,
+        used: Number(o.usedPorts || 0),
+        free: Math.max(0, Number(o.totalPorts || 0) - Number(o.usedPorts || 0)),
+        onts: Number(o.totalSubscribers || 0),
+      }))
   }, [snapshot])
+
+  const filteredOlts = useMemo(() => {
+    const q = oltSearch.trim().toLowerCase()
+    return (snapshot?.olts || []).filter((o) => {
+      if (!q) return true
+      return (
+        o.name.toLowerCase().includes(q) ||
+        String(o.address || "").toLowerCase().includes(q) ||
+        String(o.vendor || "").toLowerCase().includes(q) ||
+        String(o.model || "").toLowerCase().includes(q)
+      )
+    })
+  }, [snapshot, oltSearch])
+
+  const oltTotalPages = Math.max(1, Math.ceil(filteredOlts.length / oltPageSize))
+  const safeOltPage = Math.min(oltPage, oltTotalPages)
+  const paginatedOlts = filteredOlts.slice((safeOltPage - 1) * oltPageSize, safeOltPage * oltPageSize)
 
   const filteredNodes = useMemo(() => {
     const q = nodeSearch.trim().toLowerCase()
@@ -228,36 +255,38 @@ export function TechnicalDashboard() {
     })
   }, [snapshot, nodeSearch, statusFilter])
 
+  const nodeTotalPages = Math.max(1, Math.ceil(filteredNodes.length / nodePageSize))
+  const safeNodePage = Math.min(nodePage, nodeTotalPages)
+  const paginatedNodes = filteredNodes.slice((safeNodePage - 1) * nodePageSize, safeNodePage * nodePageSize)
+
   const uptimePct = snapshot?.summary.nodes
     ? Math.round((snapshot.summary.online / Math.max(snapshot.summary.nodes, 1)) * 100)
     : 0
 
   return (
     <div className="w-full space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <PageHeader
+        title="NOC Command & Network Operations"
+        description="Real-time topology, optical fleet health, SNMP node matrix, and active NOC escalations."
+        icon={Network}
+        badge={{ text: "LIVE", variant: "success" }}
+        breadcrumbs={[
+          { label: "NOC & Operations", href: "/monitoring/dashboard" },
+          { label: "NOC Command" },
+        ]}
+        actions={
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">NOC Command &amp; Network Operations</h1>
-            <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 gap-1 text-[10px]">
-              <Radio className="h-3 w-3 animate-pulse" /> LIVE
-            </Badge>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/monitoring/dashboard">
+                <Activity className="mr-1.5 size-3.5" /> Telemetry Monitor
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
+              <RefreshCw className={`mr-1.5 size-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+            </Button>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Real-time topology, optical fleet health, SNMP node matrix, and active NOC escalations.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link href="/monitoring/dashboard">
-              <Activity className="mr-1.5 size-3.5" /> Telemetry Monitor
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
-            <RefreshCw className={`mr-1.5 size-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-          </Button>
-        </div>
-      </div>
+        }
+      />
 
       {error && (
         <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive">
@@ -265,29 +294,59 @@ export function TechnicalDashboard() {
         </div>
       )}
 
-      {/* Animated KPI Strip */}
+      {/* Customer-Management Style Animated KPI Strip */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {kpis.map(({ label, value, sub, icon: Icon, accent, iconBg }, idx) => (
-          <motion.div
-            key={label}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25, delay: idx * 0.04 }}
-          >
-            <Card className={`border-l-4 bg-gradient-to-br ${accent} shadow-sm hover:shadow-md transition-shadow`}>
-              <CardContent className="flex items-center justify-between p-3.5">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
-                  <div className="mt-1 font-data text-2xl font-extrabold">{value}</div>
-                  <div className="text-[10px] text-muted-foreground truncate mt-0.5">{sub}</div>
-                </div>
-                <div className={`rounded-xl p-2.5 ${iconBg}`}>
-                  <Icon className="size-5" />
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        ))}
+        <CustomerStyleKpiCard
+          label="Network Nodes"
+          value={snapshot?.summary.nodes ?? "—"}
+          sublabel={`${snapshot?.summary.olts?.total ?? 0} OLTs managed`}
+          tone="violet"
+          variant="server"
+          active={statusFilter === "all"}
+          onClick={() => { setStatusFilter("all"); setNodePage(1) }}
+        />
+        <CustomerStyleKpiCard
+          label="Nodes Online"
+          value={snapshot?.summary.online ?? "—"}
+          percent={uptimePct}
+          sublabel="Live availability"
+          tone="emerald"
+          variant="check"
+          active={statusFilter === "online"}
+          onClick={() => { setStatusFilter("online"); setNodePage(1) }}
+        />
+        <CustomerStyleKpiCard
+          label="Offline / Alert"
+          value={snapshot?.summary.offline ?? "—"}
+          percent={snapshot?.summary.nodes ? Math.round((snapshot.summary.offline / Math.max(1, snapshot.summary.nodes)) * 100) : 0}
+          sublabel={`${snapshot?.summary.maintenance ?? 0} in maintenance`}
+          tone="rose"
+          variant="alert"
+          active={statusFilter === "offline"}
+          onClick={() => { setStatusFilter("offline"); setNodePage(1) }}
+        />
+        <CustomerStyleKpiCard
+          label="Online ONUs"
+          value={snapshot ? `${snapshot.summary.onts.online}/${snapshot.summary.onts.total}` : "—"}
+          percent={snapshot?.summary.onts.total ? Math.round((snapshot.summary.onts.online / snapshot.summary.onts.total) * 100) : 0}
+          sublabel={`${snapshot?.summary.onts.offline ?? 0} offline ONTs`}
+          tone="cyan"
+          variant="wifi"
+        />
+        <CustomerStyleKpiCard
+          label="Open Tickets"
+          value={snapshot?.summary.openTickets ?? "—"}
+          sublabel={`${snapshot?.summary.criticalTickets ?? 0} critical priority`}
+          tone="amber"
+          variant="ticket"
+        />
+        <CustomerStyleKpiCard
+          label="Active Tasks"
+          value={snapshot?.summary.activeTasks ?? "—"}
+          sublabel="NOC & field queue"
+          tone="indigo"
+          variant="wrench"
+        />
       </div>
 
       {/* Interactive NOC Connectivity Topology (Live SNMP & Ports) — Kept Intact! */}
@@ -438,7 +497,7 @@ export function TechnicalDashboard() {
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
                 <Input
                   value={nodeSearch}
-                  onChange={(e) => setNodeSearch(e.target.value)}
+                  onChange={(e) => { setNodeSearch(e.target.value); setNodePage(1) }}
                   placeholder="Filter node / IP..."
                   className="h-8 w-44 pl-8 text-xs"
                 />
@@ -448,7 +507,7 @@ export function TechnicalDashboard() {
                   <button
                     key={st}
                     type="button"
-                    onClick={() => setStatusFilter(st)}
+                    onClick={() => { setStatusFilter(st); setNodePage(1) }}
                     className={`px-2 py-1 rounded-md capitalize font-medium transition-colors ${
                       statusFilter === st ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                     }`}
@@ -471,8 +530,8 @@ export function TechnicalDashboard() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredNodes.length ? (
-                  filteredNodes.map((node) => (
+                {paginatedNodes.length ? (
+                  paginatedNodes.map((node) => (
                     <TableRow key={`${node.source}-${node.id}`} className="hover:bg-muted/40">
                       <TableCell className="font-medium">
                         <Link
@@ -530,22 +589,58 @@ export function TechnicalDashboard() {
                 )}
               </TableBody>
             </Table>
+            {filteredNodes.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 text-xs text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <span>Showing {(safeNodePage - 1) * nodePageSize + 1}–{Math.min(safeNodePage * nodePageSize, filteredNodes.length)} of {filteredNodes.length}</span>
+                  <select
+                    value={nodePageSize}
+                    onChange={(e) => { setNodePageSize(Number(e.target.value)); setNodePage(1) }}
+                    className="h-7 rounded-md border bg-background px-1.5 text-xs"
+                  >
+                    {[5, 10, 20, 50].map((n) => (
+                      <option key={n} value={n}>{n} / page</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button size="sm" variant="outline" className="h-7 text-xs px-2.5" disabled={safeNodePage <= 1} onClick={() => setNodePage((p) => Math.max(1, p - 1))}>
+                    Previous
+                  </Button>
+                  <span className="font-mono text-[11px] px-1">Page {safeNodePage} / {nodeTotalPages}</span>
+                  <Button size="sm" variant="outline" className="h-7 text-xs px-2.5" disabled={safeNodePage >= nodeTotalPages} onClick={() => setNodePage((p) => Math.min(nodeTotalPages, p + 1))}>
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
         <Card className="xl:col-span-5 rounded-2xl shadow-sm">
-          <CardHeader className="p-4 pb-3 border-b flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-sm font-bold">Fiber OLT Fleet ({snapshot?.summary.olts?.total ?? 0})</CardTitle>
-              <p className="text-[11px] text-muted-foreground">Live PON port usage &amp; optical subscriber load</p>
+          <CardHeader className="p-4 pb-3 border-b space-y-2.5">
+            <div className="flex flex-row items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-sm font-bold">Fiber OLT Fleet ({filteredOlts.length} / {snapshot?.summary.olts?.total ?? 0})</CardTitle>
+                <p className="text-[11px] text-muted-foreground">Live PON port usage &amp; optical subscriber load</p>
+              </div>
+              <Button asChild variant="outline" size="sm" className="h-8 text-xs">
+                <Link href="/fiber/olt">Manage OLTs</Link>
+              </Button>
             </div>
-            <Button asChild variant="outline" size="sm" className="h-8 text-xs">
-              <Link href="/fiber/olt">Manage OLTs</Link>
-            </Button>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <Input
+                value={oltSearch}
+                onChange={(e) => { setOltSearch(e.target.value); setOltPage(1) }}
+                placeholder="Search OLT name, IP, vendor…"
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
           </CardHeader>
           <CardContent className="p-4 space-y-3">
-            {snapshot?.olts?.length ? (
-              snapshot.olts.map((olt) => {
+            {paginatedOlts.length ? (
+              paginatedOlts.map((olt) => {
                 const portPct = olt.totalPorts ? Math.round((olt.usedPorts / olt.totalPorts) * 100) : 0
                 return (
                   <motion.div
@@ -592,7 +687,21 @@ export function TechnicalDashboard() {
                 )
               })
             ) : (
-              <div className="py-12 text-center text-xs text-muted-foreground">No OLT devices configured.</div>
+              <div className="py-12 text-center text-xs text-muted-foreground">No OLT devices match your search.</div>
+            )}
+            {filteredOlts.length > oltPageSize && (
+              <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+                <span>Showing {(safeOltPage - 1) * oltPageSize + 1}–{Math.min(safeOltPage * oltPageSize, filteredOlts.length)} of {filteredOlts.length}</span>
+                <div className="flex items-center gap-1.5">
+                  <Button size="sm" variant="outline" className="h-7 text-xs px-2.5" disabled={safeOltPage <= 1} onClick={() => setOltPage((p) => Math.max(1, p - 1))}>
+                    Prev
+                  </Button>
+                  <span className="font-mono text-[11px] px-1">{safeOltPage}/{oltTotalPages}</span>
+                  <Button size="sm" variant="outline" className="h-7 text-xs px-2.5" disabled={safeOltPage >= oltTotalPages} onClick={() => setOltPage((p) => Math.min(oltTotalPages, p + 1))}>
+                    Next
+                  </Button>
+                </div>
+              </div>
             )}
           </CardContent>
         </Card>
