@@ -1248,14 +1248,7 @@ export function CustomersList({ filters, onResetFilters, onSummaryChange }: Cust
                     return (
                       <tr
                         key={customerId}
-                        className="border-b border-slate-100 transition-colors hover:bg-violet-50/45 dark:border-slate-800/80 dark:hover:bg-slate-800/45 cursor-pointer"
-                        onClick={(e) => handleViewProfile(customerId, e)}
-                        onAuxClick={(e) => {
-                          if (e.button === 1) {
-                            e.preventDefault()
-                            window.open(`/customers/${customerId}`, "_blank", "noopener,noreferrer")
-                          }
-                        }}
+                        className="border-b border-slate-100 transition-colors hover:bg-violet-50/45 dark:border-slate-800/80 dark:hover:bg-slate-800/45"
                       >
                         <td className="px-3 py-2.5 align-middle whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center space-x-2">
