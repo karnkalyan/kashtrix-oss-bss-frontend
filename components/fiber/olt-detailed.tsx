@@ -5309,15 +5309,15 @@ export function OLTDetailed() {
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => testConnection(selectedOLT.id)}
-                              disabled={testingConnection[selectedOLT.id]}
+                              onClick={() => testSSHConnection(selectedOLT)}
+                              disabled={testingSSH[selectedOLT.id]}
                             >
                               <Wifi className="h-4 w-4 mr-1.5" /> Test Connection
                             </Button>
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => setShowSshTerminal(true)}
+                              onClick={() => connectToTerminal(selectedOLT)}
                             >
                               <Terminal className="h-4 w-4 mr-1.5" /> SSH Terminal
                             </Button>
