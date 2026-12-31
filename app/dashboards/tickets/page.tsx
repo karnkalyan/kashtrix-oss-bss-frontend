@@ -3,6 +3,8 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react"
 import Link from "next/link"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { apiRequest } from "@/lib/api"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -104,68 +106,46 @@ export default function TicketDashboardPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Ticket Dashboard</h1>
-            <p className="text-sm text-muted-foreground">Live overview of support tickets, priorities, and resolution status</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[150px] h-9">
-                <SelectValue placeholder="All Statuses" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Statuses</SelectItem>
-                <SelectItem value="OPEN">Open</SelectItem>
-                <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
-                <SelectItem value="RESOLVED">Resolved</SelectItem>
-                <SelectItem value="CLOSED">Closed</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button variant="outline" size="sm" onClick={fetchTickets} disabled={loading}>
-              <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
-            <Button size="sm" asChild>
-              <Link href="/tickets">
-                Open Tickets <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-        </div>
+        <PageHeader
+          title="Ticket Dashboard"
+          description="Live overview of support tickets, priorities, and resolution status"
+          icon={Ticket}
+          breadcrumbs={[
+            { label: "Dashboards", href: "/dashboards/main" },
+            { label: "Ticket Dashboard" },
+          ]}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-[150px] h-9">
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Statuses</SelectItem>
+                  <SelectItem value="OPEN">Open</SelectItem>
+                  <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                  <SelectItem value="RESOLVED">Resolved</SelectItem>
+                  <SelectItem value="CLOSED">Closed</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button variant="outline" size="sm" onClick={fetchTickets} disabled={loading}>
+                <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+              <Button size="sm" asChild>
+                <Link href="/tickets">
+                  Open Tickets <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+          }
+        />
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Total Tickets</CardTitle>
-              <Ticket className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent><div className="text-2xl font-bold">{tickets.length}</div></CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Open</CardTitle>
-              <AlertCircle className="h-4 w-4 text-amber-500" />
-            </CardHeader>
-            <CardContent><div className="text-2xl font-bold text-amber-600">{openCount}</div></CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">In Progress</CardTitle>
-              <Clock className="h-4 w-4 text-blue-500" />
-            </CardHeader>
-            <CardContent><div className="text-2xl font-bold text-blue-600">{inProgressCount}</div></CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Resolved / Closed</CardTitle>
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-emerald-600">{resolvedCount}</div>
-              <p className="text-xs text-muted-foreground mt-1">{urgentCount} urgent/high active</p>
-            </CardContent>
-          </Card>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <CustomerStyleKpiCard label="Total Tickets" value={tickets.length} tone="violet" variant="ticket" />
+          <CustomerStyleKpiCard label="Open" value={openCount} percent={tickets.length ? Math.round((openCount / tickets.length) * 100) : 0} tone="amber" variant="alert" />
+          <CustomerStyleKpiCard label="In Progress" value={inProgressCount} percent={tickets.length ? Math.round((inProgressCount / tickets.length) * 100) : 0} tone="cyan" variant="wrench" />
+          <CustomerStyleKpiCard label="Resolved / Closed" value={resolvedCount} percent={tickets.length ? Math.round((resolvedCount / tickets.length) * 100) : 0} sublabel={`${urgentCount} urgent/high active`} tone="emerald" variant="check" />
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">

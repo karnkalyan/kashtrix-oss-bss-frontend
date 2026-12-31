@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { apiRequest } from "@/lib/api"
 import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -36,22 +38,29 @@ export default function NasDashboardPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">NAS Dashboard</h1>
-            <p className="text-sm text-muted-foreground">BNG / NAS routers and live active RADIUS session distribution</p>
-          </div>
-          <Button onClick={loadData} disabled={loading} className="gap-2">
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Refresh
-          </Button>
-        </div>
+        <PageHeader
+          title="NAS Dashboard"
+          description="BNG / NAS routers and live active RADIUS session distribution"
+          icon={Server}
+          breadcrumbs={[
+            { label: "Dashboards", href: "/dashboards/main" },
+            { label: "NAS Dashboard" },
+          ]}
+          actions={[
+            {
+              label: "Refresh",
+              onClick: loadData,
+              variant: "outline",
+              icon: loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />,
+            },
+          ]}
+        />
 
         {showNasSessions && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Card className="bg-blue-600 text-white border-0"><CardContent className="p-4"><div className="text-2xl font-bold">{data?.totalNas ?? 0}</div><div className="text-xs opacity-90">Total NAS Devices</div></CardContent></Card>
-          <Card className="bg-emerald-600 text-white border-0"><CardContent className="p-4"><div className="text-2xl font-bold">{data?.activeNas ?? 0}</div><div className="text-xs opacity-90">Active NAS</div></CardContent></Card>
-          <Card className="bg-indigo-600 text-white border-0"><CardContent className="p-4"><div className="text-2xl font-bold">{data?.totalActiveSessions ?? 0}</div><div className="text-xs opacity-90">Total Active RADIUS Sessions</div></CardContent></Card>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <CustomerStyleKpiCard label="Total NAS Devices" value={data?.totalNas ?? 0} sublabel="Configured BNG / NAS" tone="violet" variant="server" />
+          <CustomerStyleKpiCard label="Active NAS" value={data?.activeNas ?? 0} percent={data?.totalNas ? Math.round(((data.activeNas || 0) / data.totalNas) * 100) : 0} sublabel="Online in RADIUS" tone="emerald" variant="check" />
+          <CustomerStyleKpiCard label="Active RADIUS Sessions" value={data?.totalActiveSessions ?? 0} sublabel="Live PPPoE / Hotspot" tone="cyan" variant="wifi" />
         </div>
         )}
 

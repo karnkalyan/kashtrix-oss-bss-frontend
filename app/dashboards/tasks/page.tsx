@@ -3,6 +3,8 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react"
 import Link from "next/link"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { apiRequest } from "@/lib/api"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -80,53 +82,34 @@ export default function TaskDashboardPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Task Dashboard</h1>
-            <p className="text-sm text-muted-foreground">Track field and technical tasks by status and assignment</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={fetchTasks} disabled={loading}>
-              <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
-            <Button size="sm" asChild>
-              <Link href="/tasks">
-                Open Tasks <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-        </div>
+        <PageHeader
+          title="Task Dashboard"
+          description="Track field and technical tasks by status and assignment"
+          icon={ListChecks}
+          breadcrumbs={[
+            { label: "Dashboards", href: "/dashboards/main" },
+            { label: "Task Dashboard" },
+          ]}
+          actions={
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={fetchTasks} disabled={loading}>
+                <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+              <Button size="sm" asChild>
+                <Link href="/tasks">
+                  Open Tasks <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+          }
+        />
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Total Tasks</CardTitle>
-              <ListChecks className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent><div className="text-2xl font-bold">{tasks.length}</div></CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Pending</CardTitle>
-              <Clock className="h-4 w-4 text-amber-500" />
-            </CardHeader>
-            <CardContent><div className="text-2xl font-bold text-amber-600">{pendingCount}</div></CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">In Progress</CardTitle>
-              <PlayCircle className="h-4 w-4 text-blue-500" />
-            </CardHeader>
-            <CardContent><div className="text-2xl font-bold text-blue-600">{activeCount}</div></CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Completed</CardTitle>
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-            </CardHeader>
-            <CardContent><div className="text-2xl font-bold text-emerald-600">{completedCount}</div></CardContent>
-          </Card>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <CustomerStyleKpiCard label="Total Tasks" value={tasks.length} tone="violet" variant="activity" />
+          <CustomerStyleKpiCard label="Pending" value={pendingCount} percent={tasks.length ? Math.round((pendingCount / tasks.length) * 100) : 0} tone="amber" variant="alert" />
+          <CustomerStyleKpiCard label="In Progress" value={activeCount} percent={tasks.length ? Math.round((activeCount / tasks.length) * 100) : 0} tone="cyan" variant="wrench" />
+          <CustomerStyleKpiCard label="Completed" value={completedCount} percent={tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0} tone="emerald" variant="check" />
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">

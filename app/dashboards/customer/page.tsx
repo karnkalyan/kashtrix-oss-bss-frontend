@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react"
 import Link from "next/link"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { apiRequest } from "@/lib/api"
 import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -46,26 +48,32 @@ export default function CustomerDashboardPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Customer Dashboard</h1>
-            <p className="text-sm text-muted-foreground">Package distribution and branch-wise customer breakdown</p>
-          </div>
-          <Button onClick={loadData} disabled={loading} className="gap-2">
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Refresh
-          </Button>
-        </div>
+        <PageHeader
+          title="Customer Dashboard"
+          description="Package distribution and branch-wise customer breakdown"
+          breadcrumbs={[
+            { label: "Dashboards", href: "/dashboards/main" },
+            { label: "Customer Dashboard" },
+          ]}
+          actions={[
+            {
+              label: "Refresh",
+              onClick: loadData,
+              variant: "outline",
+              icon: loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />,
+            },
+          ]}
+        />
 
         {showCustKpis && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
-          <Link href="/customers/all" className="block"><Card className="bg-blue-600 text-white border-0 h-full hover:brightness-105 transition cursor-pointer"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.total ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Total Customers</div></CardContent></Card></Link>
-          <Link href="/customers/all?status=active" className="block"><Card className="bg-emerald-600 text-white border-0 h-full hover:brightness-105 transition cursor-pointer"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.active ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Active</div></CardContent></Card></Link>
-          <Link href="/customers/all?status=trial" className="block"><Card className="bg-sky-600 text-white border-0 h-full hover:brightness-105 transition cursor-pointer"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.trial ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Trial</div></CardContent></Card></Link>
-          <Link href="/customers/all?expiryFilter=expired" className="block"><Card className="bg-rose-600 text-white border-0 h-full hover:brightness-105 transition cursor-pointer"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.expired ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Expired</div></CardContent></Card></Link>
-          <Link href="/customers/all?onlineStatus=online" className="block"><Card className="bg-teal-600 text-white border-0 h-full hover:brightness-105 transition cursor-pointer"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.matchedCustomerOnline ?? kpis.online ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Online (Active CMS Customers)</div></CardContent></Card></Link>
-          <Card className="bg-cyan-600 text-white border-0"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.activeConnections ?? kpis.onlineSessions ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Online (RADIUS Sessions)</div></CardContent></Card>
-          <Link href="/customers/all?onlineStatus=offline" className="block"><Card className="bg-slate-600 text-white border-0 h-full hover:brightness-105 transition cursor-pointer"><CardContent className="p-4"><div className="text-2xl font-bold">{Number(kpis.offline ?? 0).toLocaleString()}</div><div className="text-xs opacity-90">Offline</div></CardContent></Card></Link>
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+          <CustomerStyleKpiCard label="Total Customers" value={Number(kpis.total ?? 0).toLocaleString()} tone="violet" variant="users" onClick={() => { window.location.href = "/customers/all" }} />
+          <CustomerStyleKpiCard label="Active" value={Number(kpis.active ?? 0).toLocaleString()} percent={kpis.total ? Math.round((Number(kpis.active || 0) / Number(kpis.total)) * 100) : 0} tone="emerald" variant="check" onClick={() => { window.location.href = "/customers/all?status=active" }} />
+          <CustomerStyleKpiCard label="Trial" value={Number(kpis.trial ?? 0).toLocaleString()} tone="cyan" variant="shield" onClick={() => { window.location.href = "/customers/all?status=trial" }} />
+          <CustomerStyleKpiCard label="Expired" value={Number(kpis.expired ?? 0).toLocaleString()} percent={kpis.total ? Math.round((Number(kpis.expired || 0) / Number(kpis.total)) * 100) : 0} tone="rose" variant="alert" onClick={() => { window.location.href = "/customers/all?expiryFilter=expired" }} />
+          <CustomerStyleKpiCard label="Online (CMS)" value={Number(kpis.matchedCustomerOnline ?? kpis.online ?? 0).toLocaleString()} tone="emerald" variant="wifi" onClick={() => { window.location.href = "/customers/all?onlineStatus=online" }} />
+          <CustomerStyleKpiCard label="RADIUS Sessions" value={Number(kpis.activeConnections ?? kpis.onlineSessions ?? 0).toLocaleString()} tone="indigo" variant="activity" onClick={() => { window.location.href = "/radius/sessions" }} />
+          <CustomerStyleKpiCard label="Offline" value={Number(kpis.offline ?? 0).toLocaleString()} tone="amber" variant="alert" onClick={() => { window.location.href = "/customers/all?onlineStatus=offline" }} />
         </div>
         )}
 

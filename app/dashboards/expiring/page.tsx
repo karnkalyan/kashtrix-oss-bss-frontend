@@ -4,6 +4,8 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { apiRequest } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
@@ -205,98 +207,38 @@ function ExpiringDashboardContent() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <CalendarClock className="h-6 w-6 text-amber-500" />
-            Expiring Subscriptions Dashboard
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Track subscribers expiring today, tomorrow, in 3 / 7 days, expired, or on any custom date — scoped to your branch access.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={fetchExpiring} disabled={loading} className="gap-2">
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Refresh
-          </Button>
-          {canExportData && (
-            <Button variant="outline" onClick={handleExportExcel} disabled={customers.length === 0} className="gap-2">
-              <Download className="h-4 w-4" />
-              Export Excel
+      <PageHeader
+        title="Expiring Subscriptions Dashboard"
+        description="Track subscribers expiring today, tomorrow, in 3 / 7 days, expired, or on any custom date — scoped to your branch access."
+        icon={CalendarClock}
+        breadcrumbs={[
+          { label: "Dashboards", href: "/dashboards/main" },
+          { label: "Expiring Subscriptions" },
+        ]}
+        actions={
+          <div className="flex items-center gap-2">
+            <Button onClick={fetchExpiring} disabled={loading} className="gap-2">
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              Refresh
             </Button>
-          )}
-        </div>
-      </div>
+            {canExportData && (
+              <Button variant="outline" onClick={handleExportExcel} disabled={customers.length === 0} className="gap-2">
+                <Download className="h-4 w-4" />
+                Export Excel
+              </Button>
+            )}
+          </div>
+        }
+      />
 
-      {/* Clickable Summary KPI Cards */}
+      {/* Customer-Management Style Clickable KPI Cards */}
       {showExpiringKpis && (
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-        <button
-          type="button"
-          onClick={() => { setPreset("today"); setPage(1) }}
-          className={`text-left rounded-xl transition-all ${preset === "today" ? "ring-2 ring-amber-400 ring-offset-2 dark:ring-offset-slate-950" : "hover:brightness-105"}`}
-        >
-          <Card className="bg-amber-500 text-white border-0 h-full">
-            <CardContent className="p-4">
-              <div className="text-2xl font-bold">{Number(kpis.expiringToday ?? 0).toLocaleString()}</div>
-              <div className="text-xs opacity-90 mt-1">Expiring Today</div>
-            </CardContent>
-          </Card>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setPreset("tomorrow"); setPage(1) }}
-          className={`text-left rounded-xl transition-all ${preset === "tomorrow" ? "ring-2 ring-orange-400 ring-offset-2 dark:ring-offset-slate-950" : "hover:brightness-105"}`}
-        >
-          <Card className="bg-orange-500 text-white border-0 h-full">
-            <CardContent className="p-4">
-              <div className="text-2xl font-bold">{Number(kpis.expiringTomorrow ?? 0).toLocaleString()}</div>
-              <div className="text-xs opacity-90 mt-1">Expiring Tomorrow</div>
-            </CardContent>
-          </Card>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setPreset("3days"); setPage(1) }}
-          className={`text-left rounded-xl transition-all ${preset === "3days" ? "ring-2 ring-yellow-400 ring-offset-2 dark:ring-offset-slate-950" : "hover:brightness-105"}`}
-        >
-          <Card className="bg-yellow-600 text-white border-0 h-full">
-            <CardContent className="p-4">
-              <div className="text-2xl font-bold">{Number(kpis.expiring3Days ?? 0).toLocaleString()}</div>
-              <div className="text-xs opacity-90 mt-1">Next 3 Days</div>
-            </CardContent>
-          </Card>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setPreset("7days"); setPage(1) }}
-          className={`text-left rounded-xl transition-all ${preset === "7days" ? "ring-2 ring-blue-400 ring-offset-2 dark:ring-offset-slate-950" : "hover:brightness-105"}`}
-        >
-          <Card className="bg-blue-600 text-white border-0 h-full">
-            <CardContent className="p-4">
-              <div className="text-2xl font-bold">{Number(kpis.expiring7Days ?? 0).toLocaleString()}</div>
-              <div className="text-xs opacity-90 mt-1">Next 7 Days</div>
-            </CardContent>
-          </Card>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setPreset("expired"); setPage(1) }}
-          className={`text-left rounded-xl transition-all ${preset === "expired" ? "ring-2 ring-rose-400 ring-offset-2 dark:ring-offset-slate-950" : "hover:brightness-105"}`}
-        >
-          <Card className="bg-rose-600 text-white border-0 h-full">
-            <CardContent className="p-4">
-              <div className="text-2xl font-bold">{Number(kpis.expired ?? 0).toLocaleString()}</div>
-              <div className="text-xs opacity-90 mt-1">Already Expired</div>
-            </CardContent>
-          </Card>
-        </button>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <CustomerStyleKpiCard label="Expiring Today" value={Number(kpis.expiringToday ?? 0).toLocaleString()} tone="amber" variant="alert" active={preset === "today"} onClick={() => { setPreset("today"); setPage(1) }} />
+        <CustomerStyleKpiCard label="Expiring Tomorrow" value={Number(kpis.expiringTomorrow ?? 0).toLocaleString()} tone="amber" variant="alert" active={preset === "tomorrow"} onClick={() => { setPreset("tomorrow"); setPage(1) }} />
+        <CustomerStyleKpiCard label="Next 3 Days" value={Number(kpis.expiring3Days ?? 0).toLocaleString()} tone="violet" variant="users" active={preset === "3days"} onClick={() => { setPreset("3days"); setPage(1) }} />
+        <CustomerStyleKpiCard label="Next 7 Days" value={Number(kpis.expiring7Days ?? 0).toLocaleString()} tone="cyan" variant="users" active={preset === "7days"} onClick={() => { setPreset("7days"); setPage(1) }} />
+        <CustomerStyleKpiCard label="Already Expired" value={Number(kpis.expired ?? 0).toLocaleString()} tone="rose" variant="alert" active={preset === "expired"} onClick={() => { setPreset("expired"); setPage(1) }} />
       </div>
       )}
 

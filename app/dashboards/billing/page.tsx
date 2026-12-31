@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react"
 import Link from "next/link"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
 import { apiRequest } from "@/lib/api"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -264,34 +265,36 @@ export default function BillingDashboardPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Billing & Collection Dashboard</h1>
-            <p className="text-sm text-muted-foreground">
-              Interactive revenue analytics across organizations, branches, payment modes, renewals, credit, and expired accounts
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant={fromDate === todayStr && toDate === todayStr ? "default" : "outline"} size="sm" onClick={() => { setFromDate(todayStr); setToDate(todayStr) }}>
-              Today
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => { setFromDate(getDateOffset(6)); setToDate(todayStr) }}>
-              7 Days
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => { setFromDate(getDateOffset(29)); setToDate(todayStr) }}>
-              30 Days
-            </Button>
-            <Button variant="outline" size="sm" onClick={fetchDashboard} disabled={loading}>
-              <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
-            <Button size="sm" asChild>
-              <Link href="/reports/invoices">
-                Full Report <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-        </div>
+        <PageHeader
+          title="Billing & Collection Dashboard"
+          description="Interactive revenue analytics across organizations, branches, payment modes, renewals, credit, and expired accounts"
+          breadcrumbs={[
+            { label: "Dashboards", href: "/dashboards/main" },
+            { label: "Billing & Collection" },
+          ]}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant={fromDate === todayStr && toDate === todayStr ? "default" : "outline"} size="sm" onClick={() => { setFromDate(todayStr); setToDate(todayStr) }}>
+                Today
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => { setFromDate(getDateOffset(6)); setToDate(todayStr) }}>
+                7 Days
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => { setFromDate(getDateOffset(29)); setToDate(todayStr) }}>
+                30 Days
+              </Button>
+              <Button variant="outline" size="sm" onClick={fetchDashboard} disabled={loading}>
+                <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+              <Button size="sm" asChild>
+                <Link href="/reports/invoices">
+                  Full Report <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+          }
+        />
 
         <Card>
           <CardContent className="pt-4">

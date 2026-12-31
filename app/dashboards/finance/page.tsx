@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState, useCallback } from "react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { apiRequest } from "@/lib/api"
 import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -44,28 +46,32 @@ export default function FinanceDashboardPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Finance Dashboard</h1>
-            <p className="text-sm text-muted-foreground">Organization collection, payment methods, and outstanding balance</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="w-40" />
-            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="w-40" />
-            <Button onClick={() => fetchData(fromDate, toDate)} disabled={loading} className="gap-2">
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              Go
-            </Button>
-          </div>
-        </div>
+        <PageHeader
+          title="Finance Dashboard"
+          description="Organization collection, payment methods, and outstanding balance"
+          breadcrumbs={[
+            { label: "Dashboards", href: "/dashboards/main" },
+            { label: "Finance Dashboard" },
+          ]}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="w-40" />
+              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="w-40" />
+              <Button onClick={() => fetchData(fromDate, toDate)} disabled={loading} className="gap-2">
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                Go
+              </Button>
+            </div>
+          }
+        />
 
         {showKpis && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          <Card className="bg-emerald-600 text-white border-0"><CardContent className="p-4"><div className="text-xl font-bold">NPR {Number(kpis.totalAmount || 0).toLocaleString()}</div><div className="text-xs opacity-90">Total Collected</div></CardContent></Card>
-          <Card className="bg-rose-600 text-white border-0"><CardContent className="p-4"><div className="text-xl font-bold">NPR {Number(kpis.remainingBalance || 0).toLocaleString()}</div><div className="text-xs opacity-90">Remaining Unpaid Balance</div></CardContent></Card>
-          <Card className="bg-blue-600 text-white border-0"><CardContent className="p-4"><div className="text-xl font-bold">NPR {Number(kpis.cashAmount || 0).toLocaleString()}</div><div className="text-xs opacity-90">Cash</div></CardContent></Card>
-          <Card className="bg-amber-500 text-white border-0"><CardContent className="p-4"><div className="text-xl font-bold">NPR {Number(kpis.onlineAmount || 0).toLocaleString()}</div><div className="text-xs opacity-90">Online</div></CardContent></Card>
-          <Card className="bg-cyan-600 text-white border-0"><CardContent className="p-4"><div className="text-xl font-bold">NPR {Number(kpis.otherAmount || 0).toLocaleString()}</div><div className="text-xs opacity-90">Other / Bank</div></CardContent></Card>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <CustomerStyleKpiCard label="Total Collected" value={`NPR ${Number(kpis.totalAmount || 0).toLocaleString()}`} tone="emerald" variant="wallet" />
+          <CustomerStyleKpiCard label="Remaining Unpaid" value={`NPR ${Number(kpis.remainingBalance || 0).toLocaleString()}`} tone="rose" variant="alert" />
+          <CustomerStyleKpiCard label="Cash" value={`NPR ${Number(kpis.cashAmount || 0).toLocaleString()}`} tone="violet" variant="wallet" />
+          <CustomerStyleKpiCard label="Online" value={`NPR ${Number(kpis.onlineAmount || 0).toLocaleString()}`} tone="amber" variant="wifi" />
+          <CustomerStyleKpiCard label="Other / Bank" value={`NPR ${Number(kpis.otherAmount || 0).toLocaleString()}`} tone="cyan" variant="shield" />
         </div>
         )}
 

@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
+import { PageHeader } from "@/components/ui/page-header"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { apiRequest } from "@/lib/api"
 import { usePlatformCustomization } from "@/contexts/PlatformCustomizationContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -38,15 +40,30 @@ export default function SystemInformationPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">System Information</h1>
-            <p className="text-sm text-muted-foreground">Backend runtime, service health, and entity counts</p>
-          </div>
-          <Button onClick={loadData} disabled={loading} className="gap-2">
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Refresh
-          </Button>
+        <PageHeader
+          title="System Information"
+          description="Backend runtime, service health, and entity counts"
+          icon={Cpu}
+          breadcrumbs={[
+            { label: "Dashboards", href: "/dashboards/main" },
+            { label: "System Information" },
+          ]}
+          actions={[
+            {
+              label: "Refresh",
+              onClick: loadData,
+              variant: "outline",
+              icon: loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />,
+            },
+          ]}
+        />
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <CustomerStyleKpiCard label="Customers" value={counts.customerCount ?? 0} tone="violet" variant="users" />
+          <CustomerStyleKpiCard label="Branches" value={counts.branchCount ?? 0} tone="indigo" variant="shield" />
+          <CustomerStyleKpiCard label="Staff Users" value={counts.userCount ?? 0} tone="cyan" variant="users" />
+          <CustomerStyleKpiCard label="OLTs" value={counts.oltCount ?? 0} tone="emerald" variant="server" />
+          <CustomerStyleKpiCard label="NAS Devices" value={counts.nasCount ?? 0} tone="amber" variant="wifi" />
         </div>
 
         {showSystemHealth && (
