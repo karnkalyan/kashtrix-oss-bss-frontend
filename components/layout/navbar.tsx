@@ -179,8 +179,8 @@ export function Navbar({ onMenuClick }: NavbarProps) {
   // During SSR / before mount, default to light so server & client match.
   return (
     <>
-      <header className="glass-navbar sticky top-0 z-40 w-full border-b border-border/70 bg-background/95 shadow-[0_1px_8px_rgba(15,23,42,0.04)] backdrop-blur-xl">
-        <div className="flex h-[58px] items-center gap-2 px-2.5 lg:px-3.5 overflow-hidden">
+      <header className="glass-navbar sticky top-0 z-40 w-full border-b border-violet-200/70 bg-white/95 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/95">
+        <div className="flex h-[62px] items-center gap-2 px-3 lg:px-4 overflow-hidden">
           {/* ZONE 1: Left Menu + Compact Global Search */}
           <div className="flex shrink-0 items-center gap-1.5">
             <Button
@@ -188,18 +188,18 @@ export function Navbar({ onMenuClick }: NavbarProps) {
               size="icon"
               onClick={onMenuClick}
               aria-label="Toggle navigation"
-              className={`h-8 w-8 shrink-0 rounded-xl border-border/70 bg-card shadow-sm ${isCustomer ? "hidden md:inline-flex" : ""}`}
+              className={`h-9 w-9 shrink-0 rounded-xl border-violet-200/70 bg-violet-50/40 text-violet-700 shadow-sm hover:bg-violet-100 dark:border-slate-700 dark:bg-slate-800 dark:text-violet-300 ${isCustomer ? "hidden md:inline-flex" : ""}`}
             >
               <Menu className="h-4 w-4" />
             </Button>
 
-            <div className={`${showSearch ? "flex" : "hidden md:flex"} w-[150px] lg:w-[175px] xl:w-[200px] shrink-0 items-center`}>
+            <div className={`${showSearch ? "flex" : "hidden md:flex"} w-[160px] lg:w-[190px] xl:w-[220px] shrink-0 items-center`}>
               <div className="relative w-full group">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors duration-200" />
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-violet-500/80 group-hover:text-violet-600 transition-colors duration-200" />
                 <Input
                   type="search"
-                  placeholder="Search..."
-                  className="h-8 w-full rounded-xl border border-border/60 bg-card/80 pl-8 pr-7 text-xs shadow-sm transition-all placeholder:text-muted-foreground/75 hover:border-border focus-visible:border-primary/35 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-primary/10 2xl:pr-13"
+                  placeholder="Search anything..."
+                  className="h-9 w-full rounded-xl border border-violet-200/70 bg-violet-50/35 pl-8 pr-7 text-xs shadow-sm transition-all placeholder:text-muted-foreground/75 hover:border-violet-300 focus-visible:border-violet-500 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-violet-500/15 dark:border-slate-700 dark:bg-slate-800/70 2xl:pr-13"
                   onClick={() => setSearchModalOpen(true)}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}

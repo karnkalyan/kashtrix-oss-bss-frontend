@@ -1785,7 +1785,7 @@ export default function Fiber3DScene({
         agentPosByIdRef.current.set(Number(agent.agentId), { x: ax, z: az })
         aiAgentTrackers.push({
           agentId: Number(agent.agentId),
-          liveAction: String(agent.liveAction || (isFault ? "WORKING_SPLICING" : "PATROLLING")),
+          liveAction: String(agent.liveAction || "PATROLLING"),
           group: agentGroup,
           leftArm,
           rightArm,
@@ -2132,12 +2132,12 @@ export default function Fiber3DScene({
         const activeAction =
           liveActionOverridesRef.current[ag.agentId] ||
           ag.liveAction ||
-          (ag.isDispatched ? "WORKING_SPLICING" : "PATROLLING")
+          "PATROLLING"
 
         const isOnCall = activeAction === "ON_CALL"
         const isEmail = activeAction === "CHECKING_EMAIL"
         const isChat = activeAction === "MESSAGING_CHAT"
-        const isSplicing = activeAction === "WORKING_SPLICING" || ag.isDispatched
+        const isSplicing = activeAction === "WORKING_SPLICING"
 
         ag.phoneProp.visible = isOnCall
         ag.emailProp.visible = isEmail
@@ -2278,7 +2278,7 @@ export default function Fiber3DScene({
     for (const tr of aiAgentTrackersRef.current) {
       const fresh = byId.get(tr.agentId)
       if (fresh) {
-        tr.liveAction = String(fresh.liveAction || (fresh.state === "DISPATCHED_FAULT" ? "WORKING_SPLICING" : "PATROLLING"))
+        tr.liveAction = String(fresh.liveAction || "PATROLLING")
         tr.isDispatched = fresh.state === "DISPATCHED_FAULT"
       }
     }
@@ -2603,7 +2603,7 @@ export default function Fiber3DScene({
           {aiFieldStaff.map((agent) => {
             const isFault = agent.state === "DISPATCHED_FAULT"
             const isSelected = selectedItem?.id === `ai-staff-${agent.agentId}`
-            const liveAction = liveActionOverrides[agent.agentId] || agent.liveAction || (isFault ? "WORKING_SPLICING" : "PATROLLING")
+            const liveAction = liveActionOverrides[agent.agentId] || agent.liveAction || "PATROLLING"
             const levelShort = agent.fieldLevel === "SENIOR" ? "SR" : agent.fieldLevel === "SUPPORTER" ? "SUP" : "JR"
             const actionEmoji =
               liveAction === "ON_CALL"
@@ -3000,6 +3000,14 @@ export default function Fiber3DScene({
                         const topIssue = ag.activeIssues?.[0] || null
                         setDispatchingAgentId(ag.agentId)
                         setLiveActionOverrides((p) => ({ ...p, [ag.agentId]: "WORKING_SPLICING" }))
+                        window.setTimeout(() => {
+                          setLiveActionOverrides((prev) => {
+                            if (prev[ag.agentId] !== "WORKING_SPLICING") return prev
+                            const next = { ...prev }
+                            delete next[ag.agentId]
+                            return next
+                          })
+                        }, 15000)
                         try {
                           const res = await onDispatchAiFieldStaff({
                             agentId: ag.agentId,

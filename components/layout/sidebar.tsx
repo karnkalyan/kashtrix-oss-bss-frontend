@@ -896,7 +896,7 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
       <div
         ref={sidebarRef}
         className={cn(
-          "kashtrix-sidebar fixed inset-y-0 left-0 z-50 flex w-[286px] flex-col border-r border-[hsl(var(--sidebar-border))] bg-[hsl(var(--sidebar-background))] text-[hsl(var(--sidebar-foreground))] transition-[width,transform] duration-200 ease-out",
+          "kashtrix-sidebar fixed inset-y-0 left-0 z-50 flex w-[286px] flex-col border-r border-violet-200/70 bg-white/95 text-[hsl(var(--sidebar-foreground))] shadow-[4px_0_24px_-16px_rgba(79,46,229,0.14)] transition-[width,transform] duration-200 ease-out dark:border-slate-800 dark:bg-slate-950/95",
           open ? "translate-x-0" : "-translate-x-full",
           "md:relative md:inset-y-auto md:left-auto md:z-0 md:h-full md:shrink-0 md:translate-x-0 md:overflow-hidden",
           !open ? "md:w-[68px]" : "md:w-[286px]",
@@ -946,8 +946,8 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
                   <div key={category.category} className="mb-2 last:mb-0">
                     {/* Category header - only show when sidebar is open */}
                     {open && (
-                      <div className="mb-1 px-2.5 pt-1.5">
-                        <h3 className="sidebar-category text-[10px] font-semibold uppercase tracking-[0.12em]">
+                      <div className="mb-1.5 px-3 pt-2">
+                        <h3 className="sidebar-category text-[10px] font-bold uppercase tracking-[0.12em] text-violet-600/80 dark:text-violet-400/80">
                           {category.category}
                         </h3>
                       </div>
@@ -1006,10 +1006,10 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
                                 <button
                                   onClick={() => toggleMenu(item.title)}
                                   className={cn(
-                                    "flex h-9 w-full items-center justify-between rounded-lg px-2.5 text-left text-[13px] font-medium transition-all",
+                                    "flex h-9 w-full items-center justify-between rounded-xl px-2.5 text-left text-[13px] font-medium transition-all",
                                     isActive
-                                      ? "bg-primary/10 text-primary"
-                                      : "text-adaptive hover:bg-muted hover:text-foreground",
+                                      ? "bg-violet-600 text-white shadow-[0_6px_16px_-6px_rgba(124,58,237,0.55)]"
+                                      : "text-adaptive hover:bg-violet-50/70 hover:text-violet-700 dark:hover:bg-slate-800/70 dark:hover:text-violet-300",
                                     highlightStyle,
                                   )}
                                 >
@@ -1039,10 +1039,10 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
                                         key={subitem.title}
                                         href={subitem.href}
                                         className={cn(
-                                          "flex min-h-7 items-center justify-start rounded-md px-2 py-1 text-left text-[12px] transition-colors submenu-item",
+                                          "flex min-h-7 items-center justify-start rounded-lg px-2.5 py-1 text-left text-[12px] transition-colors submenu-item",
                                           isSubActive
-                                            ? "bg-primary/10 text-primary"
-                                            : "text-adaptive hover:bg-muted hover:text-foreground",
+                                            ? "bg-violet-50 font-semibold text-violet-700 dark:bg-violet-950/60 dark:text-violet-300"
+                                            : "text-adaptive hover:bg-violet-50/50 hover:text-violet-700 dark:hover:bg-slate-800/50 dark:hover:text-violet-300",
                                         )}
                                         aria-current={isSubActive ? "page" : undefined}
                                       >
@@ -1097,10 +1097,10 @@ export function Sidebar({ open, setOpen }: SidebarProps) {
                           key={item.title}
                           href={item.href!}
                           className={cn(
-                            "flex h-9 items-center justify-start gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium transition-colors",
+                            "flex h-9 items-center justify-start gap-2.5 rounded-xl px-2.5 text-left text-[13px] font-medium transition-all",
                             isActive
-                              ? "bg-primary/10 text-primary"
-                              : "text-adaptive hover:bg-muted hover:text-foreground",
+                              ? "bg-violet-600 text-white shadow-[0_6px_16px_-6px_rgba(124,58,237,0.55)]"
+                              : "text-adaptive hover:bg-violet-50/70 hover:text-violet-700 dark:hover:bg-slate-800/70 dark:hover:text-violet-300",
                             highlightStyle,
                           )}
                           aria-current={isActive ? "page" : undefined}
