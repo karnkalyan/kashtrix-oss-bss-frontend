@@ -38,6 +38,7 @@ import {
   CustomerStyleChartsRow,
   CustomerStyleKpiCard,
 } from "@/components/ui/customer-style-kit"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import {
   AlertTriangle,
   ArrowRight,
@@ -593,11 +594,15 @@ export default function DeviceMigrationPage() {
             { label: "SN Reformatted", value: plan?.snAutoFormattedCount ?? 0, color: "#f59e0b" },
           ]}
           barTitle="Top OLTs by ONT Count"
-          barItems={olts.slice(0, 5).map((o, i) => ({
-            label: o.name.slice(0, 10),
-            value: o.ontCount,
-            color: ["#7c3aed", "#4f46e5", "#0891b2", "#10b981", "#f59e0b"][i % 5],
-          }))}
+          barItems={[...olts]
+            .sort((a, b) => Number(b.ontCount || 0) - Number(a.ontCount || 0))
+            .slice(0, 5)
+            .map((o, i) => ({
+              label: o.name.length > 10 ? `…${o.name.slice(-9)}` : o.name,
+              fullLabel: `${o.name} (${o.vendor})`,
+              value: o.ontCount,
+              color: ["#7c3aed", "#4f46e5", "#0891b2", "#10b981", "#f59e0b"][i % 5],
+            }))}
         />
 
         {/* Step 1: Source -> Target OLT Selection */}
@@ -608,52 +613,46 @@ export default function DeviceMigrationPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-4 items-end">
             <div className="space-y-1.5">
               <Label>Source OLT (From)</Label>
-              <Select
+              <SearchableSelect
                 value={sourceOltId}
                 onValueChange={(v) => {
-                  setSourceOltId(v)
+                  const next = Array.isArray(v) ? v[0] || "" : v
+                  setSourceOltId(next)
                   setPlan(null)
                   setCustomOverrides({})
                   setSelectedOntIds([])
                   setDefaultServicePorts([])
                   setServicePortsDirty(false)
                 }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose Source OLT" />
-                </SelectTrigger>
-                <SelectContent>
-                  {olts.map((o) => (
-                    <SelectItem key={o.id} value={String(o.id)}>
-                      {o.name} ({o.vendor} · {o.detectedTech} · {o.ontCount} ONTs)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="Choose Source OLT"
+                searchPlaceholder="Search OLT name, vendor, IP…"
+                options={olts.map((o) => ({
+                  value: String(o.id),
+                  label: `${o.name} (${o.vendor} · ${o.detectedTech} · ${o.ontCount} ONTs)`,
+                  keywords: `${o.name} ${o.vendor} ${o.model} ${o.ipAddress} ${o.detectedTech}`,
+                }))}
+              />
             </div>
 
             <div className="space-y-1.5">
               <Label>Target OLT (To)</Label>
-              <Select
+              <SearchableSelect
                 value={targetOltId}
                 onValueChange={(v) => {
-                  setTargetOltId(v)
+                  const next = Array.isArray(v) ? v[0] || "" : v
+                  setTargetOltId(next)
                   setPlan(null)
                   setDefaultServicePorts([])
                   setServicePortsDirty(false)
                 }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose Target OLT" />
-                </SelectTrigger>
-                <SelectContent>
-                  {olts.map((o) => (
-                    <SelectItem key={o.id} value={String(o.id)}>
-                      {o.name} ({o.vendor} · {o.detectedTech})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="Choose Target OLT"
+                searchPlaceholder="Search target OLT name, vendor, IP…"
+                options={olts.map((o) => ({
+                  value: String(o.id),
+                  label: `${o.name} (${o.vendor} · ${o.detectedTech})`,
+                  keywords: `${o.name} ${o.vendor} ${o.model} ${o.ipAddress} ${o.detectedTech}`,
+                }))}
+              />
             </div>
 
             <div className="space-y-1.5">

@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { UsersList } from "@/components/admin/users-list"
 import { AddUserForm } from "@/components/admin/add-user-form"
 import { CardContainer } from "@/components/ui/card-container"
+import { CustomerStyleChartsRow, CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { EditUserForm } from "@/components/admin/edit-user-form"
 import { UserDetails } from "@/components/admin/user-details"
 import { DeleteUserDialog } from "@/components/admin/delete-user-dialog"
@@ -266,8 +267,74 @@ const fetchDepartments = async () => {
     )
   }
 
+  const activeUsers = users.filter((u) => u.status === "active").length
+  const inactiveUsers = users.filter((u) => u.status === "inactive").length
+  const pendingUsers = users.filter((u) => u.status === "pending").length
+  const roleBuckets: Record<string, number> = {}
+  for (const u of users) {
+    const r = u.role || "Unassigned"
+    roleBuckets[r] = (roleBuckets[r] || 0) + 1
+  }
+
   return (
-    <>
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <CustomerStyleKpiCard
+          label="Total Users"
+          value={users.length}
+          sublabel="All system accounts"
+          tone="violet"
+          variant="users"
+          sparkline={[Math.max(1, users.length - 2), users.length, users.length]}
+        />
+        <CustomerStyleKpiCard
+          label="Active Users"
+          value={activeUsers}
+          percent={users.length > 0 ? Math.round((activeUsers / users.length) * 100) : 0}
+          sublabel="Enabled staff logins"
+          tone="emerald"
+          variant="check"
+        />
+        <CustomerStyleKpiCard
+          label="Inactive Users"
+          value={inactiveUsers}
+          percent={users.length > 0 ? Math.round((inactiveUsers / users.length) * 100) : 0}
+          sublabel="Disabled accounts"
+          tone="rose"
+          variant="alert"
+        />
+        <CustomerStyleKpiCard
+          label="Roles Configured"
+          value={roleOptions.length}
+          sublabel={`${departmentOptions.length} departments · ${branchOptions.length} branches`}
+          tone="cyan"
+          variant="shield"
+        />
+      </div>
+
+      <CustomerStyleChartsRow
+        trendTitle="User Account Summary"
+        trendPoints={[
+          { label: "Total", value: users.length },
+          { label: "Active", value: activeUsers },
+          { label: "Pending", value: pendingUsers },
+          { label: "Inactive", value: inactiveUsers },
+        ]}
+        donutTitle="Account Status Mix"
+        donutSlices={[
+          { label: "Active", value: activeUsers, color: "#7c3aed" },
+          { label: "Inactive", value: inactiveUsers, color: "#e11d48" },
+          { label: "Pending", value: pendingUsers, color: "#f59e0b" },
+        ]}
+        barTitle="Users by Role"
+        barItems={Object.entries(roleBuckets).slice(0, 6).map(([label, value], i) => ({
+          label: label.length > 8 ? `${label.slice(0, 7)}…` : label,
+          fullLabel: label,
+          value,
+          color: ["#7c3aed", "#4f46e5", "#0891b2", "#10b981", "#f59e0b", "#ec4899"][i % 6],
+        }))}
+      />
+
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <div className="flex justify-between items-center mb-4">
           <TabsList className="grid grid-cols-4">
@@ -384,6 +451,6 @@ const fetchDepartments = async () => {
         } : null}
         onSaved={fetchUsers}
       />
-    </>
+    </div>
   )
 }

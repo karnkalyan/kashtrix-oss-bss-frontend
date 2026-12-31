@@ -3,6 +3,20 @@
 import React, { useMemo } from "react"
 import Link from "next/link"
 import { Activity, BarChart3, ChevronRight, Home, PieChart as PieChartIcon, TrendingUp } from "lucide-react"
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
 
 export type StatTone = "violet" | "emerald" | "amber" | "rose" | "cyan" | "indigo"
 export type StatVariant =
@@ -392,7 +406,7 @@ export function CustomerStyleChartsRow({
   donutTitle?: string
   donutSlices?: Array<{ label: string; value: number; color: string }>
   barTitle?: string
-  barItems?: Array<{ label: string; value: number; color?: string }>
+  barItems?: Array<{ label: string; fullLabel?: string; value: number; color?: string }>
 }) {
   const safeTrend = trendPoints.length >= 2 ? trendPoints : [
     { label: "Jul", value: 12 },
@@ -402,29 +416,17 @@ export function CustomerStyleChartsRow({
     { label: "Nov", value: 22 },
     { label: "Dec", value: 30 },
   ]
-  const maxTrend = Math.max(1, ...safeTrend.map((t) => t.value))
-  const minTrend = Math.min(...safeTrend.map((t) => t.value))
-  const spanTrend = Math.max(1, maxTrend - minTrend)
-  const polyPts = safeTrend.map((pt, i) => {
-    const x = 20 + (i / Math.max(1, safeTrend.length - 1)) * 260
-    const y = 94 - ((pt.value - minTrend) / spanTrend) * 66
-    return { x, y, ...pt }
-  })
-  const lineD = `M${polyPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")}`
-  const areaD = `M20,104 L${polyPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")} L280,104 Z`
 
   const rawTotal = donutSlices.reduce((s, d) => s + Number(d.value || 0), 0)
   const totalDonut = Math.max(1, rawTotal)
-  const radius = 38
-  const circ = 2 * Math.PI * radius
-  let acc = 0
-
-  const maxBar = Math.max(1, ...barItems.map((b) => Number(b.value || 0)))
+  const nonZeroDonut = donutSlices.filter((d) => Number(d.value || 0) > 0)
+  const pieData = nonZeroDonut.length > 0 ? nonZeroDonut : [{ label: "No Data", value: 1, color: "#cbd5e1" }]
+  const gradId = useMemo(() => `kxAreaGrad-${Math.random().toString(36).slice(2, 8)}`, [])
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      {/* 1. Area Trend Chart (5 cols) */}
-      <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 w-full">
+      {/* 1. Full-Width Responsive Area Trend Chart (5 cols) */}
+      <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90 flex flex-col">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <TrendingUp className="h-4 w-4 text-violet-600 dark:text-violet-400" />
@@ -437,31 +439,42 @@ export function CustomerStyleChartsRow({
             <span className="rounded-md px-2 py-0.5 text-muted-foreground">1Y</span>
           </div>
         </div>
-        <svg viewBox="0 0 300 120" className="h-36 w-full">
-          <defs>
-            <linearGradient id="kxAreaGradV2" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.3" />
-              <stop offset="100%" stopColor="#7c3aed" stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
-          {[28, 53, 78, 104].map((gy) => (
-            <line key={gy} x1="16" y1={gy} x2="284" y2={gy} stroke="#e2e8f0" strokeDasharray="3 3" className="dark:stroke-slate-800" />
-          ))}
-          <path d={areaD} fill="url(#kxAreaGradV2)" />
-          <path d={lineD} fill="none" stroke="#7c3aed" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          {polyPts.map((pt, i) => (
-            <g key={i}>
-              <circle cx={pt.x} cy={pt.y} r="3.6" fill="#ffffff" stroke="#7c3aed" strokeWidth="2.2" />
-              <text x={pt.x} y="116" textAnchor="middle" className="fill-muted-foreground text-[9px]">
-                {pt.label}
-              </text>
-            </g>
-          ))}
-        </svg>
+        <div className="h-44 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={safeTrend} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.32} />
+                  <stop offset="95%" stopColor="#7c3aed" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.7} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} allowDecimals={false} />
+              <RechartsTooltip
+                contentStyle={{
+                  borderRadius: 12,
+                  border: "1px solid #ddd6fe",
+                  boxShadow: "0 8px 24px -10px rgba(79,46,229,0.25)",
+                  fontSize: 12,
+                }}
+              />
+              <Area
+                type="monotone"
+                dataKey="value"
+                stroke="#7c3aed"
+                strokeWidth={2.5}
+                fill={`url(#${gradId})`}
+                dot={{ r: 4, fill: "#ffffff", stroke: "#7c3aed", strokeWidth: 2.2 }}
+                activeDot={{ r: 6, fill: "#7c3aed", stroke: "#ffffff", strokeWidth: 2 }}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
       </div>
 
       {/* 2. Thick Donut Chart with Centered Total (4 cols) */}
-      <div className="lg:col-span-4 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
+      <div className="lg:col-span-4 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90 flex flex-col">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <PieChartIcon className="h-4 w-4 text-violet-600 dark:text-violet-400" />
@@ -471,32 +484,36 @@ export function CustomerStyleChartsRow({
             Live Breakdown
           </span>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="relative h-32 w-32 shrink-0">
-            <svg viewBox="0 0 100 100" className="h-32 w-32 -rotate-90">
-              <circle cx="50" cy="50" r={radius} fill="none" stroke="currentColor" strokeWidth="13" className="text-slate-100 dark:text-slate-800" />
-              {donutSlices.map((sl, idx) => {
-                const frac = Number(sl.value || 0) / totalDonut
-                const dash = frac * circ
-                const offset = -acc * circ
-                acc += frac
-                return (
-                  <circle
-                    key={idx}
-                    cx="50"
-                    cy="50"
-                    r={radius}
-                    fill="none"
-                    stroke={sl.color}
-                    strokeWidth="13"
-                    strokeDasharray={`${dash} ${circ - dash}`}
-                    strokeDashoffset={offset}
-                  />
-                )
-              })}
-            </svg>
+        <div className="flex flex-1 items-center gap-4 min-h-[168px]">
+          <div className="relative h-40 w-40 shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={pieData}
+                  dataKey="value"
+                  nameKey="label"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={48}
+                  outerRadius={66}
+                  paddingAngle={nonZeroDonut.length > 1 ? 2 : 0}
+                  strokeWidth={0}
+                >
+                  {pieData.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.color} />
+                  ))}
+                </Pie>
+                <RechartsTooltip
+                  contentStyle={{
+                    borderRadius: 12,
+                    border: "1px solid #ddd6fe",
+                    fontSize: 12,
+                  }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-lg font-bold tabular-nums leading-none">{rawTotal.toLocaleString()}</span>
+              <span className="text-xl font-bold tabular-nums leading-none">{rawTotal.toLocaleString()}</span>
               <span className="text-[10px] text-muted-foreground mt-0.5">Total</span>
             </div>
           </div>
@@ -517,8 +534,8 @@ export function CustomerStyleChartsRow({
         </div>
       </div>
 
-      {/* 3. Rounded Vertical Bar Chart (3 cols) */}
-      <div className="lg:col-span-3 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
+      {/* 3. Full-Width Rounded Bar Chart (3 cols) */}
+      <div className="lg:col-span-3 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90 flex flex-col">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <BarChart3 className="h-4 w-4 text-violet-600 dark:text-violet-400" />
@@ -526,30 +543,33 @@ export function CustomerStyleChartsRow({
           </div>
           <Activity className="h-3.5 w-3.5 text-muted-foreground" />
         </div>
-        <div className="flex h-32 items-end justify-between gap-2 pt-2">
-          {barItems.slice(0, 6).map((item, idx) => {
-            const hPct = Math.max(8, Math.round((Number(item.value || 0) / maxBar) * 100))
-            return (
-              <div key={idx} className="flex flex-1 flex-col items-center gap-1 min-w-0">
-                <span className="text-[10px] font-mono font-semibold tabular-nums text-foreground/80">
-                  {item.value}
-                </span>
-                <div className="relative flex h-20 w-full max-w-[26px] items-end justify-center gap-0.5">
-                  <div
-                    className="w-2.5 rounded-t-md transition-all duration-500"
-                    style={{ height: `${hPct}%`, backgroundColor: item.color || "#7c3aed" }}
-                  />
-                  <div
-                    className="w-2 rounded-t-md bg-violet-200 dark:bg-violet-900/70 transition-all duration-500"
-                    style={{ height: `${Math.max(6, Math.round(hPct * 0.72))}%` }}
-                  />
-                </div>
-                <span className="w-full truncate text-center text-[9.5px] text-muted-foreground" title={item.label}>
-                  {item.label}
-                </span>
-              </div>
-            )
-          })}
+        <div className="h-44 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={barItems.slice(0, 6)} margin={{ top: 8, right: 6, left: -24, bottom: 4 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.6} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 10, fill: "#64748b" }}
+                axisLine={false}
+                tickLine={false}
+                interval={0}
+              />
+              <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} allowDecimals={false} />
+              <RechartsTooltip
+                formatter={(val: any, _name: any, props: any) => [val, props?.payload?.fullLabel || props?.payload?.label || "Count"]}
+                contentStyle={{
+                  borderRadius: 12,
+                  border: "1px solid #ddd6fe",
+                  fontSize: 12,
+                }}
+              />
+              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={28}>
+                {barItems.slice(0, 6).map((item, idx) => (
+                  <Cell key={idx} fill={item.color || ["#7c3aed", "#4f46e5", "#0891b2", "#10b981", "#f59e0b", "#ec4899"][idx % 6]} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       </div>
     </div>

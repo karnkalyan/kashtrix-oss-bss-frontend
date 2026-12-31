@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { DashboardLayout } from "@/components/layout/dashboard-layout"
 import { PageHeader } from "@/components/ui/page-header"
 import { CardContainer } from "@/components/ui/card-container"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -120,8 +121,47 @@ export default function VendorsPage() {
         <PageHeader
           title="Vendor Management"
           description="Manage supplier details used by inventory and cable drums."
+          breadcrumbs={[
+            { label: "Supply Chain", href: "/inventory" },
+            { label: "Vendors" },
+          ]}
           actions={[{ label: "New Vendor", onClick: openCreate } as any]}
         />
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <CustomerStyleKpiCard
+            label="Total Vendors"
+            value={vendors.length}
+            sublabel="Registered suppliers"
+            tone="violet"
+            variant="users"
+            sparkline={[Math.max(1, vendors.length - 1), vendors.length, vendors.length]}
+          />
+          <CustomerStyleKpiCard
+            label="With Email"
+            value={vendors.filter((v) => v.email).length}
+            percent={vendors.length > 0 ? Math.round((vendors.filter((v) => v.email).length / vendors.length) * 100) : 0}
+            sublabel="Email reachable"
+            tone="emerald"
+            variant="check"
+          />
+          <CustomerStyleKpiCard
+            label="With Phone"
+            value={vendors.filter((v) => v.phoneNumber).length}
+            percent={vendors.length > 0 ? Math.round((vendors.filter((v) => v.phoneNumber).length / vendors.length) * 100) : 0}
+            sublabel="Phone reachable"
+            tone="cyan"
+            variant="wifi"
+          />
+          <CustomerStyleKpiCard
+            label="With PAN/VAT"
+            value={vendors.filter((v) => v.panVatNumber).length}
+            percent={vendors.length > 0 ? Math.round((vendors.filter((v) => v.panVatNumber).length / vendors.length) * 100) : 0}
+            sublabel="Tax registered"
+            tone="amber"
+            variant="shield"
+          />
+        </div>
 
         <CardContainer title="Vendors">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

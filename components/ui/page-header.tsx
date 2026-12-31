@@ -46,7 +46,7 @@ export function PageHeader({
   return (
     <header
       data-ui="page-header"
-      className="app-page-header space-y-2.5"
+      className="app-page-header space-y-2.5 rounded-2xl border border-slate-200/80 bg-white/95 px-5 py-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90"
     >
       {/* Breadcrumbs */}
       {breadcrumbs && breadcrumbs.length > 0 && (
