@@ -90,6 +90,8 @@ export function OperationsDashboardView({ title, defaultRange = "today" }: Opera
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<any>(null)
   const [expandedOrgs, setExpandedOrgs] = useState<Record<number, boolean>>({})
+  const [orgPage, setOrgPage] = useState(1)
+  const orgPageSize = 10
 
   const fetchData = useCallback(async (from = fromDate, to = toDate) => {
     setLoading(true)
@@ -409,12 +411,13 @@ export function OperationsDashboardView({ title, defaultRange = "today" }: Opera
               </tr>
             </thead>
             <tbody>
-              {orgRows.map((org: any, idx: number) => {
+              {orgRows.slice((orgPage - 1) * orgPageSize, orgPage * orgPageSize).map((org: any, idx: number) => {
                 const isExpanded = Boolean(expandedOrgs[org.organizationId])
+                const globalIdx = (orgPage - 1) * orgPageSize + idx
                 return (
                   <React.Fragment key={org.organizationId}>
                     <tr className="border-b hover:bg-muted/30">
-                      <td className="p-2.5">{idx + 1}</td>
+                      <td className="p-2.5">{globalIdx + 1}</td>
                       <td className="p-2.5 font-medium">{org.organizationName}</td>
                       <td className="p-2.5">
                         {org.branches?.length > 0 ? (
@@ -474,6 +477,16 @@ export function OperationsDashboardView({ title, defaultRange = "today" }: Opera
               )}
             </tbody>
           </table>
+          {orgRows.length > orgPageSize && (
+            <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-muted-foreground">
+              <span>Showing {(orgPage - 1) * orgPageSize + 1}–{Math.min(orgPage * orgPageSize, orgRows.length)} of {orgRows.length}</span>
+              <div className="flex items-center gap-1.5">
+                <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={orgPage <= 1} onClick={() => setOrgPage((p) => Math.max(1, p - 1))}>Prev</Button>
+                <span className="font-mono text-[11px]">{orgPage}/{Math.ceil(orgRows.length / orgPageSize)}</span>
+                <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={orgPage * orgPageSize >= orgRows.length} onClick={() => setOrgPage((p) => p + 1)}>Next</Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
       )}

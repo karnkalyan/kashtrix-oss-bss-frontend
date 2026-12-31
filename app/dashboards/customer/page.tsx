@@ -127,7 +127,7 @@ export default function CustomerDashboardPage() {
         )}
 
         {showBranchBreakdown && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="max-h-[420px] overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {branches.map((b: any) => (
             <Card key={b.branchId}>
               <CardHeader className="pb-2 flex flex-row items-center justify-between">

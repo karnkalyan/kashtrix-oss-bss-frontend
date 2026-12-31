@@ -79,7 +79,7 @@ export default function FinanceDashboardPage() {
           {showOrgCollection && (
           <Card className="lg:col-span-2">
             <CardHeader><CardTitle className="text-base">Org / Branch Collection</CardTitle></CardHeader>
-            <CardContent className="overflow-x-auto">
+            <CardContent className="max-h-96 overflow-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b bg-muted/50 text-left">
@@ -131,7 +131,7 @@ export default function FinanceDashboardPage() {
 
             <Card>
               <CardHeader><CardTitle className="text-base">Daily Collection</CardTitle></CardHeader>
-              <CardContent>
+              <CardContent className="max-h-72 overflow-y-auto">
                 {dailyCollection.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No daily collection found.</p>
                 ) : (

@@ -58,6 +58,8 @@ export default function BillingDashboardPage() {
   const [branchId, setBranchId] = useState("all")
   const [statusFilter, setStatusFilter] = useState("ALL")
   const [search, setSearch] = useState("")
+  const [invPage, setInvPage] = useState(1)
+  const invPageSize = 10
 
   const [loading, setLoading] = useState(true)
   const [branches, setBranches] = useState<any[]>([])
@@ -574,7 +576,7 @@ export default function BillingDashboardPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredRows.slice(0, 25).map((inv) => (
+                    {filteredRows.slice((invPage - 1) * invPageSize, invPage * invPageSize).map((inv) => (
                       <TableRow key={inv.id}>
                         <TableCell className="font-medium">{inv.invoiceId || `INV-${inv.id}`}</TableCell>
                         <TableCell>
@@ -599,6 +601,16 @@ export default function BillingDashboardPage() {
                     ))}
                   </TableBody>
                 </Table>
+                {filteredRows.length > invPageSize && (
+                  <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-muted-foreground">
+                    <span>Showing {(invPage - 1) * invPageSize + 1}–{Math.min(invPage * invPageSize, filteredRows.length)} of {filteredRows.length}</span>
+                    <div className="flex items-center gap-1.5">
+                      <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={invPage <= 1} onClick={() => setInvPage((p) => Math.max(1, p - 1))}>Prev</Button>
+                      <span className="font-mono text-[11px]">{invPage}/{Math.ceil(filteredRows.length / invPageSize)}</span>
+                      <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={invPage * invPageSize >= filteredRows.length} onClick={() => setInvPage((p) => p + 1)}>Next</Button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>

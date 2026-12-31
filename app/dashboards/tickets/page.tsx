@@ -53,6 +53,8 @@ export default function TicketDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [tickets, setTickets] = useState<any[]>([])
   const [statusFilter, setStatusFilter] = useState<string>("ALL")
+  const [ticketPage, setTicketPage] = useState(1)
+  const ticketPageSize = 5
 
   const fetchTickets = useCallback(async () => {
     setLoading(true)
@@ -209,7 +211,7 @@ export default function TicketDashboardPage() {
               <div className="py-8 text-center text-sm text-muted-foreground">No tickets found.</div>
             ) : (
               <div className="space-y-3">
-                {filteredTickets.slice(0, 15).map((t) => (
+                {filteredTickets.slice((ticketPage - 1) * ticketPageSize, ticketPage * ticketPageSize).map((t) => (
                   <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
                     <div className="min-w-0">
                       <div className="font-medium truncate">
@@ -227,6 +229,16 @@ export default function TicketDashboardPage() {
                     </div>
                   </div>
                 ))}
+                {filteredTickets.length > ticketPageSize && (
+                  <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+                    <span>Showing {(ticketPage - 1) * ticketPageSize + 1}–{Math.min(ticketPage * ticketPageSize, filteredTickets.length)} of {filteredTickets.length}</span>
+                    <div className="flex items-center gap-1.5">
+                      <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={ticketPage <= 1} onClick={() => setTicketPage((p) => Math.max(1, p - 1))}>Prev</Button>
+                      <span className="font-mono text-[11px]">{ticketPage}/{Math.ceil(filteredTickets.length / ticketPageSize)}</span>
+                      <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={ticketPage * ticketPageSize >= filteredTickets.length} onClick={() => setTicketPage((p) => p + 1)}>Next</Button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>

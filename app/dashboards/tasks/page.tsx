@@ -38,6 +38,8 @@ function formatTaskCustomer(task: any): string {
 
 export default function TaskDashboardPage() {
   const [loading, setLoading] = useState(true)
+  const [taskPage, setTaskPage] = useState(1)
+  const taskPageSize = 5
   const [tasks, setTasks] = useState<any[]>([])
 
   const fetchTasks = useCallback(async () => {
@@ -173,7 +175,7 @@ export default function TaskDashboardPage() {
               <div className="py-8 text-center text-sm text-muted-foreground">No tasks found.</div>
             ) : (
               <div className="space-y-3">
-                {tasks.slice(0, 12).map((task) => {
+                {tasks.slice((taskPage - 1) * taskPageSize, taskPage * taskPageSize).map((task) => {
                   const custLabel = formatTaskCustomer(task)
                   return (
                     <div key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
@@ -190,6 +192,16 @@ export default function TaskDashboardPage() {
                     </div>
                   )
                 })}
+                {tasks.length > taskPageSize && (
+                  <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+                    <span>Showing {(taskPage - 1) * taskPageSize + 1}–{Math.min(taskPage * taskPageSize, tasks.length)} of {tasks.length}</span>
+                    <div className="flex items-center gap-1.5">
+                      <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={taskPage <= 1} onClick={() => setTaskPage((p) => Math.max(1, p - 1))}>Prev</Button>
+                      <span className="font-mono text-[11px]">{taskPage}/{Math.ceil(tasks.length / taskPageSize)}</span>
+                      <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={taskPage * taskPageSize >= tasks.length} onClick={() => setTaskPage((p) => p + 1)}>Next</Button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>

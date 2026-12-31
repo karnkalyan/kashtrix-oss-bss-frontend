@@ -67,7 +67,7 @@ export default function NasDashboardPage() {
         {showNasSessions && (
         <Card>
           <CardHeader><CardTitle className="text-base flex items-center gap-2"><Server className="h-4 w-4" /> NAS Devices & Sessions</CardTitle></CardHeader>
-          <CardContent className="overflow-x-auto">
+          <CardContent className="max-h-96 overflow-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/50 text-left">
