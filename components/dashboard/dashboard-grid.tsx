@@ -47,9 +47,9 @@ const WIDGETS_REGISTRY: WidgetDefinition[] = [
   { id: "stats", title: "System Resources", subtitle: "Core hardware and memory usage", icon: Server, component: RealTimeStats, defaultRoles: ["administrator", "global manager", "technical"] },
   { id: "actions", title: "Quick Actions", subtitle: "Common administrative shortcuts", icon: Settings, component: QuickActions, defaultRoles: ["administrator", "global manager", "technical", "support"] },
   { id: "activity", title: "Operational Activity", subtitle: "Live lead and ticket activity", icon: Activity, component: ActivityFeed, defaultRoles: ["administrator", "global manager"] },
-  { id: "followups", title: "CRM Follow-ups", subtitle: "Recent lead tracking updates", icon: Users, component: UpcomingFollowUps, defaultRoles: ["administrator", "global manager", "marketing", "sales"], span: "wide" },
-  { id: "leads", title: "CRM Search", subtitle: "Sales funnel and lead search", icon: Users, component: LeadSearchHero, defaultRoles: ["administrator", "global manager", "marketing", "sales"] },
-  { id: "campaigns", title: "Campaign Managers", subtitle: "SMS & WhatsApp operations", icon: MessageSquare, component: SmsCampaign, defaultRoles: ["administrator", "global manager", "marketing"], span: "full" },
+  { id: "followups", title: "CRM Follow-ups", subtitle: "Recent lead tracking updates", icon: Users, component: UpcomingFollowUps, defaultRoles: ["marketing", "sales"], span: "wide" },
+  { id: "leads", title: "CRM Search", subtitle: "Sales funnel and lead search", icon: Users, component: LeadSearchHero, defaultRoles: ["marketing", "sales"] },
+  { id: "campaigns", title: "Campaign Managers", subtitle: "SMS & WhatsApp operations", icon: MessageSquare, component: SmsCampaign, defaultRoles: ["marketing"], span: "full" },
 ]
 
 export function DashboardGrid() {
@@ -70,7 +70,7 @@ export function DashboardGrid() {
 
   // Load from localStorage or defaults
   useEffect(() => {
-    const storageKey = `kashtrix-dashboard-v2:${roleName}`
+    const storageKey = `kashtrix-dashboard-v3:${roleName}`
     const saved = localStorage.getItem(storageKey)
     
     if (saved) {
@@ -91,19 +91,25 @@ export function DashboardGrid() {
       }
     }
     
-    // Default fallback based on role
-    const defaults = WIDGETS_REGISTRY.filter(w => w.defaultRoles.includes(roleName) || w.defaultRoles.includes(roleName.replace(/\s+/g, "")))
+    // Default fallback based on role — treat admin / super admin / platform super admin as executive overview (info-only, no forms)
+    const isAdminLike =
+      Boolean((user as any)?.isPlatformSuperAdmin) ||
+      ["administrator", "admin", "super admin", "superadmin", "isp_admin", "isp admin", "global manager", "global admin"].includes(roleName)
+    const matchRole = isAdminLike ? "administrator" : roleName
+    const defaults = WIDGETS_REGISTRY.filter(
+      (w) => w.defaultRoles.includes(matchRole) || w.defaultRoles.includes(matchRole.replace(/\s+/g, ""))
+    )
     const defaultIds = defaults.map(w => w.id)
     
     // Put default widgets at the top
     const sorted = [...defaults, ...WIDGETS_REGISTRY.filter(w => !defaultIds.includes(w.id))]
     setWidgets(sorted)
-    setVisibleIds(defaultIds.length > 0 ? defaultIds : ["calendar", "actions"])
-  }, [roleName])
+    setVisibleIds(defaultIds.length > 0 ? defaultIds : ["summary", "revenue", "calendar", "alerts", "actions"])
+  }, [roleName, user])
 
   // Save changes
   const saveLayout = (newWidgets: WidgetDefinition[], newVisible: string[]) => {
-    const storageKey = `kashtrix-dashboard-v2:${roleName}`
+    const storageKey = `kashtrix-dashboard-v3:${roleName}`
     localStorage.setItem(storageKey, JSON.stringify({
       order: newWidgets.map(w => w.id),
       visible: newVisible
@@ -125,7 +131,7 @@ export function DashboardGrid() {
   }
 
   const handleReset = () => {
-    localStorage.removeItem(`kashtrix-dashboard-v2:${roleName}`)
+    localStorage.removeItem(`kashtrix-dashboard-v3:${roleName}`)
     // Trigger state refresh
     window.location.reload()
   }
