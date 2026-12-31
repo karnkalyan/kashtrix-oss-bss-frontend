@@ -39,15 +39,15 @@ type WidgetDefinition = {
 
 const WIDGETS_REGISTRY: WidgetDefinition[] = [
   { id: "summary", title: "Subscriber & Billing KPIs", subtitle: "Live operational totals from the OSS/BSS database", icon: Gauge, component: StatsCards, defaultRoles: ["administrator", "admin", "super admin", "global manager"], span: "full" },
+  { id: "revenue", title: "Revenue Chart", subtitle: "Billing and collections overview", icon: CreditCard, component: RevenueChart, defaultRoles: ["administrator", "global manager"], span: "wide" },
+  { id: "calendar", title: "Calendar System", subtitle: "Nepali BS / Gregorian AD dual calendar", icon: LayoutGrid, component: CalendarSystemWidget, defaultRoles: ["administrator", "global manager", "support", "marketing", "technical", "field staff"] },
   { id: "bandwidth", title: "Bandwidth Monitor", subtitle: "Real-time traffic throughput", icon: Activity, component: BandwidthMonitor, defaultRoles: ["administrator", "global manager", "technical", "network engineer"] },
   { id: "sessions", title: "Active Sessions", subtitle: "Live subscriber connections", icon: Users, component: ActiveSessions, defaultRoles: ["administrator", "global manager", "technical", "support", "network engineer"] },
-  { id: "revenue", title: "Revenue Chart", subtitle: "Billing and collections overview", icon: CreditCard, component: RevenueChart, defaultRoles: ["administrator", "global manager"], span: "wide" },
   { id: "alerts", title: "Network Alerts", subtitle: "Active system and NOC warnings", icon: Server, component: AlertsPanel, defaultRoles: ["administrator", "global manager", "technical", "support", "network engineer"] },
-  { id: "calendar", title: "Calendar System", subtitle: "Nepali BS / Gregorian AD dual calendar", icon: LayoutGrid, component: CalendarSystemWidget, defaultRoles: ["administrator", "global manager", "support", "marketing", "technical", "field staff"] },
-  { id: "actions", title: "Quick Actions", subtitle: "Common administrative shortcuts", icon: Settings, component: QuickActions, defaultRoles: ["administrator", "global manager", "technical", "support"] },
   { id: "stats", title: "System Resources", subtitle: "Core hardware and memory usage", icon: Server, component: RealTimeStats, defaultRoles: ["administrator", "global manager", "technical"] },
-  { id: "followups", title: "CRM Follow-ups", subtitle: "Recent lead tracking updates", icon: Users, component: UpcomingFollowUps, defaultRoles: ["administrator", "global manager", "marketing", "sales"] },
+  { id: "actions", title: "Quick Actions", subtitle: "Common administrative shortcuts", icon: Settings, component: QuickActions, defaultRoles: ["administrator", "global manager", "technical", "support"] },
   { id: "activity", title: "Operational Activity", subtitle: "Live lead and ticket activity", icon: Activity, component: ActivityFeed, defaultRoles: ["administrator", "global manager"] },
+  { id: "followups", title: "CRM Follow-ups", subtitle: "Recent lead tracking updates", icon: Users, component: UpcomingFollowUps, defaultRoles: ["administrator", "global manager", "marketing", "sales"], span: "wide" },
   { id: "leads", title: "CRM Search", subtitle: "Sales funnel and lead search", icon: Users, component: LeadSearchHero, defaultRoles: ["administrator", "global manager", "marketing", "sales"] },
   { id: "campaigns", title: "Campaign Managers", subtitle: "SMS & WhatsApp operations", icon: MessageSquare, component: SmsCampaign, defaultRoles: ["administrator", "global manager", "marketing"], span: "full" },
 ]
@@ -70,7 +70,7 @@ export function DashboardGrid() {
 
   // Load from localStorage or defaults
   useEffect(() => {
-    const storageKey = `kashtrix-dashboard:${roleName}`
+    const storageKey = `kashtrix-dashboard-v2:${roleName}`
     const saved = localStorage.getItem(storageKey)
     
     if (saved) {
@@ -103,7 +103,7 @@ export function DashboardGrid() {
 
   // Save changes
   const saveLayout = (newWidgets: WidgetDefinition[], newVisible: string[]) => {
-    const storageKey = `kashtrix-dashboard:${roleName}`
+    const storageKey = `kashtrix-dashboard-v2:${roleName}`
     localStorage.setItem(storageKey, JSON.stringify({
       order: newWidgets.map(w => w.id),
       visible: newVisible
@@ -125,7 +125,7 @@ export function DashboardGrid() {
   }
 
   const handleReset = () => {
-    localStorage.removeItem(`kashtrix-dashboard:${roleName}`)
+    localStorage.removeItem(`kashtrix-dashboard-v2:${roleName}`)
     // Trigger state refresh
     window.location.reload()
   }
@@ -168,25 +168,30 @@ export function DashboardGrid() {
   return (
     <Sheet>
       <div className="space-y-5">
-        <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm">
+        <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-4 sm:p-5 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Operations Live
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-mono font-medium text-muted-foreground">
-                  <Clock className="h-3 w-3 text-primary" />
-                  {formatDate(liveNow, { pretty: true })} · {formatTime(liveNow)} ({calendarSystem})
-                </span>
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-[0_8px_20px_-6px_rgba(124,58,237,0.55)]">
+                <LayoutGrid className="h-5 w-5" />
               </div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground capitalize lg:text-[26px]">
-                Welcome back, {user?.name || roleName}
-              </h1>
-              <p className="text-xs sm:text-sm text-muted-foreground">
-                Real-time subscribers, revenue analytics, optical PON health, and live RADIUS telemetry.
-              </p>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Operations Live
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200/70 bg-violet-50/50 px-2.5 py-0.5 text-[11px] font-mono font-medium text-violet-700 dark:border-slate-700 dark:bg-slate-800 dark:text-violet-300">
+                    <Clock className="h-3 w-3" />
+                    {formatDate(liveNow, { pretty: true })} · {formatTime(liveNow)} ({calendarSystem})
+                  </span>
+                </div>
+                <h1 className="text-2xl font-bold tracking-tight text-foreground capitalize lg:text-[26px]">
+                  Welcome back, {user?.name || roleName}
+                </h1>
+                <p className="text-xs sm:text-sm text-muted-foreground">
+                  Real-time subscribers, revenue analytics, optical PON health, and live RADIUS telemetry.
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

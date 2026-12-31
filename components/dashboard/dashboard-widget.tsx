@@ -80,8 +80,8 @@ export function DashboardWidget({
   }
 
   return (
-    <Card className={cn("group overflow-hidden rounded-2xl border-border/70 bg-card/95 shadow-[0_8px_28px_-24px_hsl(var(--foreground))] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg", className)}>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-border/60 bg-card px-4 py-3.5 select-none">
+    <Card className={cn("group overflow-hidden rounded-2xl border-slate-200/80 bg-white/95 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300/80 hover:shadow-[0_14px_30px_-14px_rgba(79,46,229,0.22)] dark:border-slate-800 dark:bg-slate-900/90", className)}>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-violet-100/80 bg-white/90 px-4 py-3.5 select-none dark:border-slate-800 dark:bg-slate-900/90">
         <div className="flex items-center gap-2.5 min-w-0">
           {dragHandleProps && (
             <div {...dragHandleProps} className="cursor-grab active:cursor-grabbing text-muted-foreground/40 group-hover:text-muted-foreground/70 transition-colors p-0.5">
