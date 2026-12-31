@@ -43,6 +43,13 @@ export interface OntProxyStatus {
   targetFound: boolean
   allowedByPolicy: boolean
   blockedReason?: string | null
+  reachable?: boolean
+  diagnosis?: {
+    code: string
+    title: string
+    summary: string
+    actionHint?: string
+  } | null
   target?: {
     protocol: string
     port: number
@@ -50,6 +57,10 @@ export interface OntProxyStatus {
     vendor: string | null
     model: string | null
     status: string | null
+    lastContact?: string | null
+    reachable?: boolean
+    cwmpOpen?: boolean
+    portProbes?: Array<{ port: number; label: string; state: string; latencyMs?: number }>
     source: string
   } | null
   tr069?: {
@@ -127,18 +138,49 @@ function renderHttpStatusBadge(status?: OntProxyStatus | null) {
       </Badge>
     )
   }
-  const enabled = status.tr069?.enabled
-  if (enabled === true) {
+  const acsStatus = String(status.target?.status || "").toLowerCase()
+  if (acsStatus === "offline" || acsStatus === "down") {
     return (
-      <Badge variant="outline" className="text-[10px] border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-        HTTP ON
+      <Badge
+        variant="outline"
+        title={status.diagnosis?.summary || "ONT is currently offline in ACS"}
+        className="text-[10px] border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300"
+      >
+        ONT Offline
       </Badge>
     )
   }
+  const enabled = status.tr069?.enabled
   if (enabled === false) {
     return (
-      <Badge variant="outline" className="text-[10px] border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+      <Badge
+        variant="outline"
+        title={status.diagnosis?.summary || "TR-069 HTTP remote management is disabled"}
+        className="text-[10px] border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+      >
         HTTP OFF
+      </Badge>
+    )
+  }
+  if (status.target?.reachable === true) {
+    return (
+      <Badge
+        variant="outline"
+        title={`Live TCP probe succeeded on ${status.target.protocol.toUpperCase()} :${status.target.port}`}
+        className="text-[10px] border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+      >
+        Reachable :{status.target.port}
+      </Badge>
+    )
+  }
+  if (status.target?.reachable === false) {
+    return (
+      <Badge
+        variant="outline"
+        title={status.diagnosis?.summary || "ONT is online in ACS but web ports are unreachable from proxy server"}
+        className="text-[10px] border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+      >
+        Unreachable
       </Badge>
     )
   }
