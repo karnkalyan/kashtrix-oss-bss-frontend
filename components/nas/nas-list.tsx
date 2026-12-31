@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
 import { CardContainer } from "@/components/ui/card-container"
+import { CustomerStyleChartsRow, CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 import { toast } from "react-hot-toast"
 import { apiRequest } from "@/lib/api"
 import { useConfirmToast } from "@/hooks/use-confirm-toast"
@@ -153,9 +154,71 @@ export function NasList() {
     )
   }
 
+  const activeNasCount = nasList.filter((n) => n.isActive).length
+  const inactiveNasCount = nasList.length - activeNasCount
+  const typeCounts: Record<string, number> = {}
+  for (const n of nasList) {
+    const t = String(n.type || "other").toLowerCase()
+    typeCounts[t] = (typeCounts[t] || 0) + 1
+  }
+
   return (
-    <>
+    <div className="space-y-5">
     <ConfirmDialog />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <CustomerStyleKpiCard
+          label="Total NAS Servers"
+          value={nasList.length}
+          sublabel="FreeRADIUS clients"
+          tone="violet"
+          variant="server"
+          sparkline={[Math.max(1, nasList.length - 1), nasList.length, nasList.length]}
+        />
+        <CustomerStyleKpiCard
+          label="Active NAS"
+          value={activeNasCount}
+          percent={nasList.length > 0 ? Math.round((activeNasCount / nasList.length) * 100) : 0}
+          sublabel="Accepting AAA traffic"
+          tone="emerald"
+          variant="check"
+        />
+        <CustomerStyleKpiCard
+          label="Inactive NAS"
+          value={inactiveNasCount}
+          percent={nasList.length > 0 ? Math.round((inactiveNasCount / nasList.length) * 100) : 0}
+          sublabel="Disabled or offline"
+          tone="rose"
+          variant="alert"
+        />
+        <CustomerStyleKpiCard
+          label="Default NAS"
+          value={nasList.filter((n) => n.isDefault).length}
+          sublabel="Primary provisioning target"
+          tone="cyan"
+          variant="shield"
+        />
+      </div>
+
+      <CustomerStyleChartsRow
+        trendTitle="NAS Inventory Summary"
+        trendPoints={[
+          { label: "Total", value: nasList.length },
+          { label: "Active", value: activeNasCount },
+          { label: "Inactive", value: inactiveNasCount },
+          { label: "Default", value: nasList.filter((n) => n.isDefault).length },
+        ]}
+        donutTitle="NAS Status Distribution"
+        donutSlices={[
+          { label: "Active", value: activeNasCount, color: "#7c3aed" },
+          { label: "Inactive", value: inactiveNasCount, color: "#e11d48" },
+        ]}
+        barTitle="NAS by Vendor Type"
+        barItems={Object.entries(typeCounts).map(([label, value], i) => ({
+          label,
+          value,
+          color: ["#7c3aed", "#4f46e5", "#0891b2", "#10b981"][i % 4],
+        }))}
+      />
     <CardContainer
       title="NAS Devices"
       description="Network Access Servers connected to Radius"
@@ -276,6 +339,6 @@ export function NasList() {
         </div>
       </div>
     </CardContainer>
-    </>
+    </div>
   )
 }

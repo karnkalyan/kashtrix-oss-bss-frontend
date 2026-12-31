@@ -46,7 +46,7 @@ export function PageHeader({
   return (
     <header
       data-ui="page-header"
-      className="app-page-header space-y-3 rounded-2xl border border-violet-200/70 bg-white/95 px-5 py-4 shadow-[0_8px_24px_-14px_rgba(79,46,229,0.18)] dark:border-slate-800 dark:bg-slate-900/90"
+      className="app-page-header space-y-2.5"
     >
       {/* Breadcrumbs */}
       {breadcrumbs && breadcrumbs.length > 0 && (
@@ -74,13 +74,15 @@ export function PageHeader({
       {/* Title Row */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-3.5">
-          {/* Animated Pastel Radial Icon */}
+          {/* Solid Violet Customer-Management Style Icon Badge */}
           {Icon ? (
-            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700 ring-4 ring-violet-50 dark:bg-violet-950/70 dark:text-violet-300 dark:ring-violet-900/30">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-[0_8px_20px_-6px_rgba(124,58,237,0.55)]">
               <Icon className="h-5 w-5" />
             </div>
           ) : (
-            <AnimatedStatIcon tone="violet" variant="activity" className="h-12 w-12" />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-[0_8px_20px_-6px_rgba(124,58,237,0.55)]">
+              <AnimatedStatIcon tone="violet" variant="activity" className="h-8 w-8" />
+            </div>
           )}
 
           {/* Title + Description */}

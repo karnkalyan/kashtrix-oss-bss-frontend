@@ -49,47 +49,51 @@ export function StatsDisplay({
   }
 
   return (
-    <Card className="overflow-hidden rounded-2xl border-violet-200/70 bg-white/95 shadow-[0_8px_24px_-14px_rgba(79,46,229,0.18)] transition-all duration-200 hover:-translate-y-0.5 dark:border-slate-800 dark:bg-slate-900/90">
-      <CardContent className="p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">{title}</p>
-            <p className="data-value mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-foreground">{value}</p>
-
-            {(change || subtitle) && (
-              <div className="flex items-center mt-1.5">
-                {change && (
-                  <div className="flex items-center">
-                    {getChangeIcon()}
-                    <span className={`text-xs font-semibold ml-1 ${getChangeColor()}`}>{change.value}%</span>
-                  </div>
-                )}
-
-                {subtitle && (
-                  <span
-                    className={`text-[11px] text-muted-foreground truncate ${change ? "ml-2" : ""}`}
-                  >
-                    {subtitle}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-
+    <Card className="overflow-hidden rounded-2xl border-slate-200/80 bg-white/95 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.18)] transition-all duration-200 hover:-translate-y-0.5 dark:border-slate-800 dark:bg-slate-900/90">
+      <CardContent className="p-3.5 space-y-2.5">
+        <div className="flex items-center gap-3">
+          {/* Signature Customer-Management LEFT Pastel Radial Icon */}
           <div
-            className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-sm transition-transform duration-200 group-hover/card:scale-105"
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-200 group-hover/card:scale-105"
             style={{
-              backgroundColor: `${iconColor}20`,
-              boxShadow: `0 0 0 5px ${iconColor}12`,
+              backgroundColor: `${iconColor}22`,
+              boxShadow: `0 0 0 4px ${iconColor}12`,
             }}
           >
             <div
-              className="flex h-9 w-9 items-center justify-center rounded-full shadow-sm"
+              className="flex h-8 w-8 items-center justify-center rounded-full shadow-sm"
               style={{ backgroundColor: iconColor }}
             >
               {icon}
             </div>
           </div>
+
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-medium text-muted-foreground truncate">{title}</p>
+            <div className="flex items-baseline justify-between gap-2 mt-0.5">
+              <p className="data-value text-xl font-bold tracking-tight tabular-nums text-foreground truncate">{value}</p>
+              {change && (
+                <span className={`inline-flex items-center text-[11px] font-semibold shrink-0 ${getChangeColor()}`}>
+                  {getChangeIcon()}
+                  <span className="ml-0.5">{change.value}%</span>
+                </span>
+              )}
+            </div>
+            {subtitle && (
+              <p className="text-[10.5px] text-muted-foreground truncate mt-0.5">{subtitle}</p>
+            )}
+          </div>
+        </div>
+
+        {/* Thin Colored Bottom Progress Accent */}
+        <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div
+            className="h-full rounded-full transition-all duration-500"
+            style={{
+              width: change ? `${Math.min(100, Math.max(12, Math.abs(change.value)))}%` : "100%",
+              backgroundColor: iconColor,
+            }}
+          />
         </div>
       </CardContent>
     </Card>

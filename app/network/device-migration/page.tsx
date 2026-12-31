@@ -35,6 +35,10 @@ import {
 import { apiRequest } from "@/lib/api"
 import { toast } from "react-hot-toast"
 import {
+  CustomerStyleChartsRow,
+  CustomerStyleKpiCard,
+} from "@/components/ui/customer-style-kit"
+import {
   AlertTriangle,
   ArrowRight,
   ArrowRightLeft,
@@ -116,6 +120,8 @@ interface ResolutionSummary {
 interface PlannedOnt {
   sourceOntDbId: number
   serialNumber: string
+  rawSourceSerial?: string
+  snAutoFormatted?: boolean
   macAddress: string
   sourceEponMac?: string
   sourceMacColon?: string
@@ -150,6 +156,15 @@ interface MigrationPlan {
     fields: FieldSchema[]
   }
   boardWarnings: string[]
+  snPattern?: {
+    label: string
+    defaultFormat: string
+    example: string
+    altExample?: string
+    separator: string
+    rule: string
+  }
+  snAutoFormattedCount?: number
   resolutionSummary?: ResolutionSummary | null
   detectedDefaults?: {
     lineProfileId?: string
@@ -510,6 +525,10 @@ export default function DeviceMigrationPage() {
           title="OLT & Device Migration Engine"
           description="Migrate ONTs across OLT vendors & PON technologies (e.g. VSOL ↔ BDCOM, BDCOM EPON → Huawei GPON) with multi-service-port / multi-GEM / multi-VLAN mapping, strict validation, per-ONT overrides, and vendor CLI generation."
           icon={ArrowRightLeft}
+          breadcrumbs={[
+            { label: "Network & Optical Plant", href: "/fiber/map" },
+            { label: "OLT / Device Migration" },
+          ]}
           actions={[
             {
               label: "Refresh OLTs",
@@ -518,6 +537,67 @@ export default function DeviceMigrationPage() {
               icon: <RefreshCw className={`mr-2 h-4 w-4 ${loadingOlts ? "animate-spin" : ""}`} />,
             },
           ]}
+        />
+
+        {/* Customer-Management Style KPI Cards */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <CustomerStyleKpiCard
+            label="Available OLTs"
+            value={olts.length}
+            sublabel={`${olts.reduce((s, o) => s + Number(o.ontCount || 0), 0)} total ONTs indexed`}
+            tone="violet"
+            variant="server"
+            sparkline={[Math.max(1, olts.length - 2), Math.max(1, olts.length - 1), olts.length, olts.length]}
+          />
+          <CustomerStyleKpiCard
+            label="Source ONTs Loaded"
+            value={plan ? plan.totalOnts : sourceOlt?.ontCount ?? 0}
+            percent={plan ? Math.round((plan.readyCount / Math.max(1, plan.totalOnts)) * 100) : 0}
+            sublabel={plan ? `${plan.readyCount} ready · ${plan.incompleteCount} missing` : "Select OLTs & validate"}
+            tone="emerald"
+            variant="check"
+          />
+          <CustomerStyleKpiCard
+            label="Service Ports Planned"
+            value={plan ? plan.totalServicePorts : defaultServicePorts.length}
+            sublabel={plan?.snPattern ? `${plan.snPattern.label}: ${plan.snPattern.example}` : "Multi-VLAN / GEM mapping"}
+            tone="cyan"
+            variant="wifi"
+          />
+          <CustomerStyleKpiCard
+            label="Auto-Formatted SNs"
+            value={plan?.snAutoFormattedCount ?? 0}
+            percent={plan && plan.totalOnts > 0 ? Math.round(((plan.snAutoFormattedCount ?? 0) / plan.totalOnts) * 100) : 0}
+            sublabel={plan?.snPattern?.separator === "" ? 'Stripped ":" for target OLT' : "Vendor pattern normalized"}
+            tone="amber"
+            variant="shield"
+          />
+        </div>
+
+        <CustomerStyleChartsRow
+          trendTitle="Migration Jobs & Readiness"
+          trendPoints={
+            jobs.length >= 2
+              ? jobs.slice(0, 6).reverse().map((j) => ({ label: `#${j.id}`, value: j.totalOnts }))
+              : [
+                  { label: "OLTs", value: olts.length },
+                  { label: "Loaded", value: plan?.totalOnts ?? 0 },
+                  { label: "Ready", value: plan?.readyCount ?? 0 },
+                  { label: "Ports", value: plan?.totalServicePorts ?? 0 },
+                ]
+          }
+          donutTitle="ONT Validation Mix"
+          donutSlices={[
+            { label: "Ready ONTs", value: plan?.readyCount ?? olts.length, color: "#7c3aed" },
+            { label: "Incomplete", value: plan?.incompleteCount ?? 0, color: "#e11d48" },
+            { label: "SN Reformatted", value: plan?.snAutoFormattedCount ?? 0, color: "#f59e0b" },
+          ]}
+          barTitle="Top OLTs by ONT Count"
+          barItems={olts.slice(0, 5).map((o, i) => ({
+            label: o.name.slice(0, 10),
+            value: o.ontCount,
+            color: ["#7c3aed", "#4f46e5", "#0891b2", "#10b981", "#f59e0b"][i % 5],
+          }))}
         />
 
         {/* Step 1: Source -> Target OLT Selection */}
@@ -768,6 +848,35 @@ export default function DeviceMigrationPage() {
                         />
                       </div>
                     ))}
+                  {plan.targetTech === "GPON" && (
+                    <div className="space-y-1">
+                      <Label className="text-xs">
+                        Target SN Pattern ({plan.snPattern?.label || plan.schema.label})
+                      </Label>
+                      <Select
+                        value={defaults.snFormat || "auto"}
+                        onValueChange={(v) => setDefaults((prev) => ({ ...prev, snFormat: v }))}
+                      >
+                        <SelectTrigger className="h-8 text-xs font-mono">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="auto">
+                            Auto ({plan.snPattern?.example || "HWTC0D588C9C"})
+                          </SelectItem>
+                          <SelectItem value="ascii12">
+                            12-char no &quot;:&quot; (HWTC0D588C9C)
+                          </SelectItem>
+                          <SelectItem value="hex16">
+                            16-hex (485754430D588C9C)
+                          </SelectItem>
+                          <SelectItem value="colon4_8">
+                            Colon 4:8 (HWTC:0D588C9C)
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                   <div className="flex flex-col justify-end gap-1.5 pb-1">
                     <label className="flex items-center gap-2 text-xs cursor-pointer">
                       <Checkbox
@@ -999,6 +1108,16 @@ export default function DeviceMigrationPage() {
                                   placeholder={f.placeholder}
                                   className={`h-7 text-xs font-mono ${isMissing ? "border-rose-500 ring-1 ring-rose-500/40" : ""}`}
                                 />
+                                {f.key === "serialNumber" && row.snAutoFormatted && row.rawSourceSerial && (
+                                  <div className="mt-1 flex items-center gap-1 text-[9.5px]">
+                                    <Badge
+                                      variant="outline"
+                                      className="px-1.5 py-0 text-[9px] font-mono border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-300"
+                                    >
+                                      {row.rawSourceSerial} → {row.serialNumber}
+                                    </Badge>
+                                  </div>
+                                )}
                                 {showSnResolution && row.identifierResolution && (
                                   <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
                                     <Badge

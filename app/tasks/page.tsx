@@ -86,6 +86,7 @@ import { useAuth } from "@/contexts/AuthContext"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { openDirectionsFromCurrentLocation } from "@/lib/directions"
+import { CustomerStyleKpiCard } from "@/components/ui/customer-style-kit"
 
 interface TaskActivityLog {
   id: number
@@ -1224,20 +1225,48 @@ export default function TasksPage() {
               </div>
             </div>
 
-            {/* KPI Cards */}
+            {/* Customer-Management Style Animated KPI Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-              {[
-                { label: "Total Tasks", val: widgetStats.total, color: "text-slate-800 bg-slate-50 dark:bg-slate-900 dark:text-slate-200" },
-                { label: "Pending", val: widgetStats.pending, color: "text-blue-600 bg-blue-50/50 dark:bg-blue-900/10" },
-                { label: "In Progress", val: widgetStats.progress, color: "text-amber-600 bg-amber-50/50 dark:bg-amber-900/10" },
-                { label: "Completed", val: widgetStats.completed, color: "text-green-600 bg-green-50/50 dark:bg-green-900/10" },
-                { label: "Overdue", val: widgetStats.overdue, color: "text-rose-600 bg-rose-50/50 dark:bg-rose-900/10" }
-              ].map((kpi) => (
-                <div key={kpi.label} className={`rounded-xl border p-4 shadow-sm ${kpi.color}`}>
-                  <p className="text-xs uppercase tracking-wider font-bold opacity-80">{kpi.label}</p>
-                  <p className="text-3xl font-extrabold mt-1">{kpi.val}</p>
-                </div>
-              ))}
+              <CustomerStyleKpiCard
+                label="Total Tasks"
+                value={widgetStats.total}
+                sublabel="All field operations"
+                tone="violet"
+                variant="activity"
+                sparkline={[Math.max(1, widgetStats.total - 3), Math.max(1, widgetStats.total - 1), widgetStats.total]}
+              />
+              <CustomerStyleKpiCard
+                label="Pending"
+                value={widgetStats.pending}
+                percent={widgetStats.total > 0 ? Math.round((widgetStats.pending / widgetStats.total) * 100) : 0}
+                sublabel="Scheduled & queued"
+                tone="cyan"
+                variant="alert"
+              />
+              <CustomerStyleKpiCard
+                label="In Progress"
+                value={widgetStats.progress}
+                percent={widgetStats.total > 0 ? Math.round((widgetStats.progress / widgetStats.total) * 100) : 0}
+                sublabel="Active on site"
+                tone="amber"
+                variant="wrench"
+              />
+              <CustomerStyleKpiCard
+                label="Completed"
+                value={widgetStats.completed}
+                percent={widgetStats.total > 0 ? Math.round((widgetStats.completed / widgetStats.total) * 100) : 0}
+                sublabel="Verified done"
+                tone="emerald"
+                variant="check"
+              />
+              <CustomerStyleKpiCard
+                label="Overdue"
+                value={widgetStats.overdue}
+                percent={widgetStats.total > 0 ? Math.round((widgetStats.overdue / widgetStats.total) * 100) : 0}
+                sublabel="Needs escalation"
+                tone="rose"
+                variant="alert"
+              />
             </div>
 
             {/* Charts section */}

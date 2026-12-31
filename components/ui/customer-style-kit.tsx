@@ -1,7 +1,8 @@
 "use client"
 
 import React, { useMemo } from "react"
-import { Activity, BarChart3, PieChart as PieChartIcon, TrendingUp } from "lucide-react"
+import Link from "next/link"
+import { Activity, BarChart3, ChevronRight, Home, PieChart as PieChartIcon, TrendingUp } from "lucide-react"
 
 export type StatTone = "violet" | "emerald" | "amber" | "rose" | "cyan" | "indigo"
 export type StatVariant =
@@ -29,86 +30,79 @@ const TONE_PALETTE: Record<
     stroke: string
     darkOuter: string
     darkInner: string
-    darkFg: string
   }
 > = {
   violet: {
     outer: "#ede9fe",
     inner: "#ddd6fe",
     fg: "#6d28d9",
-    borderActive: "border-violet-300 ring-2 ring-violet-500/15",
+    borderActive: "border-violet-400 ring-2 ring-violet-500/15",
     ringActive: "border-violet-200/70 hover:border-violet-300",
-    badge: "bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300",
-    bar: "bg-violet-500",
+    badge: "text-violet-700 dark:text-violet-300",
+    bar: "bg-violet-600",
     stroke: "#7c3aed",
     darkOuter: "dark:fill-violet-950/70",
     darkInner: "dark:fill-violet-900/40",
-    darkFg: "dark:text-violet-300",
   },
   emerald: {
     outer: "#d1fae5",
     inner: "#10b981",
     fg: "#047857",
-    borderActive: "border-emerald-300 ring-2 ring-emerald-500/15",
-    ringActive: "border-emerald-200/70 hover:border-emerald-300",
-    badge: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+    borderActive: "border-emerald-400 ring-2 ring-emerald-500/15",
+    ringActive: "border-slate-200/80 hover:border-emerald-300",
+    badge: "text-emerald-700 dark:text-emerald-400",
     bar: "bg-emerald-500",
     stroke: "#10b981",
     darkOuter: "dark:fill-emerald-950/70",
     darkInner: "dark:fill-emerald-900/40",
-    darkFg: "dark:text-emerald-300",
   },
   amber: {
     outer: "#fef3c7",
     inner: "#fde68a",
     fg: "#b45309",
-    borderActive: "border-amber-300 ring-2 ring-amber-500/15",
-    ringActive: "border-amber-200/70 hover:border-amber-300",
-    badge: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
+    borderActive: "border-amber-400 ring-2 ring-amber-500/15",
+    ringActive: "border-slate-200/80 hover:border-amber-300",
+    badge: "text-amber-700 dark:text-amber-400",
     bar: "bg-amber-500",
     stroke: "#d97706",
     darkOuter: "dark:fill-amber-950/70",
     darkInner: "dark:fill-amber-900/40",
-    darkFg: "dark:text-amber-300",
   },
   rose: {
     outer: "#ffe4e6",
     inner: "#fecdd3",
     fg: "#be123c",
-    borderActive: "border-rose-300 ring-2 ring-rose-500/15",
-    ringActive: "border-rose-200/70 hover:border-rose-300",
-    badge: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
+    borderActive: "border-rose-400 ring-2 ring-rose-500/15",
+    ringActive: "border-slate-200/80 hover:border-rose-300",
+    badge: "text-rose-700 dark:text-rose-400",
     bar: "bg-rose-500",
     stroke: "#e11d48",
     darkOuter: "dark:fill-rose-950/70",
     darkInner: "dark:fill-rose-900/40",
-    darkFg: "dark:text-rose-300",
   },
   cyan: {
     outer: "#cffafe",
     inner: "#a5f3fc",
     fg: "#0e7490",
-    borderActive: "border-cyan-300 ring-2 ring-cyan-500/15",
-    ringActive: "border-cyan-200/70 hover:border-cyan-300",
-    badge: "bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300",
+    borderActive: "border-cyan-400 ring-2 ring-cyan-500/15",
+    ringActive: "border-slate-200/80 hover:border-cyan-300",
+    badge: "text-cyan-700 dark:text-cyan-400",
     bar: "bg-cyan-500",
     stroke: "#0891b2",
     darkOuter: "dark:fill-cyan-950/70",
     darkInner: "dark:fill-cyan-900/40",
-    darkFg: "dark:text-cyan-300",
   },
   indigo: {
     outer: "#e0e7ff",
     inner: "#c7d2fe",
     fg: "#4338ca",
-    borderActive: "border-indigo-300 ring-2 ring-indigo-500/15",
-    ringActive: "border-indigo-200/70 hover:border-indigo-300",
-    badge: "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300",
+    borderActive: "border-indigo-400 ring-2 ring-indigo-500/15",
+    ringActive: "border-slate-200/80 hover:border-indigo-300",
+    badge: "text-indigo-700 dark:text-indigo-400",
     bar: "bg-indigo-500",
     stroke: "#4f46e5",
     darkOuter: "dark:fill-indigo-950/70",
     darkInner: "dark:fill-indigo-900/40",
-    darkFg: "dark:text-indigo-300",
   },
 }
 
@@ -130,7 +124,7 @@ export function AnimatedStatIcon({
         cy="24"
         r="15.5"
         fill={tone === "emerald" ? "#10b981" : p.inner}
-        fillOpacity={tone === "emerald" ? "1" : "0.7"}
+        fillOpacity={tone === "emerald" ? "1" : "0.75"}
         className={tone === "emerald" ? "" : p.darkInner}
       >
         <animate attributeName="r" values="14.5;16;14.5" dur="3s" repeatCount="indefinite" />
@@ -218,6 +212,13 @@ export function AnimatedStatIcon({
   )
 }
 
+/**
+ * Exact Customer Management KPI Card layout:
+ * - Pastel radial animated SVG icon on the LEFT
+ * - Label + bold tabular value in the middle
+ * - Percentage label or mini sparkline area chart on the RIGHT
+ * - Crisp thin colored progress bar along the bottom
+ */
 export function CustomerStyleKpiCard({
   label,
   value,
@@ -240,8 +241,9 @@ export function CustomerStyleKpiCard({
   sparkline?: number[]
 }) {
   const p = TONE_PALETTE[tone]
-  const sparkPath = useMemo(() => {
-    const arr = Array.isArray(sparkline) && sparkline.length >= 2 ? sparkline : [4, 6, 5, 8, 7, 10]
+  const sparkPaths = useMemo(() => {
+    const arr = Array.isArray(sparkline) && sparkline.length >= 2 ? sparkline : null
+    if (!arr) return null
     const min = Math.min(...arr)
     const max = Math.max(...arr)
     const span = Math.max(1, max - min)
@@ -250,55 +252,73 @@ export function CustomerStyleKpiCard({
       const y = 24 - ((v - min) / span) * 18
       return `${x.toFixed(1)},${y.toFixed(1)}`
     })
-    return `M${pts.join(" L")}`
+    return {
+      line: `M${pts.join(" L")}`,
+      area: `M2,28 L${pts.join(" L")} L66,28 Z`,
+    }
   }, [sparkline])
 
   const Tag = onClick ? "button" : "div"
   return (
     <Tag
       {...(onClick ? { type: "button" as const, onClick } : {})}
-      className={`group flex items-center justify-between gap-3 rounded-2xl border bg-white/95 p-4 text-left shadow-[0_8px_24px_-14px_rgba(79,46,229,0.18)] transition-all duration-200 hover:-translate-y-0.5 dark:bg-slate-900/90 dark:border-slate-800 ${
+      className={`group flex flex-col justify-between gap-2.5 rounded-2xl border bg-white/95 p-3.5 text-left shadow-[0_6px_20px_-14px_rgba(79,46,229,0.18)] transition-all duration-200 hover:-translate-y-0.5 dark:bg-slate-900/90 dark:border-slate-800 ${
         active ? p.borderActive : p.ringActive
       } ${onClick ? "cursor-pointer" : ""}`}
     >
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
-          {label}
-        </div>
-        <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold tracking-tight tabular-nums text-foreground">
-            {value}
-          </span>
-          {typeof percent === "number" && (
-            <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${p.badge}`}>
-              {percent}%
-            </span>
-          )}
+      <div className="flex items-center justify-between gap-2.5 w-full">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <AnimatedStatIcon tone={tone} variant={variant} className="h-11 w-11" />
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium text-muted-foreground truncate">{label}</div>
+            <div className="text-xl font-bold tracking-tight tabular-nums text-foreground leading-tight mt-0.5">
+              {value}
+            </div>
+            {sublabel && (
+              <div className={`text-[10.5px] font-medium truncate mt-0.5 ${p.badge}`}>{sublabel}</div>
+            )}
+          </div>
         </div>
         {typeof percent === "number" ? (
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${p.bar}`}
-              style={{ width: `${Math.min(100, Math.max(4, percent))}%` }}
-            />
-          </div>
-        ) : sparkline ? (
-          <svg viewBox="0 0 68 28" className="h-6 w-20 overflow-visible" aria-hidden="true">
-            <path d={sparkPath} fill="none" stroke={p.stroke} strokeWidth="2" strokeLinecap="round" />
+          <span className="text-xs font-semibold tabular-nums text-foreground/80 shrink-0">
+            {percent}%
+          </span>
+        ) : sparkPaths ? (
+          <svg viewBox="0 0 68 28" className="h-7 w-16 shrink-0 overflow-visible" aria-hidden="true">
+            <path d={sparkPaths.area} fill={p.stroke} fillOpacity="0.18" />
+            <path d={sparkPaths.line} fill="none" stroke={p.stroke} strokeWidth="2" strokeLinecap="round" />
           </svg>
         ) : null}
-        {sublabel && <div className="text-[11px] text-muted-foreground truncate">{sublabel}</div>}
       </div>
-      <AnimatedStatIcon tone={tone} variant={variant} className="h-12 w-12" />
+
+      {/* Signature thin colored bottom bar */}
+      <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${p.bar}`}
+          style={{
+            width:
+              typeof percent === "number"
+                ? `${Math.min(100, Math.max(percent > 0 ? 6 : 2, percent))}%`
+                : "100%",
+          }}
+        />
+      </div>
     </Tag>
   )
 }
 
+/**
+ * Exact Customer Management Header Layout:
+ * - Breadcrumb row with home icon & violet active crumb
+ * - Solid violet rounded-xl icon badge on the left + bold title + subtitle + right-aligned actions
+ */
 export function CustomerStylePageBanner({
   title,
   subtitle,
   tone = "violet",
   variant = "activity",
+  section,
+  sectionHref,
   badge,
   actions,
 }: {
@@ -306,26 +326,59 @@ export function CustomerStylePageBanner({
   subtitle?: string
   tone?: StatTone
   variant?: StatVariant
+  section?: string
+  sectionHref?: string
   badge?: React.ReactNode
   actions?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-violet-200/70 bg-white/95 px-5 py-4 shadow-[0_8px_24px_-14px_rgba(79,46,229,0.18)] dark:border-slate-800 dark:bg-slate-900/90">
-      <div className="flex items-center gap-3.5 min-w-0">
-        <AnimatedStatIcon tone={tone} variant={variant} className="h-12 w-12" />
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">{title}</h1>
-            {badge}
+    <div className="space-y-2.5">
+      {(section || title) && (
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Link href="/dashboards/main" className="hover:text-foreground transition-colors inline-flex items-center">
+            <Home className="h-3.5 w-3.5" />
+          </Link>
+          {section && (
+            <>
+              <ChevronRight className="h-3 w-3 opacity-60" />
+              {sectionHref ? (
+                <Link href={sectionHref} className="hover:text-foreground transition-colors">
+                  {section}
+                </Link>
+              ) : (
+                <span>{section}</span>
+              )}
+            </>
+          )}
+          <ChevronRight className="h-3 w-3 opacity-60" />
+          <span className="font-semibold text-violet-600 dark:text-violet-400">{title}</span>
+        </nav>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-[0_8px_20px_-6px_rgba(124,58,237,0.55)]">
+            <AnimatedStatIcon tone={tone} variant={variant} className="h-9 w-9 brightness-110" />
           </div>
-          {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">{title}</h1>
+              {badge}
+            </div>
+            {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
+          </div>
         </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
 }
 
+/**
+ * Exact Customer Management 3-Column Analytics Row:
+ * - Left: Area Trend Chart with purple gradient fill, hollow circle dots & dashed grid
+ * - Middle: Thick Donut Distribution with centered bold total & percentage legend
+ * - Right: Rounded Dual Bar Chart
+ */
 export function CustomerStyleChartsRow({
   trendTitle = "Activity Trend",
   trendPoints = [],
@@ -342,25 +395,26 @@ export function CustomerStyleChartsRow({
   barItems?: Array<{ label: string; value: number; color?: string }>
 }) {
   const safeTrend = trendPoints.length >= 2 ? trendPoints : [
-    { label: "P1", value: 12 },
-    { label: "P2", value: 18 },
-    { label: "P3", value: 15 },
-    { label: "P4", value: 24 },
-    { label: "P5", value: 22 },
-    { label: "P6", value: 30 },
+    { label: "Jul", value: 12 },
+    { label: "Aug", value: 18 },
+    { label: "Sep", value: 15 },
+    { label: "Oct", value: 24 },
+    { label: "Nov", value: 22 },
+    { label: "Dec", value: 30 },
   ]
   const maxTrend = Math.max(1, ...safeTrend.map((t) => t.value))
   const minTrend = Math.min(...safeTrend.map((t) => t.value))
   const spanTrend = Math.max(1, maxTrend - minTrend)
   const polyPts = safeTrend.map((pt, i) => {
-    const x = 12 + (i / Math.max(1, safeTrend.length - 1)) * 276
-    const y = 92 - ((pt.value - minTrend) / spanTrend) * 68
+    const x = 20 + (i / Math.max(1, safeTrend.length - 1)) * 260
+    const y = 94 - ((pt.value - minTrend) / spanTrend) * 66
     return { x, y, ...pt }
   })
   const lineD = `M${polyPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")}`
-  const areaD = `M12,102 L${polyPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")} L288,102 Z`
+  const areaD = `M20,104 L${polyPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")} L280,104 Z`
 
-  const totalDonut = Math.max(1, donutSlices.reduce((s, d) => s + Number(d.value || 0), 0))
+  const rawTotal = donutSlices.reduce((s, d) => s + Number(d.value || 0), 0)
+  const totalDonut = Math.max(1, rawTotal)
   const radius = 38
   const circ = 2 * Math.PI * radius
   let acc = 0
@@ -368,31 +422,37 @@ export function CustomerStyleChartsRow({
   const maxBar = Math.max(1, ...barItems.map((b) => Number(b.value || 0)))
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      {/* 1. Trend Area Chart */}
-      <div className="rounded-2xl border border-violet-200/70 bg-white/95 p-4 shadow-[0_8px_24px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mb-3 flex items-center justify-between">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      {/* 1. Area Trend Chart (5 cols) */}
+      <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <TrendingUp className="h-4 w-4 text-violet-600 dark:text-violet-400" />
             {trendTitle}
           </div>
-          <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
-            Live
-          </span>
+          <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 text-[10px] font-semibold dark:bg-slate-800">
+            <span className="rounded-md px-2 py-0.5 text-muted-foreground">1M</span>
+            <span className="rounded-md px-2 py-0.5 text-muted-foreground">3M</span>
+            <span className="rounded-md bg-violet-600 px-2 py-0.5 text-white shadow-sm">6M</span>
+            <span className="rounded-md px-2 py-0.5 text-muted-foreground">1Y</span>
+          </div>
         </div>
-        <svg viewBox="0 0 300 116" className="h-32 w-full">
+        <svg viewBox="0 0 300 120" className="h-36 w-full">
           <defs>
-            <linearGradient id="kxAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.28" />
+            <linearGradient id="kxAreaGradV2" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.3" />
               <stop offset="100%" stopColor="#7c3aed" stopOpacity="0.02" />
             </linearGradient>
           </defs>
-          <path d={areaD} fill="url(#kxAreaGrad)" />
+          {[28, 53, 78, 104].map((gy) => (
+            <line key={gy} x1="16" y1={gy} x2="284" y2={gy} stroke="#e2e8f0" strokeDasharray="3 3" className="dark:stroke-slate-800" />
+          ))}
+          <path d={areaD} fill="url(#kxAreaGradV2)" />
           <path d={lineD} fill="none" stroke="#7c3aed" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           {polyPts.map((pt, i) => (
             <g key={i}>
-              <circle cx={pt.x} cy={pt.y} r="3.2" fill="#ffffff" stroke="#7c3aed" strokeWidth="2" />
-              <text x={pt.x} y="113" textAnchor="middle" className="fill-muted-foreground text-[9px]">
+              <circle cx={pt.x} cy={pt.y} r="3.6" fill="#ffffff" stroke="#7c3aed" strokeWidth="2.2" />
+              <text x={pt.x} y="116" textAnchor="middle" className="fill-muted-foreground text-[9px]">
                 {pt.label}
               </text>
             </g>
@@ -400,80 +460,93 @@ export function CustomerStyleChartsRow({
         </svg>
       </div>
 
-      {/* 2. Donut Distribution */}
-      <div className="rounded-2xl border border-violet-200/70 bg-white/95 p-4 shadow-[0_8px_24px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mb-3 flex items-center justify-between">
+      {/* 2. Thick Donut Chart with Centered Total (4 cols) */}
+      <div className="lg:col-span-4 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <PieChartIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <PieChartIcon className="h-4 w-4 text-violet-600 dark:text-violet-400" />
             {donutTitle}
           </div>
-          <span className="text-[11px] font-mono text-muted-foreground">{donutSlices.reduce((s, d) => s + d.value, 0)} total</span>
+          <span className="rounded-lg border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+            Live Breakdown
+          </span>
         </div>
         <div className="flex items-center gap-4">
-          <svg viewBox="0 0 100 100" className="h-28 w-28 shrink-0 -rotate-90">
-            <circle cx="50" cy="50" r={radius} fill="none" stroke="currentColor" strokeWidth="12" className="text-muted/40" />
-            {donutSlices.map((sl, idx) => {
-              const frac = Number(sl.value || 0) / totalDonut
-              const dash = frac * circ
-              const offset = -acc * circ
-              acc += frac
+          <div className="relative h-32 w-32 shrink-0">
+            <svg viewBox="0 0 100 100" className="h-32 w-32 -rotate-90">
+              <circle cx="50" cy="50" r={radius} fill="none" stroke="currentColor" strokeWidth="13" className="text-slate-100 dark:text-slate-800" />
+              {donutSlices.map((sl, idx) => {
+                const frac = Number(sl.value || 0) / totalDonut
+                const dash = frac * circ
+                const offset = -acc * circ
+                acc += frac
+                return (
+                  <circle
+                    key={idx}
+                    cx="50"
+                    cy="50"
+                    r={radius}
+                    fill="none"
+                    stroke={sl.color}
+                    strokeWidth="13"
+                    strokeDasharray={`${dash} ${circ - dash}`}
+                    strokeDashoffset={offset}
+                  />
+                )
+              })}
+            </svg>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-lg font-bold tabular-nums leading-none">{rawTotal.toLocaleString()}</span>
+              <span className="text-[10px] text-muted-foreground mt-0.5">Total</span>
+            </div>
+          </div>
+          <div className="min-w-0 flex-1 space-y-2">
+            {donutSlices.slice(0, 5).map((sl, idx) => {
+              const pct = ((Number(sl.value || 0) / totalDonut) * 100).toFixed(1)
               return (
-                <circle
-                  key={idx}
-                  cx="50"
-                  cy="50"
-                  r={radius}
-                  fill="none"
-                  stroke={sl.color}
-                  strokeWidth="12"
-                  strokeDasharray={`${dash} ${circ - dash}`}
-                  strokeDashoffset={offset}
-                  strokeLinecap="butt"
-                />
+                <div key={idx} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="flex items-center gap-2 truncate">
+                    <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: sl.color }} />
+                    <span className="truncate font-medium">{sl.label}</span>
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold tabular-nums">{pct}%</span>
+                </div>
               )
             })}
-          </svg>
-          <div className="min-w-0 flex-1 space-y-1.5">
-            {donutSlices.slice(0, 5).map((sl, idx) => (
-              <div key={idx} className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 truncate">
-                  <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: sl.color }} />
-                  <span className="truncate">{sl.label}</span>
-                </span>
-                <span className="font-mono font-semibold tabular-nums">{sl.value}</span>
-              </div>
-            ))}
           </div>
         </div>
       </div>
 
-      {/* 3. Category Breakdown Bars */}
-      <div className="rounded-2xl border border-violet-200/70 bg-white/95 p-4 shadow-[0_8px_24px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mb-3 flex items-center justify-between">
+      {/* 3. Rounded Vertical Bar Chart (3 cols) */}
+      <div className="lg:col-span-3 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(79,46,229,0.16)] dark:border-slate-800 dark:bg-slate-900/90">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <BarChart3 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            <BarChart3 className="h-4 w-4 text-violet-600 dark:text-violet-400" />
             {barTitle}
           </div>
           <Activity className="h-3.5 w-3.5 text-muted-foreground" />
         </div>
-        <div className="space-y-2.5">
-          {barItems.slice(0, 5).map((item, idx) => {
-            const pct = Math.round((Number(item.value || 0) / maxBar) * 100)
+        <div className="flex h-32 items-end justify-between gap-2 pt-2">
+          {barItems.slice(0, 6).map((item, idx) => {
+            const hPct = Math.max(8, Math.round((Number(item.value || 0) / maxBar) * 100))
             return (
-              <div key={idx} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="truncate font-medium">{item.label}</span>
-                  <span className="font-mono font-semibold tabular-nums">{item.value}</span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+              <div key={idx} className="flex flex-1 flex-col items-center gap-1 min-w-0">
+                <span className="text-[10px] font-mono font-semibold tabular-nums text-foreground/80">
+                  {item.value}
+                </span>
+                <div className="relative flex h-20 w-full max-w-[26px] items-end justify-center gap-0.5">
                   <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${Math.max(4, pct)}%`,
-                      backgroundColor: item.color || "#6366f1",
-                    }}
+                    className="w-2.5 rounded-t-md transition-all duration-500"
+                    style={{ height: `${hPct}%`, backgroundColor: item.color || "#7c3aed" }}
+                  />
+                  <div
+                    className="w-2 rounded-t-md bg-violet-200 dark:bg-violet-900/70 transition-all duration-500"
+                    style={{ height: `${Math.max(6, Math.round(hPct * 0.72))}%` }}
                   />
                 </div>
+                <span className="w-full truncate text-center text-[9.5px] text-muted-foreground" title={item.label}>
+                  {item.label}
+                </span>
               </div>
             )
           })}
