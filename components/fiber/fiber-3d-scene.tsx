@@ -81,10 +81,9 @@ interface Fiber3DSceneProps {
   onDispatchAiFieldStaff?: (payload: any) => Promise<any>
   onInteractAiFieldStaff?: (payload: {
     agentId: number
-    channel: "call" | "message" | "email"
-    message?: string
+    mode: "call" | "message" | "email"
+    message: string
     subject?: string
-    area?: string
   }) => Promise<any>
   onCreateAiFieldStaff?: (payload: {
     name: string
@@ -294,6 +293,12 @@ export default function Fiber3DScene({
   const [interactSubject, setInteractSubject] = useState("")
   const [interacting, setInteracting] = useState(false)
   const [interactFeedback, setInteractFeedback] = useState<string | null>(null)
+  const [agentThreads, setAgentThreads] = useState<
+    Record<number, Array<{ id: string; mode: string; userText: string; replyText: string; time: string }>>
+  >({})
+  const aiFieldStaffRef = useRef<any[]>(aiFieldStaff)
+  aiFieldStaffRef.current = aiFieldStaff
+  const aiAgentTrackersRef = useRef<any[]>([])
   const [assignAreaInput, setAssignAreaInput] = useState("")
   const [assignLevelInput, setAssignLevelInput] = useState<"SENIOR" | "JUNIOR" | "SUPPORTER">("JUNIOR")
   const [showCreateStaffModal, setShowCreateStaffModal] = useState(false)
@@ -1535,6 +1540,7 @@ export default function Fiber3DScene({
       emailProp: THREE.Group
       chatProp: THREE.Group
       splicerSpark: THREE.Mesh
+      actionSprites: Record<string, THREE.Sprite>
       waypoints3D: THREE.Vector3[]
       wpIndex: number
       wpProgress: number
@@ -1542,9 +1548,11 @@ export default function Fiber3DScene({
       speedMetersPerSec: number
     }
     const aiAgentTrackers: AiAgentTracker[] = []
+    aiAgentTrackersRef.current = aiAgentTrackers
     agentPosByIdRef.current.clear()
 
-    if (showAiCrew && Array.isArray(aiFieldStaff) && aiFieldStaff.length > 0) {
+    const currentStaffList = aiFieldStaffRef.current
+    if (showAiCrew && Array.isArray(currentStaffList) && currentStaffList.length > 0) {
       const legGeo = new THREE.BoxGeometry(0.42, 1.35, 0.42)
       const armGeo = new THREE.BoxGeometry(0.36, 1.25, 0.36)
       const torsoGeo = new THREE.BoxGeometry(1.15, 1.45, 0.65)
@@ -1558,7 +1566,7 @@ export default function Fiber3DScene({
       const visorMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85 })
       const tabletMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.45 })
 
-      aiFieldStaff.forEach((agent, aIdx) => {
+      currentStaffList.forEach((agent, aIdx) => {
         const isFault = agent.state === "DISPATCHED_FAULT"
         const [ax, az] = project(Number(agent.latitude), Number(agent.longitude))
         if (!Number.isFinite(ax) || !Number.isFinite(az)) return
@@ -1755,6 +1763,24 @@ export default function Fiber3DScene({
           }
         }
 
+        const actionSprites: Record<string, THREE.Sprite> = {}
+        const actionDefs: Array<[string, string, string]> = [
+          ["ON_CALL", "📞 ON CALL", "rgba(8,145,178,0.96)"],
+          ["MESSAGING_CHAT", "💬 REPLYING CHAT", "rgba(5,150,105,0.96)"],
+          ["CHECKING_EMAIL", "📧 READING EMAIL", "rgba(217,119,6,0.96)"],
+          ["WORKING_SPLICING", "⚡ SPLICING FIBER", "rgba(225,29,72,0.96)"],
+        ]
+        for (const [key, txt, bg] of actionDefs) {
+          const sp = makeTextSprite(txt, "#ffffff", bg, true)
+          if (sp) {
+            sp.position.set(0, 7.6, 0)
+            sp.scale.set(9.5, 1.9, 1)
+            sp.visible = false
+            agentGroup.add(sp)
+            actionSprites[key] = sp
+          }
+        }
+
         scene.add(agentGroup)
         agentPosByIdRef.current.set(Number(agent.agentId), { x: ax, z: az })
         aiAgentTrackers.push({
@@ -1770,6 +1796,7 @@ export default function Fiber3DScene({
           emailProp,
           chatProp,
           splicerSpark,
+          actionSprites,
           waypoints3D: wpList,
           wpIndex: aIdx % wpList.length,
           wpProgress: 0,
@@ -2117,6 +2144,26 @@ export default function Fiber3DScene({
         ag.chatProp.visible = isChat
         ag.splicerSpark.visible = isSplicing
 
+        if (ag.actionSprites) {
+          for (const [k, sp] of Object.entries(ag.actionSprites)) {
+            const shouldShow =
+              (k === "ON_CALL" && isOnCall) ||
+              (k === "MESSAGING_CHAT" && isChat) ||
+              (k === "CHECKING_EMAIL" && isEmail) ||
+              (k === "WORKING_SPLICING" && isSplicing && !isOnCall && !isChat && !isEmail)
+            sp.visible = shouldShow
+            if (shouldShow) {
+              sp.position.y = 7.4 + Math.sin(elapsed * 4.5 + i) * 0.28
+            }
+          }
+        }
+        const rMatColor = ag.scanRing.material as THREE.MeshBasicMaterial
+        if (isOnCall) rMatColor.color.setHex(0x06b6d4)
+        else if (isChat) rMatColor.color.setHex(0x10b981)
+        else if (isEmail) rMatColor.color.setHex(0xf59e0b)
+        else if (isSplicing) rMatColor.color.setHex(0xf43f5e)
+        else rMatColor.color.setHex(0x10b981)
+
         if (isOnCall || isEmail || isChat) {
           // Pause patrol while actively handling Call / Email / Chat so 3D posture is clearly visible
           ag.leftLeg.rotation.x = 0
@@ -2222,7 +2269,20 @@ export default function Fiber3DScene({
       controls.dispose()
       renderer.dispose()
     }
-  }, [visibleDevices, visibleCustomNodes, visibleConnections, visibleRoutes, kmzFeatures, aiFieldStaff, showAiCrew, origin, groundStyle, labelMode, isDark, highlightedNodeIds, highlightedConnIds])
+  }, [visibleDevices, visibleCustomNodes, visibleConnections, visibleRoutes, kmzFeatures, showAiCrew, origin, groundStyle, labelMode, isDark, highlightedNodeIds, highlightedConnIds])
+
+  // Sync liveAction / fault state onto existing 3D agents WITHOUT rebuilding the scene
+  useEffect(() => {
+    const byId = new Map<number, any>()
+    for (const a of aiFieldStaff) byId.set(Number(a.agentId), a)
+    for (const tr of aiAgentTrackersRef.current) {
+      const fresh = byId.get(tr.agentId)
+      if (fresh) {
+        tr.liveAction = String(fresh.liveAction || (fresh.state === "DISPATCHED_FAULT" ? "WORKING_SPLICING" : "PATROLLING"))
+        tr.isDispatched = fresh.state === "DISPATCHED_FAULT"
+      }
+    }
+  }, [aiFieldStaff])
 
   const setCameraPreset = (preset: "iso" | "top" | "low") => {
     const cam = cameraRef.current
@@ -3012,17 +3072,36 @@ export default function Fiber3DScene({
                         message: "MESSAGING_CHAT",
                         email: "CHECKING_EMAIL",
                       } as const
+                      const sentText = interactMsg.trim() || (interactTab === "call" ? "Live voice status check" : interactSubject.trim() || "Field status check")
                       setLiveActionOverrides((p) => ({ ...p, [ag.agentId]: actionMap[interactTab] }))
                       setInteracting(true)
                       try {
                         const res = await onInteractAiFieldStaff({
                           agentId: ag.agentId,
-                          channel: interactTab,
+                          mode: interactTab,
                           subject: interactSubject.trim() || undefined,
-                          message: interactMsg.trim() || undefined,
-                          area: ag.fieldArea || ag.sectorName,
+                          message: sentText,
                         })
-                        setInteractFeedback(res?.data?.reply || res?.message || `Delivered via ${interactTab.toUpperCase()}`)
+                        const replyText =
+                          res?.reply ||
+                          res?.data?.reply ||
+                          res?.transcript ||
+                          res?.message ||
+                          `Acknowledged via ${interactTab.toUpperCase()}`
+                        setInteractFeedback(replyText)
+                        setAgentThreads((prev) => ({
+                          ...prev,
+                          [ag.agentId]: [
+                            ...(prev[ag.agentId] || []),
+                            {
+                              id: `${Date.now()}`,
+                              mode: interactTab,
+                              userText: sentText,
+                              replyText,
+                              time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+                            },
+                          ],
+                        }))
                         setInteractMsg("")
                         setInteractSubject("")
                       } finally {
@@ -3091,11 +3170,32 @@ export default function Fiber3DScene({
                 </div>
               )}
 
-              {interactFeedback && (
-                <div className="rounded-md border border-cyan-500/30 bg-cyan-500/10 p-2 text-[10.5px]">
-                  {interactFeedback}
-                </div>
-              )}
+              {Array.isArray(agentThreads[selectedItem.agentData.agentId]) &&
+                agentThreads[selectedItem.agentData.agentId].length > 0 && (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto rounded-md border bg-background/80 p-2">
+                    {agentThreads[selectedItem.agentData.agentId].map((msg) => (
+                      <div key={msg.id} className="space-y-1 border-b last:border-b-0 pb-1.5 last:pb-0 text-[10.5px]">
+                        <div className="flex items-center justify-between text-[9.5px] text-muted-foreground">
+                          <span className="font-semibold uppercase text-indigo-500">{msg.mode}</span>
+                          <span>{msg.time}</span>
+                        </div>
+                        <div className="rounded bg-indigo-500/10 px-2 py-1 font-medium text-foreground">
+                          You: {msg.userText}
+                        </div>
+                        <div className="rounded bg-emerald-500/10 px-2 py-1 whitespace-pre-wrap text-foreground">
+                          {msg.replyText}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+              {interactFeedback &&
+                !(agentThreads[selectedItem.agentData.agentId]?.length > 0) && (
+                  <div className="rounded-md border border-cyan-500/30 bg-cyan-500/10 p-2 text-[10.5px] whitespace-pre-wrap">
+                    {interactFeedback}
+                  </div>
+                )}
             </div>
           )}
 
